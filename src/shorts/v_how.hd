@@ -1,0 +1,220 @@
+## Vertical scenes for the standalone shorts: "What is a workflow?", the
+## tools that aren't enough, and the three ways an engine picks a workflow
+## up again. Each opens on what a workflow is, then an example. The state
+## machine and the snapshot follow the long video's scenes (s033, s047 and
+## s049 in src/durable/), re-laid out for 1080×1920.
+
+use dep.nippo.{Child, Drawing, group, path, stroke, text}
+use pkg.durable.kit.{Art, Beat, chips, cut_mark, packet, process_block}
+use pkg.durable.look.{
+    ITALIC,
+    amber,
+    draw_icon,
+    MONO,
+    arrow,
+    code_panel,
+    cut,
+    fg,
+    label,
+    line,
+    line_box,
+    lit,
+    mark,
+    mint,
+    muted,
+    panel,
+    pill,
+    red,
+    sky,
+    solid,
+    tile,
+    violet,
+}
+use pkg.shorts.frame.{LEFT, title_card, vheading, vhost, vstatement}
+use pkg.shorts.v_late.ORDER
+
+pub fn scene(name: string, sid: string, b: Beat, art: Art) -> Child $ Drawing:
+    group:
+        if sid == "hk-workflow":
+            title_card(art, "This function", "sleeps for", "7 days.", "and survives every deploy", 1.0, art.confident)
+        else if sid == "hk-process":
+            title_card(art, "When your", "server dies,", "what dies?", "process vs execution", 1.0, art.thinking)
+        else if sid == "hk-tools":
+            title_card(art, "Do you need", "a workflow", "engine?", "queue · database · event sourcing", 1.0, art.thinking)
+        else if sid == "hk-how":
+            title_card(art, "How does code", "survive", "a crash?", "three ways engines do it", 1.0, art.explain)
+        else if sid == "wf-what" || sid == "pr-what":
+            define(b, art)
+        else if sid == "pr-dies":
+            dies(b)
+        else if sid == "tl-what" || sid == "hw-what":
+            order(b)
+        else if sid == "tl-tools":
+            shortfalls(b)
+        else if sid == "tl-solve":
+            engine(b)
+        else if sid == "hw-state":
+            state_machine(b)
+        else if sid == "hw-snap":
+            snapshot(b)
+
+## What a workflow is, in three parts, beside Miku.
+fn define(b: Beat, art: Art) -> Child $ Drawing:
+    parts := [("business logic", "code", "business"), ("written as steps", "doc", "steps"), ("keeps going after the request ends", "play", "keeps")]
+    group:
+        vhost(art.explain, 1.0, x=500.0, y=880.0, width=560.0)
+        label("durable execution  ·  explained", color=mint(), size=22.0).translate(LEFT + 4.0, 230.0)
+        vheading("What is", second="a workflow?", size=96.0, shown=1.0).translate(0.0, 110.0)
+        for i in 0..3:
+            let (words, icon, cue) = parts[i]
+            tile(LEFT, 560.0 + f64(i) * 110.0, 960.0, 90.0, words, icon=icon, on=b.on(if cue == "keeps" && !b.has("keeps"): "outlives" else: cue, or=0.3 + 0.2 * f64(i)), size=32.0, color=(if i == 2: mint() else: sky()))
+
+## The definition, then the order as code: each step lights as it is
+## named. For the three ways, the server dies at the wait.
+fn order(b: Beat) -> Child $ Drawing:
+    size := 30.0
+    c := b.on("charge", or=0.6)
+    w := b.on("wait", nth=(if b.has("wait for") && b.t("wait") < b.t("wait for"): 1 else: 0), or=0.7)
+    s := b.on("ship", or=0.8)
+    dies := if b.has("dies"): b.on("dies", or=0.85) else: 0.0
+    three := if b.has("three"): b.on("three", or=0.95) else: 0.0
+    group:
+        vheading("What is", second="a workflow?", size=84.0, shown=1.0)
+        g := group:
+            panel(LEFT, 400.0, 960.0, 230.0, mint(), c=16.0, fill=0.08, tag="workflow")
+            text("Business logic, written as steps, that keeps going after the request that started it has ended.", size=36.0, weight=800.0, font=ITALIC, color=fg(), max_width=860.0, leading=46.0).translate(100.0, 440.0)
+        g.opacity(b.at(0.0, over=500))
+        o := group:
+            label("e.g. an order", color=sky(), size=22.0).translate(LEFT, 680.0)
+            code_panel(40.0, 720.0, 1000.0, 330.0, ORDER, file="fulfill.ts", size=size, under=fn() -> void:
+                line_box(1, 1.5, 37.0, mint(), amount=c * (1.0 - w), size=size)
+                line_box(2, 1.5, 37.0, mint(), amount=w * (1.0 - s * (1.0 - dies)), size=size)
+                line_box(3, 1.5, 37.0, mint(), amount=s * (1.0 - dies), size=size)
+            )
+        o.opacity(b.on("order", or=0.45))
+        cut_mark(860.0, 830.0, 150.0, "server dies", on=dies)
+        if b.has("three"):
+            chips(b, [("1 · state machine", "three"), ("2 · replay", "three"), ("3 · snapshot", "three")], LEFT, 1110.0, mint(), size=30.0, gap=20.0, mono=true)
+            label("three ways to pick it up again", color=mint(), size=22.0).translate(LEFT, 1190.0).opacity(three)
+
+## Way 1: the record says where the order is; the event moves it on.
+fn state_machine(b: Beat) -> Child $ Drawing:
+    arrive := b.on("ready", or=0.45, over=1100)
+    moved := b.on("runs", or=0.6)
+    saved := b.on("saves", or=0.75)
+    states := ["charged", "waiting · warehouse", "shipping", "done"]
+    group:
+        vheading("Way 1:", second="write down the next step.", size=68.0, shown=1.0)
+        r := group:
+            panel(LEFT, 400.0, 960.0, 250.0, mint(), title="record · order-42", tag="state")
+            label("phase", color=muted(), size=20.0).translate(100.0, 480.0)
+            text(if saved > 0.5: "shipping" else: "waiting-for-warehouse", size=36.0, font=MONO, color=mint()).translate(100.0, 510.0)
+            label("payment", color=muted(), size=20.0).translate(620.0, 480.0)
+            text("payment-7", size=36.0, font=MONO, color=fg()).translate(620.0, 510.0)
+        r.opacity(b.on("record", or=0.2))
+        for i in 0..4:
+            y := 720.0 + f64(i) * 120.0
+            current := if moved > 0.5: i == 2 else: i == 1
+            done := if moved > 0.5: i < 2 else: i < 1
+            g := group:
+                shape := cut(LEFT, y, 560.0, 90.0, tl=12.0, br=12.0)
+                path(shape, solid((if current: mint() else: sky()).fade(if current: 0.2 else: 0.06)))
+                if current:
+                    lit(shape, mint(), width=2.0, bloom=0.9)
+                else:
+                    stroke(shape, line(1.25), solid((if done: mint() else: sky()).fade(0.6)))
+                text(states[i], size=30.0, font=MONO, color=fg()).translate(LEFT + 28.0, y + 26.0)
+            if i < 3:
+                arrow(LEFT + 280.0, y + 92.0, LEFT + 280.0, y + 118.0, muted(), dash=false).opacity(b.on("record", or=0.2))
+            g.opacity(b.on("record", or=0.2))
+        pill("warehouse-ready", 720.0, 760.0, sky(), size=24.0).opacity(arrive)
+        packet(800.0, 800.0, 660.0, 960.0, arrive, sky())
+        label("the next action is written down", color=mint(), size=24.0).translate(LEFT, 1230.0).opacity(saved)
+        label("e.g. aws step functions", color=sky(), size=22.0).translate(LEFT, 1280.0).opacity(b.on("aws", or=0.9))
+
+## Way 3: freeze the running program, restore it at the same place.
+fn snapshot(b: Beat) -> Child $ Drawing:
+    snap := b.on("capture", or=0.3)
+    rest := b.on("restore", or=0.45)
+    trig := b.on("trigger", or=0.65)
+    mix := b.on("mix", or=0.9)
+    group:
+        vheading("Way 3:", second="take a snapshot.", size=76.0, shown=1.0)
+        process_block(LEFT, 420.0, 960.0, 90.0, "task · running", color=violet())
+        g := group:
+            for i in 0..4:
+                x := LEFT + 40.0 + f64(i) * 26.0
+                stroke(cut(x, 560.0 + f64(i) * 16.0, 760.0, 150.0, tl=14.0, br=14.0), line(1.2), solid(violet().fade(0.3 + 0.15 * f64(i))))
+            mark("frozen · memory · stack · position", color=violet(), size=20.0).translate(LEFT + 140.0, 680.0)
+        g.opacity(snap)
+        arrow(540.0, 780.0, 540.0, 850.0, violet(), drawn=rest, dash=false)
+        process_block(LEFT, 860.0, 960.0, 90.0, "restored · same place", on=rest, color=mint())
+        label("e.g. trigger.dev checkpoints a task's process at a wait", color=sky(), size=24.0).translate(LEFT, 990.0).opacity(trig)
+        vstatement("Real engines mix all three.", 1080.0, size=56.0, color=mint().mix(fg(), 0.45), shown=mix)
+
+## A signup that waits days, on a server that doesn't last that long.
+fn dies(b: Beat) -> Child $ Drawing:
+    ends := [("deploy", "deploy", 330.0), ("crash", "crash", 600.0), ("scale-down", "scale", 860.0)]
+    first := b.on("deploy", or=0.3)
+    group:
+        vheading("Servers don't", second="live for days.", size=84.0, shown=1.0)
+        tile(LEFT, 440.0, 960.0, 90.0, "signup · waiting for a click …", icon="clock", on=1.0, done=false, size=30.0)
+        reach := if first > 0.0: 330.0 else: 1020.0
+        process_block(LEFT, 580.0, reach - LEFT, 80.0, "server process")
+        for (words, cue, x) in ends:
+            cut_mark(x, 560.0, 120.0, words, on=b.on(cue, or=0.4))
+        label("the waiting signup goes with it", color=red(), size=24.0).translate(LEFT, 730.0).opacity(b.on("goes", or=0.6))
+        vstatement("Separate two things we usually treat as one.", 840.0, size=52.0, color=mint().mix(fg(), 0.45), shown=b.on("separate", or=0.8))
+
+## Three tools, big enough for a phone: each row comes in as the tool is
+## named, and turns red, with a cross, when its problem is said.
+fn shortfalls(b: Beat) -> Child $ Drawing:
+    rows := [("gear", "Job queue", "keeps the job", "charges the card twice", "queue", "charges"), ("db", "Database", "keeps the facts", "won't wake up", "database", "wake"), ("doc", "Event sourcing", "keeps the history", "doesn't know what's next", "event", "doesn't know")]
+    group:
+        vheading("Tools we", second="already have.", size=84.0, shown=1.0)
+        for i in 0..3:
+            let (icon, name, keeps, issue, cue, bad) = rows[i]
+            y := 420.0 + f64(i) * 260.0
+            on := b.on(cue, or=0.15 + 0.25 * f64(i))
+            fail := b.on(bad, or=0.3 + 0.25 * f64(i), over=500)
+            g := group:
+                shape := cut(LEFT, y, 960.0, 230.0, tl=18.0, br=18.0)
+                path(shape, solid(sky().mix(red(), fail).fade(0.08 + 0.06 * fail)))
+                stroke(shape, line(2.0), solid(sky().mix(red(), fail).fade(0.7)))
+                draw_icon(icon, LEFT + 90.0, y + 80.0, 44.0, sky())
+                text(name, size=60.0, weight=800.0, font=ITALIC, color=fg()).translate(LEFT + 170.0, y + 40.0)
+                text(keeps, size=34.0, color=muted()).translate(LEFT + 172.0, y + 112.0)
+                h := group:
+                    draw_icon("x", LEFT + 90.0, y + 180.0, 26.0, red())
+                    text(issue, size=40.0, weight=800.0, font=ITALIC, color=red().mix(fg(), 0.25)).translate(LEFT + 172.0, y + 156.0)
+                h.translate(24.0 * (1.0 - fail), 0.0).opacity(fail)
+                # the cross stamps on the row's corner
+                k := group:
+                    draw_icon("x", LEFT + 880.0, y + 70.0, 34.0 + 20.0 * (1.0 - fail), red())
+                k.opacity(fail)
+            g.translate(0.0, 30.0 * (1.0 - on)).opacity(on)
+        vstatement("Each tool keeps one piece.", 1220.0, size=56.0, color=amber().mix(fg(), 0.4), shown=b.on("piece", or=0.92))
+
+## The workflow engine: one panel, and each problem above answered in it.
+fn engine(b: Beat) -> Child $ Drawing:
+    rows := [("card", "charge recorded · skipped", "charge"), ("clock", "wakes when the warehouse is ready", "wakes"), ("truck", "knows shipping is next", "shipping")]
+    whole := b.on("together", or=0.1)
+    one := b.on("one function", or=0.85)
+    group:
+        vheading("A workflow engine", second="keeps it together.", size=76.0, shown=1.0)
+        g := group:
+            shape := cut(LEFT, 420.0, 960.0, 640.0, tl=20.0, br=20.0)
+            path(shape, solid(mint().fade(0.08)))
+            lit(shape, mint(), width=2.0, bloom=0.8)
+            label("workflow engine  ·  order-42", color=mint(), size=24.0).translate(LEFT + 40.0, 450.0)
+            for i in 0..3:
+                let (icon, words, cue) = rows[i]
+                y := 510.0 + f64(i) * 175.0
+                o := b.on(cue, or=0.3 + 0.2 * f64(i))
+                r := group:
+                    draw_icon(icon, LEFT + 90.0, y + 70.0, 40.0, mint())
+                    text(words, size=42.0, weight=800.0, font=ITALIC, color=fg(), max_width=720.0, leading=50.0).translate(LEFT + 170.0, y + 20.0)
+                    draw_icon("play", LEFT + 900.0, y + 70.0, 18.0, mint())
+                r.translate(24.0 * (1.0 - o), 0.0).opacity(o.max(0.12))
+        g.opacity(whole)
+        vstatement("You write one function. The engine takes care of the rest.", 1110.0, size=52.0, color=mint().mix(fg(), 0.45), width=900.0, shown=one)

@@ -1,0 +1,17 @@
+/build/
+*.mp4
+*.mov
+*.webm
+*.png
+*.wav
+
+# narration recordings and placeholders (the WAVs are large; JSON timing is kept)
+speech/*.wav
+tmp/
+
+# the film's images are inputs, not renders: keep them
+!assets/character/*.png
+!assets/character/source/*.png
+!assets/cover/*.png
+
+__pycache__/

@@ -1,0 +1,3 @@
+## The Miku Teach Tech channel: pieces every video on it shares.
+
+pub use self.{intro, seam}

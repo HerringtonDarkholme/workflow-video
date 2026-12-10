@@ -1,0 +1,27 @@
+## A safety test for the film's seam into the channel intro: a plain scene
+## shattering into the intro's pre-rendered plate, exactly as the film does
+## it, in a clip of a few seconds. Render this before a full film whenever
+## the intro or the shatter changes (the live intro in the shatter hung the
+## GPU once, 2026-12-09).
+
+use dep.nippo.{Check, Clip, PrepareError, Preparing, Project, Rate, Target, Video, canvas, hex, ms, prepare_footage, series, text}
+use pkg.channel.intro.PLATE
+use pkg.durable.fx.shatter
+use pkg.durable.look.{H, ITALIC, W, fg, fonts, stage}
+
+fn build!() -> Result[List[Video], PrepareError] $ Preparing:
+    plate := prepare_footage!(PLATE)?
+    before := Clip::from_view(ms(1500), fn():
+        canvas(W, H):
+            stage()
+            text("the cold open ends", size=72.0, weight=900.0, font=ITALIC, color=fg()).translate(160.0, 480.0)
+    )
+    ident := Clip::from_view(plate.duration, fn():
+        canvas(W, H):
+            plate.play(width=W)
+    )
+    reel := series([before, ident], overlap=ms(800), transition=shatter())
+    .Ok([Video::new(Target::landscape_1080p(), Rate::new(30, 1), reel.duration, hex("#050911"), fonts()).picture(reel).verify([Check::no_missing_glyphs(), Check::text_inside_canvas()])])
+
+pub fn project() -> Project:
+    Project { name: "intro_seam", about: "safety test: the shatter into the channel intro plate", build: build, fonts: fonts() }

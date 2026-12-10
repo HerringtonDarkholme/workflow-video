@@ -1,0 +1,9 @@
+github.com/HerringtonDarkholme/nippo@0.2.3 h1:Xa5SI1K5xL8DJWWVClmTQd5w5Pu7ntCNPswR2DjP7qI=
+github.com/HerringtonDarkholme/nippo@0.2.3/hd.toml h1:C6pEGTASZk+KxqTmnqO38D4WcAkHYB0MMU1BwRfdAgw=
+github.com/HerringtonDarkholme/nippo@0.2.3/native/aarch64-apple-darwin-libhd_motion.dylib sha256:2a7df3b872f751dd014aa2c44d1ecf8f78e24af0d1ba2e4f86b167c959c627f3
+github.com/HerringtonDarkholme/nippo@0.2.3/native/aarch64-unknown-linux-gnu-libhd_motion.so sha256:7d16fd546d7cc35339c00d650805ef39c644a91d4dc54931cb2afec1f9292376
+github.com/HerringtonDarkholme/nippo@0.2.3/native/x86_64-apple-darwin-libhd_motion.dylib sha256:81707e94a442aca182217262a69b09482089c711156eacaf2c764b052b378c43
+github.com/HerringtonDarkholme/nippo@0.2.3/native/x86_64-unknown-linux-gnu-libhd_motion.so sha256:630ea1da87d87b1215904d798382472055183c66f4592aff5e16f9aee6983fcc
+github.com/HerringtonDarkholme/nippo@0.2.4 h1:TlCwcUp0JU6F6AFN55g7uLZbJySXSNKqc+RwntybmTk=
+github.com/HerringtonDarkholme/nippo@0.2.4/hd.toml h1:C6pEGTASZk+KxqTmnqO38D4WcAkHYB0MMU1BwRfdAgw=
+github.com/HerringtonDarkholme/nippo@0.2.4/native/aarch64-apple-darwin-libhd_motion.dylib sha256:96997edd008d52d88b23efe78c7cab4727594ee5c7a745da4808c90f9ba07702

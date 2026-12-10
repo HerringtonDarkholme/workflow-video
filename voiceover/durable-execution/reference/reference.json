@@ -1,0 +1,15 @@
+{
+ "model": "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-bf16",
+ "referenceAudio": "voiceover/durable-execution/reference/english-series-reference.wav",
+ "referenceText": "AI can rewrite one file perfectly and still repeat the same mistake everywhere else. An A S T grep rule turns that reminder into something your repository can actually enforce.",
+ "referenceSha256": "e60e9d060019593c7ef441a028bfa59f72b3497d9f8453a1b9b0dcb106255a1d",
+ "sampling": {
+  "seed": 49,
+  "temperature": 0.7,
+  "top_p": 0.9,
+  "max_tokens": 1800,
+  "repetition_penalty": 1.5
+ },
+ "language": "English",
+ "copiedFrom": "papers/projects/hd-intro/voiceover/samples/english-series-reference.wav"
+}

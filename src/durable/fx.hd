@@ -1,0 +1,151 @@
+## GPU effects for "Durable execution": the chapter transition, and the
+## same shatter used one-sided to clear the opening hook.
+##
+## The shatter: the frame is cut into 60-unit cells that flip from the
+## outgoing picture to the incoming one along a slanted front sweeping
+## left to right, each cell a little early or late. Near the front, rows
+## tear sideways, the colour channels split, a mint scan bar rides the
+## front, flipping cells light up at their edges (mint, a few magenta)
+## and faint scanlines cross the frame. Exact at its ends: the outgoing
+## picture at 0, the incoming one at 1.
+
+use dep.nippo.{Look, Node, Transition}
+
+## Input 0 shatters into input 1 (transparent when there's none).
+## `param(0)` progress, `param(1)` seed.
+pub let SHATTER: string = """
+fn sh_hash(p: vec2<f32>) -> f32 {
+    let q = fract(p * vec2<f32>(127.1, 311.7));
+    return fract(sin(dot(q, vec2<f32>(12.9898, 78.233)) + q.x * q.y) * 43758.5453);
+}
+
+fn sh_split(i: i32, p: vec2<f32>, ca: f32) -> vec4<f32> {
+    let c = input(i, p);
+    let r = input(i, p + vec2<f32>(ca, 0.0));
+    let b = input(i, p - vec2<f32>(ca, 0.0));
+    return vec4<f32>(r.r, c.g, b.b, max(max(r.a, b.a), c.a));
+}
+
+fn kernel(p: vec2<f32>) -> vec4<f32> {
+    let t = param(0);
+    let seed = param(1);
+    let u = unit(p);
+    let bell = sin(3.14159265 * t);
+    let cs = 60.0;
+    let cell = floor(u / cs);
+    let r = sh_hash(cell + vec2<f32>(seed, seed * 0.61));
+    let r2 = sh_hash(cell * 1.7 + vec2<f32>(3.1, seed));
+    // where the front is, 0 at the left edge and 1 at the right, slanted
+    let at = (cell.x * cs / 1920.0) * 0.82 + (cell.y * cs / 1080.0) * 0.18;
+    let flip_at = 0.06 + 0.70 * (at * 0.78 + r * 0.22);
+    let k = clamp((t - flip_at) / 0.13, 0.0, 1.0);
+    let fx = (u.x / 1920.0) * 0.82 + (u.y / 1080.0) * 0.18;
+    let front = mix(-0.1, 1.1, t);
+    let near = exp(-abs(fx - front) * 8.0) * bell;
+    // torn rows near the front, re-dealt 24 times a second
+    let row = floor(u.y / 12.0);
+    let tick = floor(t * 24.0);
+    let torn = step(0.6, sh_hash(vec2<f32>(row * 0.37 + seed, tick)));
+    let shift = (sh_hash(vec2<f32>(row, tick + seed)) - 0.5) * 160.0 * near * torn;
+    let q = p + vec2<f32>(shift * SCALE, 0.0);
+    let ca = (2.0 + 12.0 * near) * bell * SCALE;
+    let a = sh_split(0, q, ca);
+    let b = sh_split(1, q, ca);
+    var c = mix(a, b, k);
+    let cover = max(a.a, b.a);
+    // flipping cells glow, brightest at their edges
+    let lc = fract(u / cs) * cs;
+    let edge = min(min(lc.x, cs - lc.x), min(lc.y, cs - lc.y));
+    let flash = sin(3.14159265 * k);
+    let rim = (1.0 - smoothstep(0.0, 3.0, edge)) * flash;
+    var hue = working(vec3<f32>(0.18, 0.90, 0.83));
+    if r2 > 0.82 { hue = working(vec3<f32>(1.0, 0.25, 0.64)); }
+    c = vec4<f32>(c.rgb + hue * (rim * 1.1 + flash * 0.22) * cover, c.a);
+    // the scan bar riding the front
+    let bar = exp(-abs(fx - front) * 70.0) * bell;
+    c = vec4<f32>(c.rgb + working(vec3<f32>(0.55, 1.0, 0.95)) * bar * 0.8 * cover, c.a);
+    // scanlines
+    let scan = 1.0 - 0.16 * bell * (0.5 + 0.5 * sin(u.y * 3.14159265));
+    c = vec4<f32>(c.rgb * scan, c.a);
+    return clamp(c, vec4<f32>(0.0), vec4<f32>(max(c.a, 0.0)));
+}
+"""
+
+## The chapter transition: the outgoing chapter shatters into the next.
+pub fn shatter(seed: f64 = 3.0) -> Transition:
+    combine := fn(outgoing: Node, incoming: Node, progress: f64) -> Node:
+        if progress <= 0.0:
+            return outgoing
+        if progress >= 1.0:
+            return incoming
+        Node::shader(SHATTER, [outgoing, incoming], params=[progress, seed])
+    .With(combine)
+
+## The same shatter with nothing behind: the picture breaks away and
+## whatever is under it shows through.
+pub fn shatter_out(progress: f64, seed: f64 = 5.0) -> Look:
+    fn(node: Node) -> Node:
+        if progress <= 0.0:
+            node
+        else:
+            Node::shader(SHATTER, [node], params=[progress.min(1.0), seed])
+
+# ---------------------------------------------------------------- dissolve
+
+## A card burning away: past a ragged front at `param(0)` (units, moving
+## left) the picture breaks into fine grains that thin out and sparkle
+## gold over `param(1)` units; just inside the front a hot gold rim.
+pub let DISSOLVE: string = """
+fn dv_hash(p: vec2<f32>) -> f32 {
+    let q = fract(p * vec2<f32>(127.1, 311.7));
+    return fract(sin(dot(q, vec2<f32>(12.9898, 78.233)) + q.x * q.y) * 43758.5453);
+}
+
+fn dv_noise(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = fract(p);
+    let s = f * f * (3.0 - 2.0 * f);
+    let a = dv_hash(i);
+    let b = dv_hash(i + vec2<f32>(1.0, 0.0));
+    let c = dv_hash(i + vec2<f32>(0.0, 1.0));
+    let d = dv_hash(i + vec2<f32>(1.0, 1.0));
+    return mix(mix(a, b, s.x), mix(c, d, s.x), s.y);
+}
+
+fn dv_fbm(p: vec2<f32>) -> f32 {
+    var sum = 0.0;
+    var amp = 0.5;
+    var q = p;
+    for (var k = 0; k < 4; k++) {
+        sum += amp * dv_noise(q);
+        q = q * 2.03 + vec2<f32>(17.0, 9.0);
+        amp *= 0.5;
+    }
+    return sum / 0.94;
+}
+
+fn kernel(p: vec2<f32>) -> vec4<f32> {
+    let c = source(p);
+    if c.a <= 0.002 { return c; }
+    let u = unit(p);
+    let band = param(1);
+    let front = param(0) + (dv_fbm(u / 46.0) - 0.5) * 110.0 + (dv_noise(u / 8.0) - 0.5) * 22.0;
+    let d = u.x - front;
+    let gold = working(vec3<f32>(1.0, 0.76, 0.40));
+    let white = working(vec3<f32>(1.0, 0.95, 0.82));
+    if d > band { return vec4<f32>(0.0); }
+    if d > 0.0 {
+        let g = floor(u / 2.5);
+        let f = d / band;
+        if dv_hash(g + vec2<f32>(0.5, 0.5)) < pow(f, 0.5) { return vec4<f32>(0.0); }
+        let spark = dv_hash(g * 1.31 + vec2<f32>(7.0, 3.0));
+        let a = (1.0 - 0.7 * f) * (0.55 + 0.45 * spark);
+        let hue = mix(gold, white, spark * spark);
+        return vec4<f32>(hue * a, a);
+    }
+    let rim = exp(d / 9.0);
+    let heat = exp(d / 50.0) * 0.4;
+    let lit = c.rgb + gold * (rim * 1.1 + heat) * c.a;
+    return clamp(vec4<f32>(lit, c.a), vec4<f32>(0.0), vec4<f32>(c.a));
+}
+"""

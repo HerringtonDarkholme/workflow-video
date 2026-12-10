@@ -1,0 +1,169 @@
+## Scenes from the long video's opening chapters, re-laid out for
+## 1080×1920: the signup as one function and the deploy timeline
+## (short_workflow), process vs execution and the payoff (short_process).
+
+use dep.nippo.{Child, Drawing, Outline, glow, group, path, rect, stroke, text}
+use pkg.durable.kit.{
+    Art,
+    Beat,
+    cut_mark,
+    lane_label,
+    process_block,
+    wait_bar,
+}
+use pkg.durable.look.{
+    ITALIC,
+    MONO,
+    amber,
+    code_panel,
+    cut,
+    dashed,
+    fg,
+    label,
+    line,
+    line_box,
+    mint,
+    muted,
+    panel,
+    red,
+    sky,
+    solid,
+}
+use pkg.durable.s_open.ONBOARD
+use pkg.shorts.frame.{LEFT, title_card, vheading, vhost, vstatement}
+
+pub fn scene(name: string, sid: string, b: Beat, art: Art) -> Child $ Drawing:
+    group:
+        if sid == "wf-signup":
+            signup(b)
+        else if sid == "wf-why":
+            joke(b)
+        else if sid == "pr-apart":
+            apart(b)
+        else if sid == "pr-payoff":
+            payoff(b)
+
+# ---------------------------------------------------------------- sleeps
+
+## The signup as one function: the waits light up as they're named, and
+## a time line shows how long each one is.
+fn signup(b: Beat) -> Child $ Drawing:
+    size := 27.0
+    cues := ["create", "send", "wait for them", "workspace", "sleep", "check"]
+    let mut ons: List[f64] = []
+    for i in 0..6:
+        ons.push(b.on(cues[i], or=0.1 + 0.13 * f64(i), over=400))
+    group:
+        vheading("A signup,", second="as one function.", size=80.0, shown=b.at(0.0))
+        code_panel(40.0, 420.0, 1000.0, 450.0, ONBOARD, file="onboard.ts", size=size, under=fn() -> void:
+            for i in 0..6:
+                nxt := if i + 1 < 6: ons[i + 1] else: 0.0
+                if i != 2 && i != 4:
+                    line_box(i + 1, 1.5, 36.5, mint(), amount=ons[i] * (1.0 - nxt), size=size)
+            wait_bar(3, 36.5, "5 days", size, ons[2])
+            wait_bar(5, 36.5, "7 days", size, ons[4])
+        )
+        r := group:
+            lane_label("how long it waits", LEFT, 940.0, mint())
+            stroke(Outline {}.move_to(LEFT, 1040.0).line_to(940.0, 1040.0), line(2.0), solid(mint().fade(0.5)))
+            marks := [("5 min", "five minutes", 150.0), ("5 days", "five days", 480.0), ("+ 7 days", "week", 820.0)]
+            for (words, cue, x) in marks:
+                o := b.on(cue, or=0.6)
+                path(Outline {}.move_to(x, 1028.0).line_to(x + 12.0, 1040.0).line_to(x, 1052.0).line_to(x - 12.0, 1040.0).close(), solid(mint())).look(glow(6.0, strength=0.6)).opacity(o)
+                label(words, color=mint(), size=24.0).translate(x - 50.0, 1074.0).opacity(o)
+        r.opacity(b.on("five minutes", or=0.55))
+
+## Ordinary code dies at the first deploy; the workflow passes through.
+fn joke(b: Beat) -> Child $ Drawing:
+    grow := b.on("no server", or=0.15, over=2200)
+    killed := b.on("kills", or=0.4)
+    engine := b.on(if b.has("workflow engine"): "workflow engine" else: "durable", or=0.6, over=2600)
+    deploys := [330.0, 530.0, 730.0, 930.0]
+    group:
+        if b.has("joke"):
+            vheading("In ordinary code,", second="this is a joke.", size=80.0, shown=b.at(0.0))
+        else:
+            vheading("Servers don't", second="wait days.", size=80.0, shown=b.at(0.0))
+        lane_label("ordinary process", LEFT, 610.0, amber())
+        lane_label(if b.has("workflow engine"): "workflow engine" else: "durable execution", LEFT, 880.0, mint())
+        for i in 0..4:
+            x := deploys[i]
+            path(Outline {}.move_to(x, 530.0).line_to(x + 14.0, 544.0).line_to(x, 558.0).line_to(x - 14.0, 544.0).close(), solid(amber())).look(glow(6.0, strength=0.6))
+            label("deploy", color=amber(), size=18.0).translate(x - 36.0, 496.0)
+            stroke(Outline {}.move_to(x, 562.0).line_to(x, 980.0), dashed(1.0, 4.0, 6.0), solid(amber().fade(0.35)))
+        reach := (LEFT + 900.0 * grow).min(if killed > 0.0: 330.0 else: 960.0)
+        rect(LEFT, 660.0, reach - LEFT, 22.0, amber().fade(0.85 - 0.5 * killed))
+        cut_mark(330.0, 640.0, 64.0, "killed", on=killed)
+        label("waiting for a click …", color=amber().fade(0.8), size=20.0).translate(LEFT, 740.0)
+        ex := LEFT + 900.0 * engine
+        rect(LEFT, 930.0, ex - LEFT, 22.0, mint()).look(glow(8.0, strength=0.8))
+        for i in 0..4:
+            if ex > deploys[i]:
+                path(Outline {}.move_to(deploys[i], 926.0).line_to(deploys[i] + 8.0, 941.0).line_to(deploys[i], 956.0).line_to(deploys[i] - 8.0, 941.0).close(), solid(fg()))
+        vstatement("Waits for days. Survives every deploy. Carries on.", 1050.0, size=48.0, color=mint().mix(fg(), 0.5), shown=engine)
+
+# ---------------------------------------------------------------- process
+
+## Process and execution: two lanes, welded, then pulled apart.
+fn apart(b: Beat) -> Child $ Drawing:
+    proc := b.on("a process is", or=0.05)
+    exe := b.on("an execution is", or=0.4)
+    welded := b.said("welded", or=0.75)
+    apart_ := b.on("pulls", or=0.92)
+    cut_ := welded && apart_ < 0.5
+    ex_end := if cut_: 400.0 else: 980.0
+    group:
+        vheading("Process vs", second="execution.", size=80.0, shown=b.at(0.0))
+        p := group:
+            panel(LEFT, 430.0, 960.0, 120.0, amber(), c=14.0, fill=0.07)
+            text("process", size=34.0, weight=800.0, font=ITALIC, color=amber()).translate(100.0, 460.0)
+            text("where code runs: memory, threads, stack", size=26.0, color=fg()).translate(100.0, 506.0)
+        p.opacity(proc)
+        e := group:
+            panel(LEFT, 570.0, 960.0, 120.0, mint(), c=14.0, fill=0.07)
+            text("execution", size=34.0, weight=800.0, font=ITALIC, color=mint()).translate(100.0, 600.0)
+            text("one logical run: signing up user-17", size=26.0, color=fg()).translate(100.0, 646.0)
+        e.opacity(exe)
+        lane_label("execution", LEFT, 760.0, mint())
+        x := group:
+            rect(LEFT, 800.0, ex_end - LEFT, 56.0, mint().fade(0.22))
+            stroke(cut(LEFT, 800.0, ex_end - LEFT, 56.0, tl=10.0, br=10.0), line(1.5), solid(mint()))
+            text(if cut_: "user-17" else: "execution · user-17", size=26.0, font=MONO, color=fg()).translate(LEFT + 24.0, 814.0)
+            if cut_:
+                cut_mark(400.0, 790.0, 80.0, "dies with it")
+        x.opacity(exe)
+        lane_label("processes", LEFT, 940.0, amber())
+        process_block(LEFT, 980.0, 340.0, 64.0, "process A", on=proc)
+        cut_mark(400.0, 970.0, 84.0, "crash", on=proc)
+        label("no process", color=muted(), size=20.0).translate(450.0, 1000.0).opacity(exe * apart_.max(0.4))
+        process_block(680.0, 980.0, 300.0, 64.0, "process B", on=proc)
+        if apart_ > 0.0:
+            for xx in [220.0, 830.0]:
+                stroke(Outline {}.move_to(xx, 856.0).line_to(xx, 980.0), dashed(1.5, 4.0, 5.0), solid(mint().fade(0.7 * apart_)))
+        label("in ordinary code: welded together", color=red(), size=22.0).translate(LEFT, 1130.0).opacity(if cut_: 1.0 else: 0.0)
+        vstatement("Durable execution pulls them apart.", 1110.0, size=52.0, color=mint().mix(fg(), 0.45), shown=apart_)
+
+## The payoff: start on one machine, wait on none, continue on another.
+fn payoff(b: Beat) -> Child $ Drawing:
+    a := b.on("one machine", or=0.3)
+    z := b.on("nothing running", or=0.42)
+    c := b.on("different one", or=0.52)
+    q := if b.has("vercel"): b.on("vercel", or=0.8) else: 0.0
+    group:
+        vheading("The real payoff.", kick="it needn't come back to the same place", size=80.0, shown=b.at(0.0))
+        # the execution runs down the left, through the machines
+        reach := 470.0 + 420.0 * (a * 0.3 + z * 0.35 + c * 0.35)
+        rect(96.0, 470.0, 16.0, reach - 470.0, mint()).look(glow(8.0, strength=0.8))
+        label("execution", color=mint(), size=20.0).translate(130.0, 430.0)
+        process_block(170.0, 500.0, 600.0, 80.0, "machine A", on=a)
+        g := group:
+            stroke(cut(170.0, 640.0, 600.0, 80.0, tl=10.0, br=10.0), dashed(1.5, 6.0, 5.0), solid(muted()))
+            text("0 servers · just a record", size=28.0, font=MONO, color=muted()).translate(206.0, 664.0)
+        g.opacity(z)
+        process_block(170.0, 780.0, 600.0, 80.0, "machine B", on=c, color=mint())
+        h := group:
+            panel(LEFT, 920.0, 900.0, 300.0, sky(), c=20.0, fill=0.09, tag="src · vercel docs")
+            text("“", size=120.0, weight=800.0, font=ITALIC, color=sky().fade(0.6)).translate(84.0, 910.0)
+            text("Your compute can scale to zero and resume from any point in the workflow.", size=42.0, weight=800.0, font=ITALIC, color=fg(), max_width=760.0, leading=52.0).translate(160.0, 980.0)
+        h.translate(0.0, 20.0 * (1.0 - q)).opacity(q)
+

@@ -1,0 +1,21 @@
+# hd check and hd test on every push: what needs no GPU.
+name: Check
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: HerringtonDarkholme/setup-hd@v1
+        with:
+          version: v0.0.11
+      - run: hd check
+      - run: hd test

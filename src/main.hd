@@ -1,0 +1,22 @@
+## The project's command line: nippo's commands over this package's
+## videos. Add a video by listing its project here.
+##
+##     hd run --release -- list
+##     hd run --release -- render hello --out hello.mp4
+
+use std.process.ExitCode
+use dep.nippo.{Commands, command_line}
+use pkg.hello
+use pkg.durable.hud
+use pkg.durable.film
+use pkg.durable.thumb
+use pkg.durable.gallery
+use pkg.channel.intro
+use pkg.channel.seam
+use pkg.shorts.reel
+
+pub fn main!() -> ExitCode $ Commands:
+    let mut all = [hello.project(), hud.project(), film.project(), thumb.project(), gallery.project(), intro.project(), seam.project()]
+    for p in reel.projects():
+        all.push(p)
+    command_line!(all)

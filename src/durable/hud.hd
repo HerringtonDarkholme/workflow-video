@@ -1,0 +1,372 @@
+## The owner's three HUD boards, rebuilt in nippo: the cold open ("The
+## process disappeared."), the week-long function, and the process vs
+## execution frame. Each is a 4-second scene; stills are taken after the
+## motion settles.
+
+use dep.nippo.{
+    Check,
+    Child,
+    Clip,
+    Color,
+    Drawing,
+    Outline,
+    PrepareError,
+    Preparing,
+    Project,
+    Rate,
+    Still,
+    Target,
+    Video,
+    canvas,
+    ellipse,
+    glow,
+    group,
+    hex,
+    ms,
+    path,
+    prepare_image,
+    progress,
+    rect,
+    sec,
+    series,
+    stroke,
+    text,
+}
+use pkg.durable.look.{
+    H,
+    MONO,
+    SANS,
+    W,
+    amber,
+    arrow,
+    caption_bar,
+    cell_h,
+    cell_w,
+    check,
+    chevrons,
+    code_panel,
+    code_y,
+    cut,
+    deep,
+    draw_icon,
+    faint,
+    fg,
+    fonts,
+    green,
+    inner,
+    kicker,
+    label,
+    line,
+    line_box,
+    lit,
+    mint,
+    muted,
+    panel,
+    pill,
+    pill_width,
+    red,
+    screen_frame,
+    sky,
+    slashes,
+    solid,
+    stage,
+    tile,
+    title_block,
+}
+
+SCENE := 4sec
+
+pub struct Art:
+    pub confident: Still
+    pub warm: Still
+    pub proud: Still
+
+## A repeatable pseudo-random number in [0, 1) for particle `i`, channel `k`.
+fn rnd(i: usize, k: usize) -> f64:
+    v := (f64(i) * 12.9898 + f64(k) * 78.233).sin() * 43758.5453
+    v - v.floor()
+
+fn ease(a: i64, b: i64) -> f64: progress(ms(a), ms(b), ease=.EaseInOut)
+
+fn rise(a: i64) -> f64: progress(ms(a), ms(a + 700), ease=.EaseOut)
+
+## Miku from the waist up, drawn large and cut by the screen frame.
+fn host(art: Still, x: f64, y: f64, width: f64, shown: f64) -> Child $ Drawing:
+    g := group:
+        path(cut(x - 100.0, y, width + 200.0, H), solid(Color { r: 0.0, g: 0.0, b: 0.0, a: 0.0 }))
+        art.draw(width=width).translate(x + 40.0 * (1.0 - shown), y)
+    g.opacity(shown).clip_path(inner())
+
+# ---------------------------------------------------------------- parts
+
+## A panel with a raised tab on its top-left edge that holds its title.
+fn tab_panel(x: f64, y: f64, w: f64, h: f64, title: string, color: Color, tab: f64 = 0.0) -> Child $ Drawing:
+    th := 40.0
+    tw := if tab > 0.0: tab else: f64(title.chars().count()) * 13.6 + 110.0
+    shape := Outline {}
+        .move_to(x + 18.0, y)
+        .line_to(x + tw, y)
+        .line_to(x + tw + th, y + th)
+        .line_to(x + w - 26.0, y + th)
+        .line_to(x + w, y + th + 26.0)
+        .line_to(x + w, y + h - 26.0)
+        .line_to(x + w - 26.0, y + h)
+        .line_to(x + 26.0, y + h)
+        .line_to(x, y + h - 26.0)
+        .line_to(x, y + 18.0)
+        .close()
+    group:
+        path(shape, solid(deep().fade(0.85)))
+        path(shape, solid(color.fade(0.05)))
+        lit(shape, color.fade(0.8), width=1.25, bloom=0.45)
+        label(title, color=fg().fade(0.92), size=19.0).translate(x + 40.0, y + 9.0)
+        slashes(x + tw - 46.0, y + 13.0, 3, color.fade(0.6), h=14.0, step=9.0)
+
+## A ledger tile drawn as a slanted shard: both short edges lean right.
+fn shard(x: f64, y: f64, w: f64, h: f64, words: string, icon: string = "", done: bool = true, dim: bool = false, on: f64 = 1.0) -> Child $ Drawing:
+    k := 16.0
+    color := if dim: mint().fade(0.55) else: mint()
+    shape := Outline {}.move_to(x + k, y).line_to(x + w, y).line_to(x + w - k, y + h).line_to(x, y + h).close()
+    g := group:
+        path(shape, solid(mint().fade(if dim: 0.06 else: 0.16)))
+        lit(shape, color, width=2.0, bloom=(if dim: 0.3 else: 0.8))
+        let tx = x + 34.0
+        if icon != "":
+            draw_icon(icon, x + 50.0, y + h / 2.0, 16.0, color)
+            tx = x + 82.0
+        text(words, size=26.0, weight=500.0, font=MONO, color=(if dim: fg().fade(0.6) else: fg())).translate(tx, y + h / 2.0 - 17.0)
+        if done:
+            badge := Outline {}.move_to(x + w - 46.0, y).line_to(x + w, y).line_to(x + w - 8.0, y + 26.0).line_to(x + w - 38.0, y + 26.0).close()
+            path(badge, solid(mint()))
+            check(x + w - 24.0, y + 12.0, 7.0, hex("#06110F"), width=2.6)
+    g.opacity(on)
+
+## A process card: amber, with a header, three icon rows, and dividers.
+## `edge` is where it has crumbled to (its right side); past the edge it
+## breaks into amber squares drifting up and right.
+fn worker_card(x: f64, y: f64, w: f64, h: f64, kind: string, name: string, rows: List[(string, string)], edge: f64, big: bool = false) -> Child $ Drawing:
+    # a ragged right edge
+    let clip = Outline {}.move_to(x - 20.0, y - 20.0)
+    steps := 14
+    for i in 0..(steps + 1):
+        jag := f64((i * 29) % 11) / 11.0
+        clip = clip.line_to(edge + 34.0 * (jag - 0.5), y - 20.0 + (h + 40.0) * f64(i) / f64(steps))
+    clip = clip.line_to(x - 20.0, y + h + 20.0).close()
+    gone := (x + w - edge) / w
+    group:
+        card := group:
+            shape := cut(x, y + 46.0, w, h - 46.0, bl=22.0)
+            tw := (f64(kind.chars().count()) * 14.0 + 64.0).max(w * 0.55)
+            header := Outline {}.move_to(x, y + 70.0).line_to(x, y + 22.0).line_to(x + 22.0, y).line_to(x + tw, y).line_to(x + tw + 46.0, y + 46.0).line_to(x + w, y + 46.0)
+            path(cut(x, y, w, h, tl=22.0, bl=22.0), solid(hex("#140E07").fade(0.92)))
+            path(cut(x, y, w, h, tl=22.0, bl=22.0), solid(amber().fade(0.07)))
+            lit(shape, amber().fade(0.9), width=1.75, bloom=0.8)
+            lit(header, amber().fade(0.9), width=1.75, bloom=0.8)
+            label(kind, color=amber().fade(0.9), size=19.0).translate(x + 34.0, y + 12.0)
+            let ry = y + 66.0
+            if big:
+                text(name, size=36.0, weight=700.0, font=MONO, color=amber()).translate(x + 34.0, y + 56.0)
+                ry = y + 118.0
+            for i in 0..rows.len():
+                let (icon, words) = rows[i]
+                cy := ry + 30.0 + f64(i) * 62.0
+                draw_icon(icon, x + 52.0, cy, 15.0, amber().mix(fg(), 0.3))
+                text(words, size=28.0, font=MONO, color=fg()).translate(x + 96.0, cy - 19.0)
+                if i + 1 < rows.len():
+                    stroke(Outline {}.move_to(x + 96.0, cy + 31.0).line_to(x + w - 40.0, cy + 31.0), line(1.0), solid(amber().fade(0.18)))
+        card.clip_path(clip)
+        # glowing crumble: squares lift off the edge and drift up and right
+        for i in 0..120:
+            s1 := rnd(i, 1)
+            s2 := rnd(i, 2)
+            s3 := rnd(i, 3)
+            x0 := x + w * (0.35 + 0.65 * s1)
+            y0 := y + 6.0 + (h - 12.0) * s2
+            age := ((x0 - edge) / (w * 0.45)).max(0.0).min(1.0)
+            if age > 0.0:
+                reach := age * age
+                px := edge + 6.0 + (x0 - edge) * 0.25 + reach * (40.0 + 260.0 * s3)
+                py := y0 - reach * (20.0 + 170.0 * rnd(i, 4))
+                size := (3.0 + 12.0 * s3 * s3) * (1.0 - 0.45 * age)
+                fade := (1.0 - age * 0.85) * (0.45 + 0.55 * rnd(i, 5))
+                if i % 4 == 0:
+                    stroke(cut(px, py, size + 3.0, size + 3.0), line(1.5), solid(amber().fade(fade))).look(glow(6.0, strength=0.6))
+                else:
+                    rect(px, py, size, size, amber().mix(fg(), 0.25 * s1).fade(fade)).look(glow(5.0, strength=0.6))
+        # embers hugging the broken edge
+        if gone > 0.02:
+            for i in 0..80:
+                dy := y + h * rnd(i, 6)
+                dx := edge - 12.0 + 40.0 * rnd(i, 7) * rnd(i, 8)
+                d := 1.5 + 2.5 * rnd(i, 9)
+                rect(dx, dy, d, d, amber().mix(fg(), 0.4).fade(0.9 * gone.min(0.25) / 0.25)).look(glow(4.0, strength=0.7))
+
+## A circle with a check: the outside service has committed.
+fn committed_mark(cx: f64, cy: f64, r: f64, on: f64) -> Child $ Drawing:
+    g := group:
+        path(ellipse(cx, cy, r, r), solid(green().fade(0.12)))
+        stroke(ellipse(cx, cy, r, r), line(2.5), solid(green())).look(glow(10.0, strength=0.8))
+        check(cx, cy + 1.0, r * 0.45, green(), width=4.0)
+    g.opacity(on)
+
+## The highlight bar on a code line, out to the panel's right edge, with
+## a clock pill at its end.
+fn wait_bar(index: usize, cols: f64, words: string, size: f64, amount: f64, fill: bool = false) -> Child $ Drawing:
+    y := f64(index) * cell_h(size) - size * 0.2
+    pw := pill_width(words, size=size * 0.72, clock=true)
+    g := group:
+        line_box(index, 1.5, cols, mint(), size=size)
+        if fill:
+            rect(1.5 * cell_w(size) - 12.0, y - 1.0, cols * cell_w(size) + 24.0, cell_h(size) + 2.0, mint().fade(0.1))
+        pill(words, (1.5 + cols) * cell_w(size) + 22.0, y + cell_h(size) * 0.5 - size * 0.72 * 0.95, mint(), size=size * 0.72, clock=true)
+    g.opacity(amount)
+
+# ---------------------------------------------------------------- A
+
+## Board A, the cold open: the worker crumbles; the payment service has
+## committed; the execution record holds what happened.
+fn disappeared() -> Child $ Drawing:
+    edge := 1195.0 - 230.0 * ease(900, 2600)
+    commit := rise(500)
+    canvas(W, H):
+        stage()
+        screen_frame("01", "Durable execution", step=0)
+        title_block("The process", second="disappeared.", size=86.0).translate(76.0, 160.0)
+        label("A process can stop at any time —", color=muted(), size=21.0).translate(96.0, 392.0)
+        label("but the operation can continue.", color=muted(), size=21.0).translate(96.0, 430.0)
+        rect(96.0, 488.0, 84.0, 3.0, mint()).look(glow(6.0, strength=0.6))
+        worker_card(700.0, 224.0, 495.0, 300.0, "worker", "", [("box", "order-42"), ("card", "payment = ?"), ("truck", "next: ship")], edge)
+        arrow(1290.0, 398.0, 1426.0, 398.0, sky().fade(0.8), drawn=rise(200))
+        # the outside service
+        panel(1446.0, 264.0, 402.0, 216.0, sky(), title="payment service", c=22.0, fill=0.12)
+        committed_mark(1530.0, 398.0, 32.0, commit)
+        label("committed", color=fg(), size=26.0).translate(1588.0, 382.0).opacity(commit)
+        chevrons(958.0, 562.0, mint())
+        # the record that survives
+        tab_panel(124.0, 606.0, 1672.0, 262.0, "Execution record (ledger)", mint())
+        tile(156.0, 700.0, 510.0, 108.0, "order-42 · input", icon="doc", on=rise(300))
+        tile(698.0, 700.0, 550.0, 108.0, "charge → payment-7", icon="card", on=rise(500))
+        tile(1280.0, 700.0, 484.0, 108.0, "next: ship", icon="truck", done=false, on=rise(700))
+        caption_bar("Before it could arrange delivery, the process disappeared.", width=1808.0, shown=rise(100))
+
+# ---------------------------------------------------------------- B
+
+ONBOARD := """async function onboard(email: string) {
+  const user = await createUser(email)
+  await sendVerification(email)
+  await waitForEvent("email-verified")
+  await createWorkspace(user.id)
+  await sleep("7 days")
+  await sendCheckInEmail(user.id)
+}"""
+
+## Board B: the function that waits a week, with its ledger and Miku.
+fn sleeps(art: Art) -> Child $ Drawing:
+    size := 25.0
+    px := 684.0
+    py := 146.0
+    canvas(W, H):
+        stage()
+        host(art.confident, 1330.0, 120.0, 820.0, rise(200))
+        screen_frame("01", "Durable execution", step=1)
+        title_block("This function", second="sleeps for 7 days", size=68.0).translate(66.0, 162.0)
+        rect(435.0, 314.0, 196.0, 4.0, mint()).look(glow(8.0, strength=0.8))
+        # what it does, in words
+        g := group:
+            path(cut(88.0, 372.0, 552.0, 270.0, tl=18.0), solid(deep().fade(0.6)))
+            stroke(Outline {}.move_to(88.0, 420.0).line_to(640.0, 420.0), line(1.0), solid(mint().fade(0.25)))
+            path(Outline {}.move_to(88.0, 390.0).line_to(106.0, 372.0).line_to(118.0, 372.0).line_to(100.0, 390.0).close(), solid(sky()))
+            label("A long-running workflow", color=fg(), size=20.0).translate(134.0, 380.0)
+            steps := ["create a user", "send a verification email", "wait for the user to verify", "wait 7 days", "send a check-in email"]
+            for i in 0..steps.len():
+                yy := 446.0 + f64(i) * 38.0
+                text("/", size=20.0, font=MONO, color=mint()).translate(120.0, yy)
+                text(steps[i], size=21.0, font=MONO, color=muted()).translate(158.0, yy)
+        g.opacity(rise(300))
+        code_panel(px, py, 850.0, 430.0, ONBOARD, file="onboard.ts", size=size, under=fn() -> void:
+            wait_bar(3, 37.5, "5 days", size, ease(900, 1400))
+            wait_bar(5, 37.5, "7 days", size, ease(1300, 1800))
+        )
+        # the ledger
+        tab_panel(62.0, 670.0, 1320.0, 212.0, "Execution record (ledger)", mint())
+        tile(104.0, 750.0, 376.0, 92.0, "user created", on=rise(600))
+        chev(510.0, 796.0)
+        tile(548.0, 750.0, 326.0, 92.0, "email sent", on=rise(800))
+        chev(904.0, 796.0)
+        waiting := group:
+            tile(942.0, 750.0, 396.0, 92.0, "waiting: 7 days", done=false)
+            for k in 0..3:
+                rect(1300.0 + f64(k) * 9.0, 762.0, 4.0, 4.0, mint())
+        waiting.opacity(rise(1000))
+        caption_bar("No server waits a week. A workflow can.", width=1300.0, shown=rise(100))
+
+## A small "›" between ledger tiles.
+fn chev(cx: f64, cy: f64) -> Child $ Drawing:
+    stroke(Outline {}.move_to(cx - 5.0, cy - 10.0).line_to(cx + 5.0, cy).line_to(cx - 5.0, cy + 10.0), line(3.0), solid(mint())).look(glow(5.0, strength=0.5))
+
+# ---------------------------------------------------------------- C
+
+## Board C: the process crashed, and the execution kept going.
+fn kept_going(art: Art) -> Child $ Drawing:
+    size := 21.0
+    edge := 505.0 - 72.0 * ease(700, 2200)
+    crash := rise(1700)
+    canvas(W, H):
+        stage()
+        host(art.warm, 1390.0, 110.0, 760.0, rise(200))
+        screen_frame("01", "Durable execution", step=2)
+        text("The process disappeared.", size=84.0, weight=800.0, font=SANS, color=fg(), tracking=-1.5).translate(140.0, 98.0)
+        kicker("But the execution kept going.").translate(150.0, 210.0)
+        worker_card(104.0, 290.0, 400.0, 306.0, "process (ephemeral)", "worker", [("doc", "user-17"), ("db", "user = ?"), ("play", "next: sleep")], edge, big=true)
+        # the crash tag
+        c := group:
+            stroke(Outline {}.move_to(486.0, 618.0).quad_to(452.0, 612.0, 436.0, 566.0), line(2.0), solid(red()))
+            path(Outline {}.move_to(428.0, 574.0).line_to(434.0, 556.0).line_to(446.0, 570.0).close(), solid(red()))
+            path(cut(486.0, 596.0, 262.0, 46.0, tl=8.0, br=8.0), solid(red().fade(0.12)))
+            lit(cut(486.0, 596.0, 262.0, 46.0, tl=8.0, br=8.0), red(), width=1.5, bloom=0.6)
+            draw_icon("x", 510.0, 619.0, 7.0, red())
+            text("process crashed", size=21.0, font=MONO, color=red()).translate(530.0, 605.0)
+        c.opacity(crash)
+        # the code
+        code_panel(752.0, 266.0, 728.0, 370.0, ONBOARD, size=size, under=fn() -> void:
+            wait_bar(3, 37.5, "5 days", size, ease(600, 1100), fill=true)
+            wait_bar(5, 37.5, "7 days", size, ease(900, 1400), fill=true)
+        )
+        text("onboard(email: string)", size=24.0, font=MONO, color=mint()).translate(752.0 + 58.0, 266.0 + 13.0)
+        # the execution, spanning the crash
+        label("Execution (durable)", color=mint(), size=21.0).translate(150.0, 676.0)
+        stroke(Outline {}.move_to(136.0, 728.0).line_to(136.0, 714.0).line_to(1402.0, 714.0).line_to(1402.0, 728.0), line(1.5), solid(mint().fade(0.7)))
+        strip := Outline {}.move_to(96.0, 746.0).line_to(1430.0, 746.0).line_to(1474.0, 800.0).line_to(1430.0, 854.0).line_to(96.0, 854.0).line_to(66.0, 800.0).close()
+        path(strip, solid(mint().fade(0.06)))
+        lit(strip, mint().fade(0.6), width=1.5, bloom=0.5)
+        draw_icon("play", 112.0, 800.0, 16.0, mint())
+        shard(148.0, 758.0, 330.0, 84.0, "user-17 · input", on=rise(300))
+        shard(490.0, 758.0, 262.0, 84.0, "user created", on=rise(450))
+        shard(764.0, 758.0, 232.0, 84.0, "email sent", on=rise(600))
+        shard(1008.0, 758.0, 402.0, 84.0, "waiting: 7 days", icon="clock", done=false, on=rise(750))
+        caption_bar("The operation outlived the process that was running it.", width=1380.0, shown=rise(100))
+
+# ---------------------------------------------------------------- the reel
+
+pub fn video(art: Art) -> Video:
+    scenes := [
+        Clip::from_view(SCENE, fn(): disappeared()),
+        Clip::from_view(SCENE, fn(): sleeps(art)),
+        Clip::from_view(SCENE, fn(): kept_going(art)),
+    ]
+    reel := series(scenes)
+    Video::new(Target::landscape_1080p(), Rate::new(30, 1), reel.duration, hex("#060A0F"), fonts())
+        .picture(reel)
+        .images([art.confident, art.warm, art.proud])
+        .verify([Check::no_missing_glyphs(), Check::text_inside_canvas()])
+
+fn build!() -> Result[List[Video], PrepareError] $ Preparing:
+    art := Art {
+        confident: prepare_image!("assets/character/host-confident.png")?,
+        warm: prepare_image!("assets/character/host-warm.png")?,
+        proud: prepare_image!("assets/character/host-proud.png")?,
+    }
+    .Ok([video(art)])
+
+pub fn project() -> Project:
+    Project { name: "durable_hud", about: "the owner's three HUD boards, rebuilt in nippo", build: build, fonts: fonts() }
