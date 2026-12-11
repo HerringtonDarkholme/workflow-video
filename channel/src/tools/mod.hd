@@ -1,0 +1,427 @@
+## The production tools a video's tasks are built from: the spoken
+## manuscript, the recordings in `speech/`, the film's timing (as `film`
+## lays it out), placeholders, subtitles and chapters (`release`), and
+## Freesound search (`freesound`). A video's own `tools` module names its
+## files and re-exports these. Paths are relative to the video's folder.
+
+use std.crypto.sha256.sha256
+use std.encoding.json.{JsonError, decode}
+use std.encoding.{Deserialize, Serialize, rename, skip_none}
+use std.fs.{FsError, FsRead, read_text}
+use std.path.Path
+use std.process.{Command, Process, ProcessError}
+use std.regex.Regex
+use std.text.r
+use pkg.film
+use pkg.intro
+
+pub use self.{freesound, release}
+
+## The recordings: `<key>.wav` and `<key>.json`.
+pub let SPEECH: string = "speech"
+pub let VOICE: string = "miku-series"
+
+# The film's timing, in seconds: film's numbers, in ms there.
+pub let LEAD_OPEN: f64 = f64(film.LEAD_OPEN) / 1000.0
+pub let LEAD: f64 = f64(film.LEAD) / 1000.0
+pub let GAP: f64 = f64(film.GAP) / 1000.0
+pub let TAIL: f64 = f64(film.TAIL) / 1000.0
+pub let XFADE: f64 = f64(film.XFADE) / 1000.0
+## The channel intro plays between the cold open and chapter 1: its
+## length plus the hold it gets inside a film (intro.HOLD).
+pub let INTRO: f64 = f64(intro.LENGTH + intro.HOLD) / 1000.0
+
+@error
+pub enum ToolError:
+    @error("can't read $path: $error")
+    Read(path: string, error: FsError)
+    @error("$path is not a recording: $error")
+    Json(path: string, error: JsonError)
+    @error("can't run $program: $error")
+    Start(program: string, error: ProcessError)
+    @error("$program failed with status $status")
+    Failed(program: string, status: i32)
+
+@derive(Eq, Debug)
+pub struct Unit:
+    pub id: string
+    pub text: string
+
+@derive(Eq, Debug)
+pub struct Chapter:
+    pub id: string
+    pub units: List[Unit]
+
+## A word of a recording, timed from the start of its file.
+@derive(Serialize, Deserialize, Debug)
+pub struct Word:
+    pub text: string
+    pub start: f64
+    pub end: f64
+    pub confidence: f64 = 1.0
+
+## `speech/<key>.json`, as nippo's RecordedSpeech reads it.
+@derive(Serialize, Deserialize, Debug)
+pub struct Recording:
+    pub voice: string
+    pub text: string
+    pub seconds: f64
+    pub words: List[Word]
+    pub timing: string
+    @rename("match")
+    @skip_none()
+    pub fit: f64? = .None
+
+## The recording's key: the first 16 hex digits of sha256("<voice>\n<text>"),
+## exactly as nippo's RecordedSpeech.
+pub fn key(text: string) -> string:
+    sha256("$VOICE\n$text".to_utf8()).to_hex().slice(0, 16)
+
+## `text` with its runs of whitespace made single spaces, and no space at
+## either end.
+pub fn squash(text: string) -> string:
+    let words: List[string] = text.split_whitespace().collect()
+    words.join(" ")
+
+## The chapters of the manuscript, from its first `## ch00` on. A chapter
+## starts at `## chNN …`; a unit is `### ID`, a blank line, and its text
+## up to the next `###` heading or the next chapter. An ID is lowercase
+## letters, a dash and digits, as `de-001`.
+pub fn parse(text: string) -> List[Chapter]:
+    chapter_line := Regex::new(r"^## (ch\d\d)").expect("a valid pattern")
+    unit_line := Regex::new(r"^### ([a-z]+-\d+)$").expect("a valid pattern")
+    let lines: List[string] = text.lines().collect()
+    let mut chapters: List[Chapter] = []
+    let open = false # inside a chapter
+    let unit = "" # the id of the unit being read, or ""
+    let mut body: List[string] = []
+    let started = false
+    let i = 0
+    let mut close = fn() -> void:
+        if unit != "":
+            last := chapters.len() - 1
+            chapters[last].units.push(Unit { id: unit, text: squash(body.join("\n")) })
+        unit = ""
+        body.clear()
+    while i < lines.len():
+        line := lines[i]
+        i += 1
+        if !started:
+            started = line.starts_with("## ch00")
+            if !started:
+                continue
+        if line.starts_with("## ch"):
+            close()
+            match chapter_line.captures(line):
+                .Some(found) =>
+                    chapters.push(Chapter { id: found.get(1).expect("group 1").text, units: [] })
+                    open = true
+                .None => open = false
+        else if line.starts_with("### "):
+            close()
+            next_blank := i < lines.len() && lines[i] == ""
+            match unit_line.captures(line):
+                .Some(found) if open && next_blank =>
+                    unit = found.get(1).expect("group 1").text
+                    i += 1
+                _ => pass
+        else if unit != "":
+            body.push(line)
+    close()
+    chapters
+
+## Every unit's text, by id.
+pub fn texts(chapters: &List[Chapter]) -> Map[string, string]:
+    let mut out: Map[string, string] = {}
+    for chapter in chapters:
+        for unit in &chapter.units:
+            out[unit.id] = unit.text
+    out
+
+## `s` as an hd string literal.
+pub fn hd_string(s: string) -> string:
+    escaped := s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\$", "\\\$")
+    "\"$escaped\""
+
+## Python's `round(x, digits)`: the nearest value with that many decimals,
+## ties to even, by way of the exact decimal text.
+pub fn round_to(x: f64, digits: usize) -> f64:
+    "${x:.$digits}".parse::[f64]().expect("a formatted float parses")
+
+## The manuscript at `path`.
+pub fn read_manuscript!(path: string) -> Result[List[Chapter], ToolError] $ FsRead:
+    text := read_text!(Path(path)).map_err(fn(e): ToolError.Read(path, e))?
+    .Ok(parse(text))
+
+## The recording of `text`, from `speech/<key>.json`.
+pub fn read_recording!(text: string) -> Result[Recording, ToolError] $ FsRead:
+    path := "$SPEECH/${key(text)}.json"
+    json := read_text!(Path(path)).map_err(fn(e): ToolError.Read(path, e))?
+    decode::[Recording](json).map_err(fn(e): ToolError.Json(path, e))
+
+## Run ffmpeg quietly, overwriting its output; its errors go to the terminal.
+pub fn ffmpeg!(arguments: List[string]) -> Result[void, ToolError] $ Process:
+    run!("ffmpeg", ["-y", "-v", "error", arguments...])
+
+## Run `program`, with the terminal as its input and output.
+pub fn run!(program: string, arguments: List[string]) -> Result[void, ToolError] $ Process:
+    status := Command::new(program)
+        .args(arguments)
+        .status!()
+        .map_err(fn(e): ToolError.Start(program, e))?
+    if status != 0:
+        return .Err(.Failed(program, status))
+    .Ok(())
+
+## A unit in the film: where its voice starts, and its recording.
+pub struct UnitTime:
+    pub id: string
+    pub start: f64
+    pub record: Recording
+
+pub struct ChapterTime:
+    pub index: usize
+    pub id: string
+    ## Where the chapter starts in the film.
+    pub start: f64
+    pub units: List[UnitTime]
+    ## Where its last unit's voice ends.
+    pub voice_end: f64
+
+## Each chapter in the film. Chapters overlap by XFADE, and the channel
+## intro sits between chapters 0 and 1.
+pub struct Timeline:
+    pub chapters: List[ChapterTime]
+
+impl Timeline:
+    ## `(start, end)` of the channel intro in the film.
+    pub fn intro_span(&self) -> (f64, f64):
+        start := self.chapters[0].voice_end + TAIL - XFADE
+        (start, start + INTRO)
+
+    ## The film's length in seconds.
+    pub fn length(&self) -> f64:
+        self.chapters[self.chapters.len() - 1].voice_end + TAIL
+
+## The timeline of `chapters`, given each unit's recording by id.
+pub fn timeline_of(chapters: List[Chapter], records: Map[string, Recording]) -> Timeline:
+    let mut out: List[ChapterTime] = []
+    let t = 0.0
+    for (i, chapter) in chapters.enumerate():
+        let c = t + (if i == 0: LEAD_OPEN else: LEAD)
+        let mut units: List[UnitTime] = []
+        for (j, unit) in chapter.units.enumerate():
+            record := records[unit.id]
+            units.push(UnitTime { id: unit.id, start: c, record })
+            c += record.seconds + (if j + 1 < chapter.units.len(): GAP else: 0.0)
+        out.push(ChapterTime { index: i, id: chapter.id, start: t, units, voice_end: c })
+        t = c + TAIL - XFADE
+        if i == 0:
+            t += INTRO - XFADE
+    Timeline { chapters: out }
+
+## The film's timeline, from the manuscript at `path` and the recordings.
+pub fn read_timeline!(path: string) -> Result[Timeline, ToolError] $ FsRead:
+    chapters := read_manuscript!(path)?
+    let mut records: Map[string, Recording] = {}
+    for chapter in &chapters:
+        for unit in &chapter.units:
+            records[unit.id] = read_recording!(unit.text)?
+    .Ok(timeline_of(chapters, records))
+
+# --- narration: a film's narration.hd and placeholder recordings ---
+
+let RATE: u32 = 24000
+# Words a second: about 147 a minute, the series' measured pace.
+let WPS: f64 = 2.45
+
+## A film's narration.hd: one list of SpeechSegment per chapter, from the
+## manuscript at `source`.
+pub fn narration_hd(chapters: &List[Chapter], source: string) -> string:
+    let mut out: List[string] = [
+        "## Generated by tasks/narration.hd from",
+        "## $source. Do not edit by hand.",
+        "",
+        "use dep.nippo.{SpeechSegment}",
+        "",
+        "pub let VOICE: string = \"$VOICE\"",
+        "",
+        "## Each chapter's segments, in order; a segment's id is its cue.",
+        "pub fn chapters() -> List[List[SpeechSegment]]:",
+        "    [",
+    ]
+    for chapter in chapters:
+        out.push("        [")
+        for unit in &chapter.units:
+            out.push(
+                "            SpeechSegment { id: \"${unit.id}\", text: ${hd_string(unit.text)} },",
+            )
+        out.push("        ],")
+    out.push("    ]")
+    out.push("")
+    out.join("\n")
+
+## A unit, as the Python voice scripts (channel/scripts/tts.py) read it
+## from a video's voiceover/units.json.
+@derive(Serialize, Deserialize, Debug)
+pub struct UnitEntry:
+    pub chapter: string
+    pub id: string
+    pub text: string
+    pub key: string
+
+pub fn unit_entries(chapters: &List[Chapter]) -> List[UnitEntry]:
+    [for chapter in chapters for unit in chapter.units => UnitEntry {
+        chapter: chapter.id,
+        id: unit.id,
+        text: unit.text,
+        key: key(unit.text),
+    }]
+
+## How long a word takes to say, relative to the others: its letters, and a
+## pause after a sentence or a clause.
+fn weight(word: string) -> f64:
+    letters := word.chars().filter(fn(c): c.is_alphanumeric() || *c == '_').count()
+    pause := if word.ends_with(".") || word.ends_with("?") || word.ends_with("!"):
+        4
+    else if word.ends_with(",") || word.ends_with(";") || word.ends_with(":"):
+        1
+    else:
+        0
+    f64((if letters > 2: letters else: 2) + pause)
+
+## A placeholder for a unit with no recording yet: its length unrounded,
+## for the silent WAV, and its record, with the words spread over that
+## length by weight, at the series' pace.
+pub fn placeholder(spoken: string) -> (f64, Recording):
+    let words: List[string] = spoken.split_whitespace().collect()
+    weights := words.map(fn(w): weight(*w))
+    seconds := f64(words.len()) / WPS + 0.35
+    total := weights.sum()
+    span := seconds - 0.35 - 0.12
+    let t = 0.12
+    let mut timed: List[Word] = []
+    for (word, k) in words.zip(weights):
+        d := span * k / total
+        timed.push(Word { text: word, start: round_to(t, 3), end: round_to(t + d * 0.86, 3) })
+        t += d
+    (
+        seconds,
+        Recording {
+            voice: VOICE,
+            text: spoken,
+            seconds: round_to(seconds, 3),
+            words: timed,
+            timing: "estimate",
+        },
+    )
+
+## `seconds` of silence as a 24 kHz mono 16-bit WAV file.
+pub fn silent_wav(seconds: f64) -> List[u8]:
+    samples := u32(seconds * f64(RATE))
+    data := samples * 2
+    let mut out: List[u8] = []
+    out.extend("RIFF".to_utf8())
+    out.extend((36 + data).to_le_bytes())
+    out.extend("WAVEfmt ".to_utf8())
+    out.extend(16u32.to_le_bytes())
+    out.extend(1u16.to_le_bytes()) # PCM
+    out.extend(1u16.to_le_bytes()) # mono
+    out.extend(RATE.to_le_bytes())
+    out.extend((RATE * 2).to_le_bytes()) # bytes a second
+    out.extend(2u16.to_le_bytes()) # bytes a frame
+    out.extend(16u16.to_le_bytes()) # bits a sample
+    out.extend("data".to_utf8())
+    out.extend(data.to_le_bytes())
+    out.resize(out.len() + usize(data), 0u8)
+    out
+
+tests:
+    use std.testing.it_each
+
+    it("parses chapters and units"):
+        text := """# Title
+
+## Notes before the film
+
+### de-000
+
+ignored
+
+## ch00 — Cold open
+
+### de-001
+
+Your server
+charged  the customer.
+
+## ch01 — Why
+
+intro text, not a unit
+
+### de-002
+
+Hi.
+### de-003
+
+Two.
+
+"""
+        assert_equal(
+            parse(text),
+            [
+                Chapter {
+                    id: "ch00",
+                    units: [Unit { id: "de-001", text: "Your server charged the customer." }],
+                },
+                Chapter {
+                    id: "ch01",
+                    units: [
+                        Unit { id: "de-002", text: "Hi." },
+                        Unit { id: "de-003", text: "Two." },
+                    ],
+                },
+            ],
+        )
+
+    it("keys a text like nippo"):
+        assert_equal(key("hi"), "ee3282271343e2f8")
+
+    it("escapes hd strings"):
+        assert_equal(hd_string("say \"\$5\" \\ ok"), "\"say \\\"\\\$5\\\" \\\\ ok\"")
+
+    it_each(
+        "rounds like Python",
+        [(0.125, 2, 0.12), (2.675, 2, 2.67), (1.0005, 3, 1.0), (0.3000000000000001, 3, 0.3)],
+        body=fn!(row: (f64, usize, f64)): assert_equal(round_to(row._0, row._1), row._2)
+    )
+
+    it("lays chapters out with the intro after the cold open"):
+        chapters := [
+            Chapter { id: "ch00", units: [Unit { id: "a", text: "a" }] },
+            Chapter {
+                id: "ch01",
+                units: [Unit { id: "b", text: "b" }, Unit { id: "c", text: "c" }],
+            },
+        ]
+        rec := fn(s: f64) -> Recording:
+            Recording { voice: VOICE, text: "", seconds: s, words: [], timing: "estimate" }
+        timeline := timeline_of(chapters, { "a": rec(10.0), "b": rec(5.0), "c": rec(1.0) })
+        assert_equal(timeline.chapters[0].voice_end, 10.7)
+        # the floats the Python version of this gave for the same input
+        assert_equal(timeline.intro_span(), (10.799999999999999, 15.099999999999998))
+        assert_equal(timeline.chapters[1].start, 14.299999999999999)
+        assert_equal(timeline.chapters[1].units[1].start, 21.88)
+        assert_equal(timeline.length(), 23.779999999999998)
+
+    it("spreads a placeholder's words over its length"):
+        let (_, rec) = placeholder("Hi there, world.")
+        assert_equal(rec.seconds, 1.574)
+        assert_equal(rec.words.map(fn(w): w.start), [0.12, 0.25, 0.64])
+        assert_equal(rec.words.map(fn(w): w.end), [0.232, 0.585, 1.143])
+
+    it("writes a WAV header"):
+        wav := silent_wav(0.001)
+        assert_equal(wav.len(), 44 + 48)
+        assert_equal(wav.slice(0, 4), "RIFF".to_utf8())
+        assert_equal(wav.slice(4, 8), [84, 0, 0, 0])

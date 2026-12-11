@@ -1,0 +1,318 @@
+## The vertical shorts' narration. Each short explains itself: it says what
+## a workflow is, then works through an example.
+##
+## A reused segment is a run of whole sentences from one long-video unit or
+## new line. Its recording is cut out of that recording at the pauses
+## around those sentences (word times from speech/<key>.json), so it is the
+## same take, word for word. A new line goes through the series voice
+## (../channel/scripts/tts.py) and the same forced aligner. Either way the
+## result is a nippo recording in speech/, keyed by its text.
+
+use std.regex.Regex
+use std.text.r
+use pkg.tools.{Word, hd_string, silent_wav}
+
+## Where each short's narration list is written.
+pub let SCRIPT_HD: string = "src/shorts/script.hd"
+## Where each short's manuscript is written.
+pub let DOCS: string = "voiceover/shorts"
+## The 0.12 s lead and 0.45 s tail every recording has.
+pub let LEAD: f64 = 0.12
+pub let TAIL: f64 = 0.45
+
+## The new lines, by id. Everything else is the long video's own wording.
+pub fn new_lines() -> List[(string, string)]:
+    [
+        ("outro", "That's one piece of durable execution. The full video is on my channel."),
+        # the hooks: the first thing each short says, over its title card
+        ("hk-workflow", "This function sleeps for seven days, and survives every deploy."),
+        (
+            "hk-process",
+            "When your server dies, what actually dies with it? It doesn't have to be your work.",
+        ),
+        (
+            "hk-tools",
+            "Workflows have been gaining traction lately. But why would you need one, when you already have a job queue, a database, and event sourcing?",
+        ),
+        (
+            "hk-how",
+            "Your server dies in the middle of a function. How does the code pick up where it left off?",
+        ),
+        # short_workflow's example: the signup as one function
+        (
+            "wf-signup",
+            "Here it is. Create the user, send an email, wait for them to click it, set up their workspace, then sleep a week and check in.",
+        ),
+        # short_workflow: what a workflow is, with the signup as the example
+        (
+            "wf-what",
+            "How? It's a workflow, run by durable execution: business logic, written as steps, that outlives its request.",
+        ),
+        (
+            "wf-why",
+            "No server waits five days, and every deploy kills it. A workflow engine saves the progress, so the function carries on from the next line.",
+        ),
+        # short_tools: the order, and why the tools we have don't keep it
+        (
+            "tl-what",
+            "Because a workflow engine runs your code with durable execution. A workflow is business logic, written as steps, that keeps going after the request that started it has ended. Take an order: charge the card, wait for the warehouse, then ship.",
+        ),
+        (
+            "tl-tools",
+            "Let's try the other tools on it. A job queue won't lose the order. But if a worker dies, the next one starts from the top, and charges the card twice. A database keeps the order row safe, but it won't wake up when the warehouse is ready. Event sourcing keeps a log of what happened, but the log doesn't know what comes next. Each tool keeps one piece.",
+        ),
+        (
+            "tl-solve",
+            "A workflow engine puts the pieces together. It records that the charge finished, so recovery skips it. It wakes up when the warehouse is ready. And it knows shipping comes next. You write one function, and the engine takes care of the rest.",
+        ),
+        # short_how: the three ways an engine picks a workflow up again
+        (
+            "hw-what",
+            "That's the job of durable execution, the engine behind workflows. A workflow is business logic, written as steps, that keeps going through crashes and deploys. Take an order: charge the card, wait for the warehouse, then ship. There are three ways to do it.",
+        ),
+        (
+            "hw-state",
+            "One: write down the next step. The engine keeps a record: order forty-two, waiting for the warehouse. When the warehouse is ready, it reads that phase, runs the next task, and saves the new phase. AWS Step Functions works this way.",
+        ),
+        (
+            "hw-replay",
+            "Two: replay. Save what happened, and run the code again. After a crash, the function starts from the top. The charge step is in the journal, so it hands back the result. Ship has no record, so this time it really runs. Temporal works this way.",
+        ),
+        (
+            "hw-snap",
+            "Three: take a snapshot. Capture the running program itself, its memory and its place, and restore it later. Trigger.dev checkpoints a task's process while it waits. Real engines mix all three.",
+        ),
+        # short_process: context first, then the split
+        (
+            "pr-what",
+            "That's what workflows and durable execution are for. A workflow is business logic, written as steps, that keeps going after the request that started it has ended. Say a signup that waits days for the user to click an email link.",
+        ),
+        (
+            "pr-dies",
+            "But a server doesn't live for days. A deploy, a crash, or a scale-down ends it, and the waiting signup goes with it. To fix that, separate two things we usually treat as one.",
+        ),
+        (
+            "pr-apart",
+            "A process is a program running on one machine, with its memory and its threads. An execution is one logical run, like signing up this particular user. In ordinary code, the two are welded together, so when the process dies, the execution dies with it. Durable execution pulls them apart.",
+        ),
+        (
+            "pr-payoff",
+            "Then the signup can start on one machine, wait with nothing running at all, just a saved record, and finish on a different one.",
+        ),
+    ]
+
+## A segment of a short: a whole new line, or a run of sentences from a
+## unit or new line, counted from 0, with `last` `.None` for the end, and
+## `skip` words dropped from the front.
+pub enum Segment:
+    Line(id: string)
+    Cut(id: string, first: usize, last: usize?, skip: usize)
+
+pub struct Short:
+    pub name: string
+    pub title: string
+    pub segments: List[Segment]
+
+## Each short explains itself to someone who hasn't seen the long video: a
+## hook over its title card, then what a workflow is, then an example.
+## short_workflow stays under 30 s once scripts/shorts.sh plays it at 1.2×
+## (for platforms with that limit); the others may run 30–60 s.
+pub fn shorts() -> List[Short]:
+    outro := Segment.Cut("outro", 1, .Some(1), 1)
+    [
+        Short {
+            name: "short_workflow",
+            title: "This function sleeps for 7 days",
+            segments: [
+                .Line("hk-workflow"),
+                .Line("wf-what"),
+                .Line("wf-signup"),
+                .Line("wf-why"),
+                outro,
+            ],
+        },
+        Short {
+            name: "short_how",
+            title: "3 ways code survives a crash",
+            segments: [
+                .Line("hk-how"),
+                .Line("hw-what"),
+                .Line("hw-state"),
+                .Line("hw-replay"),
+                .Line("hw-snap"),
+                outro,
+            ],
+        },
+        Short {
+            name: "short_process",
+            title: "When your server dies, what dies?",
+            segments: [
+                .Line("hk-process"),
+                .Line("pr-what"),
+                .Line("pr-dies"),
+                .Line("pr-apart"),
+                .Line("pr-payoff"),
+                outro,
+            ],
+        },
+        Short {
+            name: "short_tools",
+            title: "Why not just use a job queue?",
+            segments: [
+                .Line("hk-tools"),
+                .Line("tl-what"),
+                .Line("tl-tools"),
+                .Line("tl-solve"),
+                outro,
+            ],
+        },
+    ]
+
+## Where a cut segment's words come from: a recording's text, and its first
+## and last word.
+pub struct Source:
+    pub id: string
+    pub first: usize
+    pub last: usize
+
+## A segment as said: its id, its text, and where it is cut from.
+pub struct Said:
+    pub id: string
+    pub text: string
+    pub source: Source?
+
+## Sentence word ranges, `(first word, last word)`: a sentence ends at a
+## word ending in `.`, `?` or `!`, then maybe a closing quote or bracket.
+pub fn sentences(text: string) -> List[(usize, usize)]:
+    let words: List[string] = text.split_whitespace().collect()
+    let mut out: List[(usize, usize)] = []
+    end := Regex::new(r"[.?!][\"”)]?$").expect("a valid pattern")
+    let start = 0
+    for (i, word) in words.enumerate():
+        if end.is_match(word):
+            out.push((start, i))
+            start = i + 1
+    if start < words.len():
+        out.push((start, words.len() - 1))
+    out
+
+## `text` with its first character in upper case.
+fn capitalized(text: string) -> string:
+    let mut chars: List[char] = text.chars().collect()
+    if chars.is_empty():
+        return text
+    upper := chars[0].to_string().upper()
+    chars.remove(0)
+    let rest: string = chars.iter().collect()
+    upper + rest
+
+## What a segment says, given every recorded text by id.
+pub fn said(segment: &Segment, texts: &Map[string, string]) -> Said:
+    match segment:
+        .Line(id) => Said { id: id, text: texts[id], source: .None }
+        .Cut(id, first, last, skip) =>
+            text := texts[id]
+            ranges := sentences(text)
+            b := last.unwrap_or(ranges.len() - 1)
+            w0 := ranges[first]._0 + skip
+            w1 := ranges[b]._1
+            let words: List[string] = text.split_whitespace().collect()
+            spoken := words.slice(w0, w1 + 1).join(" ")
+            Said {
+                id: id,
+                text: capitalized(spoken),
+                source: .Some(Source { id: id, first: w0, last: w1 }),
+            }
+
+## The cut of `words` (a recording `seconds` long) from word `first` to word
+## `last`: where it starts and ends in the recording, at the middle of the
+## pauses around it, and the lead and tail it gets.
+pub fn cut_span(
+    words: &List[Word],
+    seconds: f64,
+    first: usize,
+    last: usize,
+) -> (f64, f64, f64, f64):
+    start := if first == 0: 0.0 else: (words[first - 1].end + words[first].start) / 2.0
+    end := if last + 1 < words.len(): (words[last].end + words[last + 1].start) / 2.0 else: seconds
+    lead := if first > 0: LEAD else: 0.0
+    tail := if last + 1 < words.len(): TAIL else: 0.0
+    (start, end, lead, tail)
+
+## The length of a WAV file in seconds, from its `fmt ` and `data` chunks.
+pub fn wav_seconds(bytes: &List[u8]) -> f64?:
+    if (
+        bytes.len() < 12
+        || bytes.slice(0, 4) != "RIFF".to_utf8()
+        || bytes.slice(8, 12) != "WAVE".to_utf8()
+    ):
+        return .None
+    let rate: u32 = 0
+    let frame: u16 = 0
+    let at = 12
+    while at + 8 <= bytes.len():
+        id := bytes.slice(at, at + 4)
+        size := usize(u32::from_le_bytes(bytes.slice(at + 4, at + 8)))
+        if id == "fmt ".to_utf8() && at + 24 <= bytes.len():
+            rate = u32::from_le_bytes(bytes.slice(at + 12, at + 16))
+            frame = u16::from_le_bytes(bytes.slice(at + 20, at + 22))
+        else if id == "data".to_utf8() && rate > 0 && frame > 0:
+            frames := size / usize(frame)
+            return .Some(f64(frames) / f64(rate))
+        at += 8 + size + size % 2
+    .None
+
+## src/shorts/script.hd: each short's segments.
+pub fn script_hd(shorts: &List[Short], texts: &Map[string, string]) -> string:
+    let mut out: List[string] = [
+        "## Generated by tasks/shorts.hd. Do not edit by hand.",
+        "",
+        "use dep.nippo.{SpeechSegment}",
+        "",
+        "## Each short's narration, in order; a segment's id is its cue.",
+        "pub fn script(name: string) -> List[SpeechSegment]:",
+    ]
+    for (i, short) in shorts.enumerate():
+        out.push("    ${(if i == 0: "if" else: "else if")} name == \"${short.name}\":")
+        out.push("        [")
+        for segment in &short.segments:
+            s := said(segment, texts)
+            out.push("            SpeechSegment { id: \"${s.id}\", text: ${hd_string(s.text)} },")
+        out.push("        ]")
+    out.push("    else:")
+    out.push("        []")
+    out.push("")
+    out.join("\n")
+
+## A short's manuscript, for voiceover/shorts/<name>.md.
+pub fn manuscript(short: &Short, texts: &Map[string, string]) -> string:
+    let mut out: List[string] = [
+        "# ${short.title}",
+        "",
+        "Short `${short.name}`, cut from the long video. Generated by tasks/shorts.hd.",
+        "",
+    ]
+    for segment in &short.segments:
+        s := said(segment, texts)
+        origin := match s.source:
+            .Some(source) => "from ${source.id}"
+            .None => "new line"
+        out.extend(["### ${s.id} ($origin)", "", s.text, ""])
+    out.join("\n")
+
+tests:
+    it("splits sentences after closing quotes"):
+        assert_equal(sentences("Say \"hi.\" Then go! And"), [(0, 1), (2, 3), (4, 4)])
+
+    it("cuts the outro's last sentence without its first word"):
+        let texts: Map[string, string] = {
+            "outro": "That's one piece of durable execution. The full video is on my channel.",
+        }
+        s := said(&Segment.Cut("outro", 1, .Some(1), 1), &texts)
+        assert_equal(s.text, "Full video is on my channel.")
+        source := s.source.expect("a cut")
+        assert_equal((source.first, source.last), (7, 12))
+
+    it("reads a WAV file's length"):
+        wav := silent_wav(0.5)
+        assert_equal(wav_seconds(&wav), .Some(0.5))

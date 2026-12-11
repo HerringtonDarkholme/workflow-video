@@ -1,0 +1,161 @@
+## The component sheet: every element of the film in each tone and state,
+## on one 1920×1080 frame, so the family can be checked side by side.
+## `still durable_kit --at 0 --out review/kit.png`.
+
+use dep.nippo.{
+    Check,
+    Child,
+    Clip,
+    Drawing,
+    PrepareError,
+    Preparing,
+    Project,
+    Rate,
+    Target,
+    Video,
+    canvas,
+    group,
+    hex,
+    ms,
+}
+use dep.channel.kit.{Card, card, fail_tile}
+use pkg.durable.kit.{crumble, process_block, worker_card}
+use dep.channel.look.{
+    H,
+    W,
+    amber,
+    fonts,
+    ghost,
+    label,
+    mint,
+    muted,
+    panel,
+    pill,
+    pill_width,
+    red,
+    sky,
+    stage,
+    tab_panel,
+    tile,
+    violet,
+}
+
+fn sheet() -> Child $ Drawing:
+    group:
+        stage()
+        # chips in every tone
+        label("chips · pill()", color=muted()).translate(60.0, 40.0)
+        let cx = 60.0
+        for (words, color) in [
+            ("status columns", amber()),
+            ("a cron job", amber()),
+            ("charge ✓", mint()),
+            ("warehouse-ready", sky()),
+            ("timeout", red()),
+            ("saved", violet()),
+        ]:
+            pill(words, cx, 72.0, color, size=24.0)
+            cx = cx + pill_width(words, size=24.0) + 18.0
+        # tiles: live, done, pending, failed
+        label("tiles · tile() ghost() fail_tile()", color=muted()).translate(60.0, 170.0)
+        tile(60.0, 206.0, 400.0, 86.0, "create account", icon="user", done=false, size=24.0)
+        tile(490.0, 206.0, 400.0, 86.0, "send email", icon="mail", size=24.0)
+        ghost(920.0, 206.0, 400.0, 86.0, "set up workspace", size=24.0)
+        fail_tile(1350.0, 206.0, 420.0, 86.0, "server dies?", 1.0, size=24.0)
+        tile(60.0, 316.0, 400.0, 86.0, "charge → pay_7", icon="card", color=amber(), size=24.0)
+        tile(
+            490.0,
+            316.0,
+            400.0,
+            86.0,
+            "wake on: event",
+            icon="clock",
+            color=sky(),
+            done=false,
+            size=24.0,
+        )
+        # process blocks
+        label("process blocks · process_block()", color=muted()).translate(960.0, 330.0)
+        process_block(960.0, 362.0, 260.0, 64.0, "process A")
+        process_block(1240.0, 362.0, 260.0, 64.0, "machine B", color=mint())
+        process_block(1520.0, 362.0, 300.0, 64.0, "task · running", color=violet())
+        # panels
+        tab_panel(60.0, 470.0, 620.0, 290.0, "Implementation", amber(), tag="by hand")
+        pill("status columns", 100.0, 560.0, amber(), size=22.0)
+        pill("flags", 420.0, 580.0, amber(), size=22.0)
+        pill("a second handler", 140.0, 650.0, amber(), size=22.0)
+        tab_panel(710.0, 470.0, 560.0, 290.0, "Execution record", mint(), tag="order-42")
+        tile(740.0, 560.0, 500.0, 70.0, "order-42 · input", icon="doc", size=22.0)
+        tile(740.0, 650.0, 500.0, 70.0, "charge → payment-7", icon="card", size=22.0)
+        panel(1300.0, 470.0, 520.0, 290.0, sky(), title="payment service", tag="ext")
+        # cards and the worker
+        card(
+            Card {
+                title: "Survives crashes",
+                body: "If the process dies, the execution carries on somewhere else.",
+                icon: "bolt",
+                tag: "p.01",
+            },
+            60.0,
+            800.0,
+            440.0,
+            230.0,
+            1.0,
+        )
+        card(
+            Card {
+                title: "Old work meets new code",
+                body: "Pin, version, or patch.",
+                icon: "code",
+                tag: "p.02",
+                tone: "amber",
+            },
+            530.0,
+            800.0,
+            440.0,
+            230.0,
+            1.0,
+            hot=1.0,
+        )
+        worker_card(
+            1010.0,
+            790.0,
+            420.0,
+            240.0,
+            "worker · pid 4172",
+            "",
+            [("box", "order-42"), ("card", "payment = ?"), ("truck", "next: ship")],
+            2000.0,
+        )
+        worker_card(
+            1460.0,
+            790.0,
+            380.0,
+            240.0,
+            "worker",
+            "",
+            [("box", "order-42"), ("card", "payment = ?"), ("truck", "next: ship")],
+            crumble(1460.0, 380.0, 0.4),
+        )
+
+fn build!() -> Result[List[Video], PrepareError] $ Preparing:
+    rate := Rate::new(30, 1)
+    clip := Clip::from_view(ms(1000), fn():
+        canvas(W, H):
+            sheet()
+    )
+    .Ok(
+        [
+            Video::new(Target::landscape_1080p(), rate, clip.duration, hex("#050911"), fonts())
+                .picture(clip)
+                .verify([Check::no_missing_glyphs(), Check::text_inside_canvas()]),
+        ],
+    )
+
+pub fn project() -> Project:
+    Project {
+        name: "durable_kit",
+        about: "component sheet for the durable execution video",
+        build: build,
+        fonts: fonts(),
+    }

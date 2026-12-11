@@ -1,0 +1,265 @@
+## Lit, textured illustration for props: a GPU shader that lights flat
+## vector drawings like painted objects.
+##
+## Draw a prop into a `Sketch`, part by part. Each part goes in twice: its
+## color (`albedo`), and its relief: how high it stands and what it is
+## made of (`Mat`: card, paper, metal, plastic, tape, glass, or a lamp,
+## which glows unlit). `Sketch.draw` runs `LIT` over both:
+##
+## - normals from the relief, softened over `Light.bevel`, so every edge
+##   and every step between parts is rounded and catches the light;
+## - a material's grain: card fibre, paper tooth, brushed metal, tape;
+## - soft key light (half Lambert, part cel), occlusion in the creases, a
+##   specular highlight by material, and a rim light in the channel color
+##   on the side away from the key;
+## - an ink line where height steps, tinted from the color underneath, as
+##   in the host's own art.
+##
+## Printed marks (text, barcodes, ruled lines) go in `print`: color only,
+## no relief, so they sit flat on their surface.
+
+use dep.nippo.{Child, Color, Drawing, Node, Outline, Paint, StrokeStyle, shader}
+use pkg.look.{MONO, amber}
+
+## The kernel: input 0 the color, input 1 the relief (r height, g kind).
+## Params: 0–1 key direction, 2 bevel (units), 3 depth, 4 cel, 5–7 rim
+## color, 8 rim strength, 9 ink.
+pub let LIT: string = """
+fn mt_hash(p: vec2<f32>) -> f32 {
+    let q = fract(p * vec2<f32>(127.1, 311.7));
+    return fract(sin(dot(q, vec2<f32>(12.9898, 78.233)) + q.x * q.y) * 43758.5453);
+}
+
+fn mt_noise(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = fract(p);
+    let s = f * f * (3.0 - 2.0 * f);
+    let a = mt_hash(i);
+    let b = mt_hash(i + vec2<f32>(1.0, 0.0));
+    let c = mt_hash(i + vec2<f32>(0.0, 1.0));
+    let d = mt_hash(i + vec2<f32>(1.0, 1.0));
+    return mix(mix(a, b, s.x), mix(c, d, s.x), s.y);
+}
+
+fn mt_fbm(p: vec2<f32>) -> f32 {
+    var sum = 0.0;
+    var amp = 0.5;
+    var q = p;
+    for (var k = 0; k < 4; k++) {
+        sum += amp * mt_noise(q);
+        q = q * 2.03 + vec2<f32>(17.0, 9.0);
+        amp *= 0.5;
+    }
+    return sum / 0.94;
+}
+
+// The relief at p: height (0 outside), kind.
+fn mt_relief(p: vec2<f32>) -> vec2<f32> {
+    let c = input(1, p);
+    if c.a <= 0.002 { return vec2<f32>(0.0, 0.0); }
+    let d = display(c.rgb / c.a);
+    return vec2<f32>(d.r * c.a, d.g);
+}
+
+fn kernel(p: vec2<f32>) -> vec4<f32> {
+    let base = source(p);
+    if base.a <= 0.002 { return vec4<f32>(0.0); }
+    let albedo = base.rgb / base.a;
+    let here = mt_relief(p);
+    let kind = here.y;
+    if kind > 0.93 { return base; }
+
+    // the height smoothed over two rings, and its slope
+    let r = max(param(2) * SCALE, 1.0);
+    var sum = here.x;
+    var slope = vec2<f32>(0.0);
+    for (var i = 0; i < 12; i++) {
+        let a = f32(i) * 0.5235988 + 0.26;
+        let dir = vec2<f32>(cos(a), sin(a));
+        for (var k = 1; k <= 2; k++) {
+            let reach = r * f32(k) * 0.5;
+            let h = mt_relief(p + dir * reach).x;
+            sum += h;
+            slope += dir * (h - here.x) / reach;
+        }
+    }
+    let soft = sum / 25.0;
+    slope = slope / 12.0;
+    let n = normalize(vec3<f32>(-slope * r * param(3), 1.0));
+    let l = normalize(vec3<f32>(param(0), param(1), 0.75));
+
+    // grain and shine by material, in the prop's own units
+    let u = p / SCALE;
+    var grain = 1.0;
+    var gloss = 0.05;
+    var shine = 24.0;
+    if kind < 0.17 {
+        grain = 0.93 + 0.09 * mt_fbm(u * vec2<f32>(0.08, 0.3)) + 0.06 * (mt_noise(u * 1.6) - 0.5) + 0.04 * (mt_hash(floor(u * 1.8)) - 0.5);
+        gloss = 0.03;
+    } else if kind < 0.32 {
+        grain = 0.95 + 0.07 * mt_fbm(u * 0.7);
+        gloss = 0.04;
+    } else if kind < 0.47 {
+        grain = 0.9 + 0.14 * mt_noise(vec2<f32>(u.x * 0.03, u.y * 2.2)) + 0.04 * mt_noise(u * 0.4);
+        gloss = 0.5;
+        shine = 34.0;
+    } else if kind < 0.62 {
+        grain = 0.98 + 0.03 * mt_noise(u * 0.5);
+        gloss = 0.3;
+        shine = 60.0;
+    } else if kind < 0.77 {
+        grain = 0.96 + 0.06 * mt_noise(u * vec2<f32>(0.04, 1.2));
+        gloss = 0.4;
+        shine = 90.0;
+    } else {
+        gloss = 0.85;
+        shine = 140.0;
+    }
+
+    let half = dot(n, l) * 0.5 + 0.5;
+    let diffuse = mix(half, smoothstep(0.36, 0.64, half), param(4));
+    let crease = clamp(1.0 - max(soft - here.x, 0.0) * 1.8, 0.5, 1.0);
+    let lift = mix(0.86, 1.06, clamp(here.x, 0.0, 1.0));
+    let h = normalize(l + vec3<f32>(0.0, 0.0, 1.0));
+    let spec = pow(max(dot(n, h), 0.0), shine) * gloss;
+    let away = max(dot(normalize(n.xy + vec2<f32>(1e-5)), -normalize(l.xy)), 0.0);
+    let rim = pow(clamp(1.0 - n.z, 0.0, 1.0), 1.2) * away * param(8) * 2.0;
+    let rim_color = working(vec3<f32>(param(5), param(6), param(7)));
+
+    var c = albedo * grain * (0.42 + 0.7 * diffuse) * crease * lift + vec3<f32>(spec) + rim_color * rim;
+
+    // an ink line where the height steps, tinted from the paint under it
+    let e = 1.2;
+    let dx = mt_relief(p + vec2<f32>(e, 0.0)).x - mt_relief(p - vec2<f32>(e, 0.0)).x;
+    let dy = mt_relief(p + vec2<f32>(0.0, e)).x - mt_relief(p - vec2<f32>(0.0, e)).x;
+    let edge = smoothstep(0.05, 0.22, length(vec2<f32>(dx, dy)));
+    let ink = albedo * vec3<f32>(0.26, 0.28, 0.36);
+    c = mix(c, ink, edge * param(9));
+    return vec4<f32>(c * base.a, base.a);
+}
+"""
+
+## What a part is made of, and how high it stands (0 → 1).
+@derive(Eq, Debug)
+pub struct Mat:
+    pub kind: f64
+    pub height: f64
+
+pub fn card(height: f64 = 0.5) -> Mat:
+    Mat { kind: 0.1, height }
+
+pub fn paper(height: f64 = 0.5) -> Mat:
+    Mat { kind: 0.25, height }
+
+pub fn metal(height: f64 = 0.5) -> Mat:
+    Mat { kind: 0.4, height }
+
+pub fn plastic(height: f64 = 0.5) -> Mat:
+    Mat { kind: 0.55, height }
+
+pub fn tape(height: f64 = 0.5) -> Mat:
+    Mat { kind: 0.7, height }
+
+pub fn glass(height: f64 = 0.5) -> Mat:
+    Mat { kind: 0.85, height }
+
+## A light source: drawn as is, unlit.
+pub fn lamp(height: f64 = 0.5) -> Mat:
+    Mat { kind: 1.0, height }
+
+fn relief(m: Mat) -> Color:
+    Color { r: 0.2 + 0.8 * m.height, g: m.kind, b: 0.0, a: 1.0 }
+
+## How a sketch is lit.
+pub struct Light:
+    ## The key light's direction on screen: from the top left by default.
+    pub x: f64 = -0.55
+    pub y: f64 = -0.75
+    ## How wide edges round off, in units.
+    pub bevel: f64 = 7.0
+    ## How steep the rounded edges look.
+    pub depth: f64 = 1.3
+    ## 0 smooth shading, 1 banded like cel paint.
+    pub cel: f64 = 0.35
+    ## The rim light, on the side away from the key: the channel color.
+    pub rim: Color = amber()
+    pub rim_strength: f64 = 0.55
+    ## How dark the ink line is.
+    pub ink: f64 = 0.8
+
+## A prop being drawn: its color and its relief, part by part.
+pub struct Sketch:
+    pub albedo: List[Node] = []
+    pub relief: List[Node] = []
+
+impl Sketch:
+    ## A filled part.
+    pub fn fill(&mut self, shape: Outline, paint: Paint, m: Mat) -> void:
+        self.albedo.push(Node::path(shape, paint))
+        self.relief.push(Node::path(shape, .Solid(relief(m))))
+
+    ## A stroked part: a wire, a handle, a rod.
+    pub fn line(&mut self, shape: Outline, style: StrokeStyle, color: Color, m: Mat) -> void:
+        self.albedo.push(Node::stroke(shape, style, .Solid(color)))
+        self.relief.push(Node::stroke(shape, style, .Solid(relief(m))))
+
+    ## Marks printed on a surface: color only.
+    pub fn print(&mut self, shape: Outline, color: Color) -> void:
+        self.albedo.push(Node::path(shape, .Solid(color)))
+
+    ## A printed line.
+    pub fn print_line(&mut self, shape: Outline, style: StrokeStyle, color: Color) -> void:
+        self.albedo.push(Node::stroke(shape, style, .Solid(color)))
+
+    ## Printed words, their top left at (x, y).
+    pub fn words(
+        &mut self,
+        words: string,
+        x: f64,
+        y: f64,
+        size: f64,
+        color: Color,
+        font: string = MONO,
+        weight: f64 = 500.0,
+    ) -> void:
+        self.albedo.push(
+            Node::text(words, size=size, weight=weight, color=color, font=font).translate(x, y),
+        )
+
+    ## Raised words, embossed into the relief too.
+    pub fn raised(
+        &mut self,
+        words: string,
+        x: f64,
+        y: f64,
+        size: f64,
+        color: Color,
+        m: Mat,
+        font: string = MONO,
+        weight: f64 = 700.0,
+    ) -> void:
+        self.albedo.push(
+            Node::text(words, size=size, weight=weight, color=color, font=font).translate(x, y),
+        )
+        self.relief.push(
+            Node::text(words, size=size, weight=weight, color=relief(m), font=font).translate(x, y),
+        )
+
+    ## The sketch, lit.
+    pub fn draw(self, light: Light = Light {}) -> Child $ Drawing:
+        shader(
+            LIT,
+            [Node::group(self.albedo), Node::group(self.relief)],
+            params=[
+                light.x,
+                light.y,
+                light.bevel,
+                light.depth,
+                light.cel,
+                light.rim.r,
+                light.rim.g,
+                light.rim.b,
+                light.rim_strength,
+                light.ink,
+            ],
+        )

@@ -1,0 +1,34 @@
+## Write the upload files from the recordings, with the film's timing:
+##
+##     hd run package
+##
+##   release/durable_execution.srt   subtitles, from the aligned words
+##   release/chapters.txt            YouTube chapter list, one line per chapter
+
+use std.fs.write_text
+use std.path.Path
+use pkg.tools
+use dep.channel.tools.release
+
+NAMES := [
+    "Cold open",
+    "Workflows, and why",
+    "What dies with a process",
+    "An execution that outlives",
+    "When it's worth it",
+    "A · write down the next step",
+    "B · run it again",
+    "C · freeze the execution",
+    "The machinery underneath",
+    "The effect gap",
+    "Durable time",
+    "Two more choices",
+    "The three questions",
+]
+
+timeline := tools.read_timeline!().expect("the manuscript and its recordings")
+cues := release.subtitles(&timeline)
+write_text!(Path("release/durable_execution.srt"), release.srt(&cues)).expect("subtitles written")
+write_text!(Path("release/chapters.txt"), release.chapter_list(&timeline, &NAMES))
+    .expect("chapters written")
+println("${cues.len()} subtitles, ${timeline.chapters.len()} chapters, ${timeline.length():.2} s")

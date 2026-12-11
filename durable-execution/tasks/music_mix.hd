@@ -1,0 +1,41 @@
+## Mix the "Chill Wave" bed under the narration-and-effects master
+## (tmp/durable_execution.voice.mp4) into durable_execution.mp4, the one
+## master. The bed's placement and level are in src/tools/mix.hd.
+##
+##     hd run music_mix                     # writes durable_execution.mp4
+##     hd run music_mix -- --out FILE.mp4   # somewhere else
+
+use std.cli.args
+use pkg.tools
+use pkg.tools.mix
+
+given := args()
+out := match given.index_of("--out"):
+    .Some(i) => given.get(i + 1).expect("--out takes a file")
+    .None => "durable_execution.mp4"
+timeline := tools.read_timeline!().expect("the manuscript and its recordings")
+tools.ffmpeg!(
+    [
+        "-i",
+        "tmp/durable_execution.voice.mp4",
+        "-i",
+        "assets/audio/chill-wave.mp3",
+        "-filter_complex",
+        mix.graph(&timeline),
+        "-map",
+        "0:v",
+        "-map",
+        "[out]",
+        "-c:v",
+        "copy",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "192k",
+        "-movflags",
+        "+faststart",
+        out,
+    ],
+)
+    .expect("ffmpeg mixed the bed")
+println("wrote $out")

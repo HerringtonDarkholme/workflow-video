@@ -1,0 +1,7 @@
+# Miku Teach Tech: what every video on the channel shares. A library: the
+# videos beside it depend on it with `channel = { path = "../channel" }`.
+[package]
+name = "channel"
+
+[dependencies]
+nippo = "github.com/HerringtonDarkholme/nippo@0.2.4"

@@ -1,0 +1,615 @@
+## Parts for a narrated explainer on the channel: word-cued timing, the
+## host and her poses, headings, cards, checklists, chips, flows and small
+## marks. Everything draws in screen coordinates on a 1920×1080 canvas.
+
+use dep.nippo.{
+    Child,
+    PrepareError,
+    Preparing,
+    prepare_image,
+    circle,
+    Color,
+    Drawing,
+    Frame,
+    Outline,
+    Still,
+    Time,
+    ellipse,
+    glow,
+    group,
+    hex,
+    ms,
+    now,
+    path,
+    progress,
+    rect,
+    stroke,
+    text,
+}
+use pkg.HOME
+use pkg.look.{
+    H,
+    ITALIC,
+    MONO,
+    SANS,
+    amber,
+    cell_h,
+    cell_w,
+    check,
+    chev,
+    clear,
+    cut,
+    dashed,
+    draw_icon,
+    faint,
+    fg,
+    ghost,
+    green,
+    hatch,
+    inner,
+    kicker,
+    label,
+    line,
+    line_box,
+    mark,
+    mint,
+    muted,
+    panel,
+    pill,
+    pill_width,
+    plate,
+    red,
+    sky,
+    solid,
+    tile,
+    title_block,
+}
+
+# ---------------------------------------------------------------- timing
+
+## A unit's timing: its length and when each spoken word starts, local to
+## the unit. Scenes key their motion to words, so they follow the voice.
+pub struct Beat:
+    pub dur: Time
+    pub starts: List[Time]
+    pub keys: List[string]
+
+## A word reduced to lowercase letters and digits, for matching.
+pub fn norm(s: string) -> string:
+    let out: string = s.lower().chars().filter(fn(c): c.is_alphanumeric()).collect()
+    out
+
+impl Beat:
+    ## When the `nth` occurrence of `needle` (one or more words, matched
+    ## by prefix) starts; if it never does, `or` of the way through.
+    pub fn t(&self, needle: string, nth: usize = 0, or: f64 = 0.5) -> Time:
+        let parts: List[string] = [for p in needle.split(" ") => norm(p)]
+        let seen = 0
+        for i in 0..self.keys.len():
+            if i + parts.len() > self.keys.len():
+                break
+            let ok = true
+            for j in 0..parts.len():
+                if !self.keys[i + j].starts_with(parts[j]):
+                    ok = false
+            if ok:
+                if seen == nth:
+                    return self.starts[i]
+                seen = seen + 1
+        self.dur * or
+    ## 0 → 1 over `over` ms from when `needle` is spoken.
+    pub fn on(&self, needle: string, nth: usize = 0, or: f64 = 0.5, over: i64 = 700) -> f64 $ Frame:
+        s := self.t(needle, nth=nth, or=or)
+        progress(s, s + ms(over), ease=.EaseInOut)
+    ## 0 → 1 over `over` ms from `f` of the way through the unit.
+    pub fn at(&self, f: f64, over: i64 = 700) -> f64 $ Frame:
+        s := self.dur * f
+        progress(s, s + ms(over), ease=.EaseInOut)
+    ## Whether the unit's text says `needle` at all: a short that keeps
+    ## only part of a unit leaves out what its words don't cover.
+    pub fn has(&self, needle: string) -> bool:
+        self.t(needle, or=-1.0) >= Time::zero()
+    ## Whether `needle` has been spoken yet.
+    pub fn said(&self, needle: string, nth: usize = 0, or: f64 = 0.5) -> bool $ Frame:
+        now() >= self.t(needle, nth=nth, or=or)
+
+## Entrance: 0 → 1 over `over` ms starting `a` ms into the unit.
+pub fn rise(a: i64, over: i64 = 700) -> f64 $ Frame:
+    progress(ms(a), ms(a + over), ease=.EaseInOut)
+
+# ---------------------------------------------------------------- host
+
+## The host's poses.
+pub struct Art:
+    pub warm: Still
+    pub confident: Still
+    pub proud: Still
+    pub frustrated: Still
+    pub thinking: Still
+    pub explain: Still
+    pub caution: Still
+    pub teacher: Still
+    pub success: Still
+    pub review: Still
+    pub deadpan: Still
+    pub curious: Still
+    pub sleepy: Still
+    pub oops: Still
+    pub checklist: Still
+    ## The video's painted cover, from `load_art`.
+    pub cover: Still
+
+impl Art:
+    ## Every cutout, for `Video::images`.
+    pub fn all(&self) -> List[Still]:
+        [
+            self.warm,
+            self.confident,
+            self.proud,
+            self.frustrated,
+            self.thinking,
+            self.explain,
+            self.caution,
+            self.teacher,
+            self.success,
+            self.review,
+            self.deadpan,
+            self.curious,
+            self.sleepy,
+            self.oops,
+            self.checklist,
+            self.cover,
+        ]
+
+## The presenter cutouts in assets/character/ (1024×1536, transparent),
+## and `cover`, the video's painted key art.
+pub fn load_art!(cover: string) -> Result[Art, PrepareError] $ Preparing:
+    .Ok(
+        Art {
+            warm: prepare_image!("$HOME/assets/character/host-warm.png")?,
+            confident: prepare_image!("$HOME/assets/character/host-confident.png")?,
+            proud: prepare_image!("$HOME/assets/character/host-proud.png")?,
+            frustrated: prepare_image!("$HOME/assets/character/host-frustrated.png")?,
+            thinking: prepare_image!("$HOME/assets/character/host-thinking.png")?,
+            explain: prepare_image!("$HOME/assets/character/host-explain.png")?,
+            caution: prepare_image!("$HOME/assets/character/host-caution.png")?,
+            teacher: prepare_image!("$HOME/assets/character/chibi-teacher.png")?,
+            success: prepare_image!("$HOME/assets/character/chibi-success.png")?,
+            review: prepare_image!("$HOME/assets/character/chibi-review.png")?,
+            deadpan: prepare_image!("$HOME/assets/character/chibi-deadpan.png")?,
+            curious: prepare_image!("$HOME/assets/character/chibi-curious.png")?,
+            sleepy: prepare_image!("$HOME/assets/character/chibi-sleepy.png")?,
+            oops: prepare_image!("$HOME/assets/character/chibi-oops.png")?,
+            checklist: prepare_image!("$HOME/assets/character/chibi-checklist.png")?,
+            cover: prepare_image!(cover)?,
+        },
+    )
+
+## Miku, drawn large at the right and cut by the screen frame.
+pub fn host(
+    art: Still,
+    shown: f64,
+    x: f64 = 1390.0,
+    y: f64 = 110.0,
+    width: f64 = 760.0,
+) -> Child $ Drawing:
+    g := group:
+        path(cut(x - 100.0, y, width + 200.0, H), solid(clear()))
+        art.draw(width=width).translate(x + 50.0 * (1.0 - shown), y)
+    g.opacity(shown).clip_path(inner())
+
+## A small chibi in a corner, with a soft floor glow.
+pub fn chibi(art: Still, x: f64, y: f64, width: f64, shown: f64) -> Child $ Drawing:
+    g := group:
+        path(
+            ellipse(x + width * 0.5, y + width * 1.38, width * 0.32, width * 0.05),
+            solid(mint().fade(0.12)),
+        )
+            .look(glow(14.0, strength=0.6))
+        art.draw(width=width).translate(x, y + 20.0 * (1.0 - shown))
+    g.opacity(shown)
+
+# ---------------------------------------------------------------- headings
+
+## The scene's headline at the top left, with an optional kicker below.
+pub fn heading(
+    first: string,
+    second: string = "",
+    kick: string = "",
+    size: f64 = 72.0,
+    shown: f64 = 1.0,
+    x: f64 = 66.0,
+    y: f64 = 132.0,
+) -> Child $ Drawing:
+    lines := if second == "": 1.0 else: 2.0
+    g := group:
+        title_block(first, second=second, size=size).translate(x, y)
+        if kick != "":
+            kicker(kick).translate(x + 72.0, y + size * 1.02 * lines + 22.0)
+    g.translate(-24.0 * (1.0 - shown), 0.0).opacity(shown)
+
+## A large statement, centred in the content area, in italic.
+pub fn statement(
+    words: string,
+    size: f64 = 64.0,
+    color: Color = fg(),
+    y: f64 = 420.0,
+    width: f64 = 1500.0,
+    shown: f64 = 1.0,
+    x: f64 = 160.0,
+) -> Child $ Drawing:
+    text(
+        words,
+        size=size,
+        weight=800.0,
+        font=ITALIC,
+        color=color,
+        max_width=width,
+        tracking=-0.8,
+        leading=size * 1.18,
+    )
+        .translate(x, y + 16.0 * (1.0 - shown))
+        .opacity(shown)
+
+# ---------------------------------------------------------------- cards
+
+## One card of a row or grid.
+pub struct Card:
+    pub title: string
+    pub body: string = ""
+    pub tag: string = ""
+    pub icon: string = ""
+    pub note: string = ""
+    pub cue: string = ""
+    pub tone: string = "mint"
+
+## The color a card's tone names: mint, amber, sky, red, violet, muted.
+pub fn tone(name: string) -> Color:
+    if name == "amber":
+        amber()
+    else if name == "sky":
+        sky()
+    else if name == "red":
+        red()
+    else if name == "violet":
+        hex("#8C7CFF")
+    else if name == "muted":
+        muted()
+    else if name == "green":
+        green()
+    else:
+        mint()
+
+## A card: a layered panel, icon, italic title, wrapped body, and a note.
+pub fn card(
+    c: Card,
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    on: f64,
+    hot: f64 = 0.0,
+    title_size: f64 = 34.0,
+    body_size: f64 = 23.0,
+) -> Child $ Drawing:
+    color := tone(c.tone)
+    g := group:
+        panel(x, y, w, h, color, c=18.0, fill=0.05 + 0.07 * hot, tag=c.tag)
+        if hot > 0.0:
+            rect(x + 18.0, y + h - 6.0, (w - 36.0) * hot, 3.0, color).look(glow(6.0, strength=0.7))
+        let tx = x + 30.0
+        if c.icon != "":
+            draw_icon(c.icon, x + 50.0, y + 50.0, 18.0, color)
+            tx = x + 84.0
+        tw := w - (tx - x) - 26.0
+        text(
+            c.title,
+            size=title_size,
+            weight=800.0,
+            font=ITALIC,
+            color=fg(),
+            max_width=tw,
+            max_lines=3,
+            leading=title_size * 1.15,
+        )
+            .translate(tx, y + 50.0 - title_size * 0.68)
+        # an estimate of the title's lines: Figtree italic runs about half an em a character
+        lines := (f64(c.title.chars().count()) * title_size * 0.5 / tw).ceil().max(1.0)
+        if c.body != "":
+            text(
+                c.body,
+                size=body_size,
+                weight=500.0,
+                font=SANS,
+                color=muted(),
+                max_width=w - 60.0,
+                max_lines=6,
+                leading=body_size * 1.4,
+            )
+                .translate(
+                    x + 30.0,
+                    y + 50.0 - title_size * 0.68 + lines * title_size * 1.15 + 18.0,
+                )
+        if h > 200.0 && c.icon != "":
+            # watermark and fine marks in the empty lower part of tall cards
+            draw_icon(c.icon, x + w - 90.0, y + h - 84.0, 46.0, color.fade(0.12))
+            for k in 0..6:
+                rect(
+                    x + 30.0 + f64(k) * 14.0,
+                    y + h - 24.0,
+                    8.0,
+                    3.0,
+                    color.fade(if f64(k) < 6.0 * on: 0.6 else: 0.15)
+                )
+        if c.note != "":
+            hatch(x + 30.0, y + h - 42.0, 3, 12.0, color.fade(0.8), step=8.0, thick=3.5)
+            label(c.note, color=color, size=16.0).translate(x + 66.0, y + h - 46.0)
+    g.translate(0.0, 26.0 * (1.0 - on)).opacity(on)
+
+## Cards in a grid of `cols` columns, each entering on its cue word (or
+## spread through the unit), the most recent one lit.
+pub fn cards(
+    b: Beat,
+    items: List[Card],
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    cols: usize,
+    gap: f64 = 28.0,
+    start: f64 = 0.12,
+    span: f64 = 0.7,
+    title_size: f64 = 34.0,
+    body_size: f64 = 23.0,
+) -> Child $ Drawing:
+    n := items.len()
+    rows := (n + cols - 1) / cols
+    cw := (w - gap * f64(cols - 1)) / f64(cols)
+    ch := (h - gap * f64(rows - 1)) / f64(rows)
+    let mut times: List[Time] = []
+    for i in 0..n:
+        fallback := start + span * f64(i) / f64(n)
+        times.push(if items[i].cue == "": b.dur * fallback else: b.t(items[i].cue, or=fallback))
+    t := now()
+    group:
+        for i in 0..n:
+            cx := x + f64(i % cols) * (cw + gap)
+            cy := y + f64(i / cols) * (ch + gap)
+            on := progress(times[i], times[i] + ms(650), ease=.EaseInOut)
+            next := if i + 1 < n: times[i + 1] else: b.dur + ms(100000)
+            hot := if t >= times[i] && t < next: progress(times[i], times[i] + ms(500)) else: 0.0
+            card(items[i], cx, cy, cw, ch, on, hot=hot, title_size=title_size, body_size=body_size)
+
+## A checklist: rows that light one by one on their cues.
+pub fn checklist(
+    b: Beat,
+    items: List[(string, string)],
+    x: f64,
+    y: f64,
+    w: f64,
+    row: f64 = 62.0,
+    size: f64 = 28.0,
+    start: f64 = 0.08,
+    span: f64 = 0.8,
+) -> Child $ Drawing:
+    n := items.len()
+    group:
+        for i in 0..n:
+            let (words, cue) = items[i]
+            fallback := start + span * f64(i) / f64(n)
+            on := if cue == "": b.at(fallback, over=500) else: b.on(cue, or=fallback, over=500)
+            ry := y + f64(i) * row
+            g := group:
+                shape := cut(x, ry, w, row - 12.0, tl=8.0, br=8.0)
+                path(shape, solid(mint().fade(0.03 + 0.07 * on)))
+                stroke(shape, line(1.0), solid(mint().fade(0.15 + 0.5 * on)))
+                cb := cut(x + 18.0, ry + (row - 12.0) / 2.0 - 13.0, 26.0, 26.0, tl=5.0, br=5.0)
+                stroke(cb, line(1.5), solid(mint().fade(0.4 + 0.6 * on)))
+                if on > 0.5:
+                    check(x + 31.0, ry + (row - 12.0) / 2.0, 7.0, mint(), width=2.6)
+                text(
+                    words,
+                    size=size,
+                    weight=500.0,
+                    font=SANS,
+                    color=fg().fade(0.45 + 0.55 * on),
+                    max_width=w - 90.0,
+                    max_lines=1,
+                )
+                    .translate(x + 64.0, ry + (row - 12.0) / 2.0 - size * 0.66)
+                mark("q.${i + 1}", color=faint(), size=11.0)
+                    .translate(x + w - 60.0, ry + (row - 12.0) / 2.0 - 7.0)
+            g.opacity(0.35 + 0.65 * on)
+
+## A row of chamfered chips, each entering on its cue.
+pub fn chips(
+    b: Beat,
+    items: List[(string, string)],
+    x: f64,
+    y: f64,
+    color: Color,
+    size: f64 = 24.0,
+    gap: f64 = 16.0,
+    mono: bool = false,
+    start: f64 = 0.2,
+    span: f64 = 0.6,
+) -> Child $ Drawing:
+    n := items.len()
+    group:
+        let cx = x
+        for i in 0..n:
+            let (words, cue) = items[i]
+            fallback := start + span * f64(i) / f64(n)
+            on := if cue == "": b.at(fallback, over=500) else: b.on(cue, or=fallback, over=500)
+            pill(words, cx, y + 14.0 * (1.0 - on), color, mono=mono, size=size).opacity(on)
+            cx = cx + pill_width(words, mono=mono, size=size) + gap
+
+# ---------------------------------------------------------------- marks and flows
+
+## The highlight bar on a code line out to `cols` columns, with a clock tag
+## at its end.
+pub fn wait_bar(index: usize, cols: f64, words: string, size: f64, amount: f64) -> Child $ Drawing:
+    y := f64(index) * cell_h(size) - size * 0.2
+    g := group:
+        line_box(index, 1.5, cols, mint(), size=size)
+        pill(
+            words,
+            (1.5 + cols) * cell_w(size) + 22.0,
+            y + cell_h(size) * 0.5 - size * 0.72 * 0.95,
+            mint(),
+            size=size * 0.72,
+            clock=true,
+        )
+    g.opacity(amount)
+
+## A horizontal lane label in spaced capitals with a short bar.
+pub fn lane_label(words: string, x: f64, y: f64, color: Color) -> Child $ Drawing:
+    group:
+        rect(x, y + 4.0, 4.0, 18.0, color).look(glow(5.0, strength=0.6))
+        label(words, color=color, size=19.0).translate(x + 16.0, y)
+
+## A red cut mark with a small label under it.
+pub fn cut_mark(x: f64, y: f64, h: f64, words: string, on: f64 = 1.0) -> Child $ Drawing:
+    g := group:
+        rect(x - 1.5, y, 3.0, h, red()).look(glow(6.0, strength=0.8))
+        path(
+            Outline {}.move_to(x - 10.0, y + h + 14.0)
+                .line_to(x - 2.0, y + h + 4.0)
+                .line_to(x + 2.0, y + h + 4.0)
+                .line_to(x - 6.0, y + h + 14.0)
+                .close(),
+            solid(red()),
+        )
+        label(words, color=red(), size=16.0).translate(x + 6.0, y + h + 6.0)
+    g.opacity(on)
+
+## A flow of tiles joined by "›", each entering on its cue: (words, icon,
+## state, cue) with state "done", "wait", "next" or "fail".
+pub fn flow(
+    b: Beat,
+    items: List[(string, string, string, string)],
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64 = 92.0,
+    gap: f64 = 44.0,
+    size: f64 = 26.0,
+    start: f64 = 0.1,
+    span: f64 = 0.7,
+) -> Child $ Drawing:
+    n := items.len()
+    tw := (w - gap * f64(n - 1)) / f64(n)
+    group:
+        for i in 0..n:
+            let (words, icon, state, cue) = items[i]
+            fallback := start + span * f64(i) / f64(n)
+            on := if cue == "": b.at(fallback, over=600) else: b.on(cue, or=fallback, over=600)
+            tx := x + f64(i) * (tw + gap)
+            if state == "next":
+                ghost_tile(tx, y, tw, h, words, on, size)
+            else if state == "fail":
+                fail_tile(tx, y, tw, h, words, on, size)
+            else:
+                tile_for(tx, y, tw, h, words, icon, state == "done", on, size)
+            if i + 1 < n:
+                draw_chev(tx + tw + gap / 2.0, y + h / 2.0, on)
+
+fn tile_for(
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    words: string,
+    icon: string,
+    done: bool,
+    on: f64,
+    size: f64,
+) -> Child $ Drawing:
+    tile(x, y, w, h, words, icon=icon, done=done, on=on, size=size)
+
+fn ghost_tile(x: f64, y: f64, w: f64, h: f64, words: string, on: f64, size: f64) -> Child $ Drawing:
+    ghost(x, y, w, h, words, on=on, size=size)
+
+## A failing step: a red dashed tile with a warning icon.
+pub fn fail_tile(
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    words: string,
+    on: f64,
+    size: f64 = 26.0,
+) -> Child $ Drawing:
+    g := group:
+        plate(x, y, w, h, red(), dash=true)
+        draw_icon("warn", x + 40.0, y + h / 2.0, 15.0, red())
+        badge := Outline {}.move_to(x + w - 46.0, y)
+            .line_to(x + w, y)
+            .line_to(x + w, y + 30.0)
+            .line_to(x + w - 30.0, y + 30.0)
+            .close()
+        path(badge, solid(red().fade(0.9))).look(glow(6.0, strength=0.6))
+        draw_icon("x", x + w - 19.0, y + 13.0, 5.5, hex("#1A0610"))
+        text(
+            words,
+            size=size,
+            weight=500.0,
+            font=MONO,
+            color=red().mix(fg(), 0.3),
+            max_width=w - 90.0,
+            max_lines=2,
+        )
+            .translate(x + 72.0, y + h / 2.0 - size * 0.66)
+    g.opacity(on)
+
+fn draw_chev(cx: f64, cy: f64, on: f64) -> Child $ Drawing:
+    chev(cx, cy).opacity(on)
+
+## A small boxed note in mono: "same split as: …".
+pub fn note_box(
+    x: f64,
+    y: f64,
+    w: f64,
+    lines: List[string],
+    color: Color = sky(),
+    on: f64 = 1.0,
+    title: string = "",
+) -> Child $ Drawing:
+    h := 30.0 * f64(lines.len()) + (if title == "": 34.0 else: 70.0)
+    g := group:
+        panel(x, y, w, h, color, c=12.0, fill=0.08)
+        let ty = y + 20.0
+        if title != "":
+            label(title, color=color, size=16.0).translate(x + 22.0, y + 18.0)
+            ty = y + 54.0
+        for i in 0..lines.len():
+            text(lines[i], size=21.0, font=MONO, color=fg().fade(0.85))
+                .translate(x + 22.0, ty + f64(i) * 30.0)
+    g.opacity(on)
+
+## A dashed bracket under a span with a label: "the gap".
+pub fn span_mark(
+    x1: f64,
+    x2: f64,
+    y: f64,
+    words: string,
+    color: Color,
+    on: f64 = 1.0,
+) -> Child $ Drawing:
+    g := group:
+        stroke(
+            Outline {}.move_to(x1, y - 12.0).line_to(x1, y).line_to(x2, y).line_to(x2, y - 12.0),
+            dashed(1.5, 5.0, 4.0),
+            solid(color),
+        )
+        label(words, color=color, size=16.0)
+            .translate((x1 + x2) / 2.0 - f64(words.chars().count()) * 6.0, y + 10.0)
+    g.opacity(on)
+
+## A glowing dot that travels from (x1, y1) to (x2, y2) as `t` goes 0 → 1.
+pub fn packet(x1: f64, y1: f64, x2: f64, y2: f64, t: f64, color: Color) -> Child $ Drawing:
+    g := group:
+        if t > 0.0 && t < 1.0:
+            circle(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, 7.0, color)
+                .look(glow(10.0, strength=1.0))
+    g

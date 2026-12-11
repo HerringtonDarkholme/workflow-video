@@ -1,0 +1,140 @@
+## The vertical shorts' narration (src/tools/shorts.hd).
+##
+##     hd run shorts              # cut, check the new lines, write
+##     hd run shorts -- times     # each short's length
+##
+## Cuts each reused segment out of its recording into speech/, writes
+## src/shorts/script.hd and each short's manuscript in voiceover/shorts/.
+## A new line with no recording yet is written to tmp/shorts-new-lines.json,
+## for ../channel/scripts/tts.py to synthesize and align; the task then
+## stops and prints the commands.
+
+use std.cli.args
+use std.encoding.json.encode_pretty
+use std.fs.{FsRead, FsWrite, create_dir_all, read_bytes, stat, write_text}
+use std.path.Path
+use std.process.Process
+use pkg.tools
+use pkg.tools.shorts.{
+    DOCS,
+    SCRIPT_HD,
+    Said,
+    Short,
+    Source,
+    cut_span,
+    manuscript,
+    new_lines,
+    said,
+    script_hd,
+    shorts,
+    wav_seconds,
+}
+
+# Every recorded text by id: the long video's units and the new lines, so a
+# segment can be a run of sentences from either.
+let mut texts = tools.texts(&tools.read_manuscript!().expect("the manuscript"))
+for (id, text) in new_lines():
+    texts[id] = text
+all := shorts()
+
+## The seconds a short's narration takes, with the voiceover gap after each.
+fn length!(short: &Short, texts: &Map[string, string]) -> f64 $ FsRead:
+    let total = 0.0
+    for segment in &short.segments:
+        record := tools.read_recording!(said(segment, texts).text).expect("a recording")
+        total += record.seconds + tools.GAP
+    total
+
+## Cut `s`'s words out of its source's recording, at the middle of the
+## pauses around them, with the usual lead and tail.
+fn cut!(
+    s: &Said,
+    source: &Source,
+    texts: &Map[string, string],
+) -> void $ FsRead + FsWrite + Process + Console:
+    spoken := texts[source.id]
+    record := tools.read_recording!(spoken).expect("the source's recording")
+    words := record.words
+    if words.len() != spoken.split_whitespace().count():
+        panic("${source.id}: its recording doesn't have every word")
+    let (start, end, lead, tail) = cut_span(&words, record.seconds, source.first, source.last)
+    k := tools.key(s.text)
+    dest := "${tools.SPEECH}/$k.wav"
+    fade := 0.02
+    trim := "atrim=${start:.3}:${end:.3},asetpts=PTS-STARTPTS,afade=t=in:d=$fade,afade=t=out:st=${end - start - fade:.3}:d=$fade,adelay=${u64(lead * 1000.0)},apad=pad_dur=$tail"
+    tools.ffmpeg!(
+        [
+            "-i",
+            "${tools.SPEECH}/${tools.key(spoken)}.wav",
+            "-af",
+            trim,
+            "-ar",
+            "24000",
+            "-ac",
+            "1",
+            "-c:a",
+            "pcm_s16le",
+            dest,
+        ],
+    )
+        .expect("ffmpeg cut the segment")
+    seconds := wav_seconds(&read_bytes!(Path(dest)).expect("the cut")).expect("a WAV file")
+    shift := lead - start
+    let s_words: List[string] = s.text.split_whitespace().collect()
+    timed := [for (j, text) in s_words.enumerate() => tools.Word {
+        text,
+        start: tools.round_to(words[source.first + j].start + shift, 3),
+        end: tools.round_to(words[source.first + j].end + shift, 3),
+    }]
+    cut := tools.Recording {
+        voice: tools.VOICE,
+        text: s.text,
+        seconds: tools.round_to(seconds, 3),
+        words: timed,
+        timing: "cut from ${source.id}",
+        fit: .Some(record.fit.unwrap_or(1.0)),
+    }
+    write_text!(Path("${tools.SPEECH}/$k.json"), encode_pretty(cut).expect("a recording encodes"))
+        .expect("the cut's record written")
+    println("cut ${source.id} words ${source.first}-${source.last}: ${seconds:.2}s")
+
+if args() == ["times"]:
+    for short in &all:
+        println("${short.name:15} ${length!(short, &texts):5.1}s  ${short.title}")
+else:
+    for short in &all:
+        for segment in &short.segments:
+            s := said(segment, &texts)
+            match s.source:
+                .Some(source) =>
+                    whole := (
+                        source.first == 0
+                        && source.last + 1 == texts[source.id].split_whitespace().count()
+                    )
+                    if !whole:
+                        cut!(&s, &source, &texts)
+                .None => pass
+    write_text!(Path(SCRIPT_HD), script_hd(&all, &texts)).expect("script.hd written")
+    create_dir_all!(Path(DOCS)).expect("the manuscripts' folder")
+    for short in &all:
+        write_text!(Path("${DOCS}/${short.name}.md"), manuscript(short, &texts))
+            .expect("a manuscript written")
+    let mut missing: List[tools.UnitEntry] = []
+    for (id, text) in new_lines():
+        if stat!(Path("${tools.SPEECH}/${tools.key(text)}.json")).expect("stat").is_none():
+            missing.push(tools.UnitEntry { chapter: "shorts", id, text, key: tools.key(text) })
+    if !missing.is_empty():
+        create_dir_all!(Path("tmp")).expect("tmp/")
+        write_text!(
+            Path("tmp/shorts-new-lines.json"),
+            encode_pretty(missing).expect("lines encode"),
+        )
+            .expect("new lines written")
+        println("${missing.len()} new lines have no recording. Record them, then rerun:")
+        println(
+            "  ../../papers/projects/hd-intro/scripts/py.sh ../channel/scripts/tts.py synth --units tmp/shorts-new-lines.json",
+        )
+        println(
+            "  ../../papers/projects/hd-intro/scripts/py.sh ../channel/scripts/tts.py align --units tmp/shorts-new-lines.json",
+        )
+        panic("new lines need recording")

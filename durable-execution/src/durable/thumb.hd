@@ -1,0 +1,130 @@
+## The thumbnail for the durable execution video: one 1920×1080 frame.
+## Render it with `still durable_thumb --at 0 --out thumbnail.png`.
+
+use dep.nippo.{
+    Check,
+    Clip,
+    Drawing,
+    PrepareError,
+    Preparing,
+    Project,
+    Rate,
+    Target,
+    Video,
+    Child,
+    Color,
+    chromatic,
+    glow,
+    linear,
+    light_sweep,
+    canvas,
+    group,
+    hex,
+    ms,
+    path,
+    prepare_image,
+    rect,
+    text,
+}
+use dep.channel.kit.{Art, host, load_art}
+use pkg.durable.kit.{crumble, worker_card, COVER}
+use dep.channel.look.{
+    H,
+    ITALIC,
+    MONO,
+    W,
+    cut,
+    fg,
+    fonts,
+    hatch,
+    lit,
+    mark,
+    mint,
+    muted,
+    plate,
+    screen_frame,
+    solid,
+    stage,
+}
+
+fn magenta() -> Color:
+    hex("#FF3FA4")
+
+## The cover picture, shared by the thumbnail and the video's first
+## frame: the painted cover (Miku, the embers of a worker that's gone, the
+## mint record that stayed), the topic in huge type over its dark left,
+## and two lines low on the left that answer (thumbnail) or ask (video)
+## what's left. `t` drifts live embers up over the painted ones, `push`
+## (0 to 1) slowly pushes in, `sweep` runs a light across the title (0 =
+## none), `jitter` splits its colours by that many units.
+pub fn cover_frame(
+    art: Art,
+    top: string,
+    bottom: string,
+    note: string,
+    t: f64 = 0.0,
+    push: f64 = 0.0,
+    sweep: f64 = 0.0,
+    jitter: f64 = 0.0,
+) -> Child $ Drawing:
+    k := 1.0 + 0.045 * push
+    group:
+        rect(0.0, 0.0, W, H, hex("#070B12"))
+        art.cover.draw(width=W * k)
+            .translate(-(W * k - W) * 0.62, -(W * k * 941.0 / 1672.0 - H) * 0.5)
+        # live embers rising from the painted ones
+        for i in 0..34:
+            fi := f64(i)
+            speed := 26.0 + f64((i * 37) % 7) * 9.0
+            life := ((t * speed / 260.0) + f64((i * 53) % 100) / 100.0) % 1.0
+            x := 470.0 + f64((i * 97) % 430) + 30.0 * (fi * 1.7 + t).sin()
+            y := 640.0 - 400.0 * life - f64((i * 29) % 120)
+            size := 3.0 + f64((i * 13) % 5)
+            rect(x, y, size, size, hex("#FFC27D").fade(0.85 * (1.0 - life) * life.min(0.15) / 0.15))
+                .look(glow(6.0, strength=0.8))
+        # shade the left so the type reads
+        path(
+            cut(0.0, 0.0, 1180.0, H, tl=0.0, br=0.0),
+            linear(0.0, 0.0, 1180.0, 0.0, [hex("#050911").fade(0.78), hex("#050911").fade(0.0)]),
+        )
+        screen_frame("DE", "durable execution", "durable execution", step=12, steps=13)
+        rect(84.0, 128.0, 14.0, 262.0, magenta())
+        title := group:
+            text("DURABLE", size=156.0, weight=900.0, font=ITALIC, color=fg(), tracking=-4.0)
+                .translate(118.0, 104.0)
+            text("EXECUTION", size=134.0, weight=900.0, font=ITALIC, color=mint(), tracking=-4.0)
+                .translate(118.0, 254.0)
+        title.look(light_sweep(sweep, 0.7)).look(chromatic(jitter))
+        rect(124.0, 418.0, 440.0, 6.0, mint())
+        hatch(584.0, 412.0, 10, 18.0, magenta(), step=14.0, thick=5.0)
+        text(top, size=68.0, weight=900.0, font=ITALIC, color=fg()).translate(118.0, 694.0)
+        text(bottom, size=68.0, weight=900.0, font=ITALIC, color=mint()).translate(118.0, 776.0)
+        mark(note, color=muted()).translate(124.0, 880.0)
+        text("miku teach tech", size=24.0, font=MONO, color=muted()).translate(124.0, 940.0)
+
+fn frame(art: Art) -> Child $ Drawing:
+    cover_frame(art, "the record", "survives.", "execution · order-42 · resumed")
+
+fn build!() -> Result[List[Video], PrepareError] $ Preparing:
+    art := load_art!(COVER)?
+    rate := Rate::new(30, 1)
+    clip := Clip::from_view(ms(1000), fn():
+        canvas(W, H):
+            frame(art)
+    )
+    .Ok(
+        [
+            Video::new(Target::landscape_1080p(), rate, clip.duration, hex("#050911"), fonts())
+                .picture(clip)
+                .images(art.all())
+                .verify([Check::no_missing_glyphs(), Check::text_inside_canvas()]),
+        ],
+    )
+
+pub fn project() -> Project:
+    Project {
+        name: "durable_thumb",
+        about: "thumbnail for the durable execution video",
+        build: build,
+        fonts: fonts(),
+    }

@@ -1,0 +1,47 @@
+## What the tasks in `tasks/` share: dep.channel.tools, with this video's
+## files. Nothing in the film imports this.
+
+use std.fs.FsRead
+use dep.channel.tools
+
+pub use dep.channel.tools.{
+    Chapter,
+    GAP,
+    Recording,
+    SPEECH,
+    Timeline,
+    ToolError,
+    UnitEntry,
+    VOICE,
+    Word,
+    XFADE,
+    ffmpeg,
+    hd_string,
+    key,
+    placeholder,
+    read_recording,
+    round_to,
+    silent_wav,
+    texts,
+    unit_entries,
+}
+pub use self.{mix, shorts}
+
+## The only source of spoken words.
+pub let SCRIPT: string = "voiceover/spoken-script.md"
+## Where the film's narration list is written.
+pub let NARRATION_HD: string = "src/durable/narration.hd"
+## The manuscript's units as JSON, for the Python scripts that run the voice
+## models (../channel/scripts/tts.py, ../channel/scripts/transcribe_check.py).
+pub let UNITS_JSON: string = "voiceover/units.json"
+
+pub fn read_manuscript!() -> Result[List[Chapter], ToolError] $ FsRead:
+    tools.read_manuscript!(SCRIPT)
+
+## The film's timeline, from the manuscript and the recordings.
+pub fn read_timeline!() -> Result[Timeline, ToolError] $ FsRead:
+    tools.read_timeline!(SCRIPT)
+
+## src/durable/narration.hd: one list of SpeechSegment per chapter.
+pub fn narration_hd(chapters: &List[Chapter]) -> string:
+    tools.narration_hd(chapters, SCRIPT)

@@ -1,0 +1,361 @@
+## The film: thirteen chapters in a row. Each chapter has its own
+## narration track; every narration unit has a scene that plays from its
+## cue to the next. Over the scenes sit the bezel (with the chapter and a
+## unit indicator) and the caption bar, which shows the words being spoken.
+
+use dep.nippo.{
+    AudioClip,
+    Footage,
+    Check,
+    Clip,
+    Placement,
+    PrepareError,
+    Preparing,
+    Project,
+    Rate,
+    Target,
+    Time,
+    Video,
+    Voice,
+    VoiceTrack,
+    at,
+    audio_file,
+    canvas,
+    hex,
+    ms,
+    now,
+    parallel,
+    prepare_footage,
+    progress,
+    series,
+    voiceover,
+}
+use dep.channel.intro.{Intro, PLATE, STING_GAIN, TAG_AT, TAG_GAIN, load_intro}
+use dep.channel.film.{GAP, chapter_card, lead, paginate, tail, word_time, xfade}
+use dep.channel.kit.{Art, Beat, load_art, norm}
+use pkg.durable.kit.COVER
+use dep.channel.look.{H, W, caption_bar, fonts, screen_frame, segments, stage}
+use pkg.durable.narration.{VOICE, chapters}
+use dep.channel.fx.shatter
+use dep.channel.fx.shatter_out
+use pkg.durable.scenes.{scene, wide}
+use pkg.durable.thumb.cover_frame
+
+## The first three seconds: the cover picture, alive and asking the
+## question, over the cold open's first beat. It slowly pushes in, embers
+## drift up, the title catches a light sweep and two short glitches, and at
+## 2.3 s the picture shatters away into the story.
+fn hook(art: Art) -> Clip:
+    Clip::from_view(ms(3000), fn():
+        t := now().seconds()
+        sweep := progress(ms(350), ms(1500), ease=.EaseInOut)
+        jitter := (
+            8.0 * progress(ms(120), ms(170)) * (1.0 - progress(ms(170), ms(330)))
+            + 6.0 * progress(ms(1650), ms(1700)) * (1.0 - progress(ms(1700), ms(1840)))
+        )
+        canvas(W, H):
+            cover_frame(
+                art,
+                "what survives",
+                "the crash?",
+                "process · pid 4172 · gone",
+                t=t,
+                push=progress(ms(0), ms(3000)),
+                sweep=sweep,
+                jitter=jitter,
+            )
+                .look(shatter_out(progress(ms(2300), ms(3000), ease=.EaseInOut)))
+    )
+
+## Each chapter's number and its title on the bezel.
+fn chapter_name(index: usize) -> (string, string):
+    names := [
+        ("00", "Cold open"),
+        ("01", "Workflows, and why"),
+        ("02", "What dies with a process"),
+        ("03", "An execution that outlives"),
+        ("04", "When it's worth it"),
+        ("05", "A · write down the next step"),
+        ("06", "B · run it again"),
+        ("07", "C · freeze the execution"),
+        ("08", "The machinery underneath"),
+        ("09", "The effect gap"),
+        ("10", "Durable time"),
+        ("11", "Two more choices"),
+        ("12", "The three questions"),
+    ]
+    names[index]
+
+## One chapter: the stage, a scene per unit from its cue to the next, the
+## bezel and caption bar on top, and the chapter card at the start.
+fn chapter(index: usize, voice: VoiceTrack, ids: List[string], art: Art) -> Clip:
+    pre := lead(index)
+    length := pre + voice.duration + ms(tail())
+    let (number, title) = chapter_name(index)
+    let mut starts: List[Time] = []
+    for k in 0..ids.len():
+        starts.push(if k == 0: Time::zero() else: pre + voice.cue(ids[k]).start)
+    let mut placed: List[Placement] = [at(Time::zero(), Clip::from_view(length, fn(): stage()))]
+    count := ids.len()
+    for k in 0..ids.len():
+        start := starts[k]
+        end := if k + 1 < ids.len(): starts[k + 1] else: length
+        let mut s: List[Time] = []
+        let mut keys: List[string] = []
+        for w in voice.words:
+            t := pre + w.span.start
+            if t >= start && t < end:
+                s.push(t - start)
+                keys.push(norm(w.display))
+        beat := Beat { dur: end - start, starts: s, keys }
+        uid := ids[k]
+        # every scene but the chapter's last stays 450 ms past its end, fading
+        # out while the next one builds, so a unit never opens on an empty stage
+        hold := if k + 1 < ids.len(): ms(450) else: Time::zero()
+        dur := end - start
+        placed.push(
+            at(
+                start,
+                Clip::from_view(dur + hold, fn():
+                    canvas(W, H):
+                        scene(uid, beat, art)
+                            .opacity(
+                                if k + 1 < count:
+                                    1.0 - progress(dur, dur + hold, ease=.EaseInOut)
+                                else:
+                                    1.0
+                            )
+                )
+            )
+        )
+    pages := paginate(voice, pre, 54)
+    let mut wides: List[bool] = []
+    for k in 0..ids.len():
+        wides.push(wide(ids[k]))
+    placed.push(
+        at(
+            Time::zero(),
+            Clip::from_view(length, fn():
+                t := now()
+                let k = 0
+                for j in 0..count:
+                    if t >= starts[j]:
+                        k = j
+                canvas(W, H):
+                    screen_frame(number, title, "durable execution", step=k, steps=count)
+                    let words = ""
+                    for p in pages:
+                        if t >= p.start && t < p.end:
+                            words = p.words
+                    width := if wides[k]: 1808.0 else: 1340.0
+                    caption_bar(words, width=width, shown=(if words == "": 0.55 else: 1.0))
+            )
+        )
+    )
+    placed.push(
+        at(
+            Time::zero(),
+            if index == 0:
+                hook(art)
+            else:
+                chapter_card(number, title, "durable execution", pre + ms(400))
+        )
+    )
+    parallel(placed)
+
+## The sound vocabulary (scripts/sound_design.py): one short hit per idea,
+## back whenever that idea happens, so the ear learns it. 0.6 s at most,
+## each at the same loudness.
+##
+## record: a result is written down. recall: replay hands one back.
+## remote: an outside service commits. die: a process dies. resume: the
+## execution carries on. wait: it suspends. wake: the awaited event comes.
+## gap: committed there, not recorded here. twice: a duplicate. freeze: a
+## snapshot. rewind: run again from the top. key: a key is recognized.
+## reject: a failure that isn't a crash. scatter: state spread through the
+## code. idea: a key statement. chapter: a chapter card. dissolve: a
+## worker card burning into stardust (under every `crumble`). transition:
+## a soft reverse swell under each chapter's shatter transition, 6 dB under the rest.
+pub let MOTIFS: List[string] = [
+    "record",
+    "recall",
+    "remote",
+    "die",
+    "resume",
+    "wait",
+    "wake",
+    "gap",
+    "twice",
+    "freeze",
+    "rewind",
+    "key",
+    "reject",
+    "scatter",
+    "idea",
+    "chapter",
+    "dissolve",
+    "transition",
+]
+
+## Every effect's level against the voice, in dB: the one knob for "louder"
+## or "quieter". The owner found 0 too loud and -8 too weak (2026-12-09).
+pub let SE_GAIN: f64 = -6.0
+
+pub struct Sfx:
+    pub clips: List[AudioClip]
+
+impl Sfx:
+    ## The motif called `name`.
+    pub fn get(&self, name: string) -> AudioClip:
+        let k = 0
+        for i in 0..MOTIFS.len():
+            if MOTIFS[i] == name:
+                k = i
+        self.clips[k]
+
+## How much of a motif's file comes before its hit: it starts that early.
+## Only the chapter sweep builds up; every other hit starts on its sound.
+pub fn pre(name: string) -> i64:
+    if name == "chapter": 150 else: 0
+
+## Where each sound lands: on the `nth` word in unit `uid` that starts with
+## `needle` (lowercase letters and digits), at `gain` dB.
+pub fn sounds() -> List[(string, string, usize, string, f64)]:
+    [
+        ("de-001", "went", 0, "remote", 0.0),
+        ("de-001", "disappeared", 0, "dissolve", 0.0),
+        ("de-001", "picks", 0, "resume", -3.0),
+        ("de-003", "progress", 0, "record", -3.0),
+        ("de-004", "crashproof", 0, "idea", 0.0),
+        ("de-005", "dies", 0, "die", -2.0),
+        ("de-005", "apart", 0, "resume", -3.0),
+        ("de-006", "wait", 0, "wait", -2.0),
+        ("de-007", "kills", 0, "die", 0.0),
+        ("de-007", "carries", 0, "resume", 0.0),
+        ("de-008", "gone", 0, "dissolve", -2.0),
+        ("de-010", "scattered", 0, "scatter", 0.0),
+        ("de-011", "dies", 0, "die", -2.0),
+        ("de-011", "times", 0, "reject", -2.0),
+        ("de-012", "carries", 0, "resume", -2.0),
+        ("de-012", "keeps", 0, "record", -2.0),
+        ("de-013", "itself", 0, "idea", 0.0),
+        ("de-016", "dies", 0, "dissolve", 0.0),
+        ("de-017", "restart", 0, "dissolve", -2.0),
+        ("de-017", "already", 1, "gap", -3.0),
+        ("de-020", "seven", 0, "record", 0.0),
+        ("de-021", "dies", 0, "dissolve", 0.0),
+        ("de-021", "carries", 0, "resume", 0.0),
+        ("de-023", "waiting", 0, "wait", -3.0),
+        ("de-026", "record", 0, "record", 0.0),
+        ("de-029", "remembers", 0, "record", 0.0),
+        ("de-030", "interrupted", 0, "die", -3.0),
+        ("de-030", "twice", 0, "twice", 0.0),
+        ("de-033", "arrives", 0, "wake", -2.0),
+        ("de-033", "written", 0, "record", -2.0),
+        ("de-037", "again", 0, "rewind", 0.0),
+        ("de-038", "crashes", 0, "dissolve", 0.0),
+        ("de-038", "top", 0, "rewind", 0.0),
+        ("de-039", "hands", 0, "recall", 0.0),
+        ("de-039", "really", 0, "remote", -3.0),
+        ("de-041", "gap", 0, "gap", -3.0),
+        ("de-043", "reuses", 0, "recall", -3.0),
+        ("de-047", "capture", 0, "freeze", 0.0),
+        ("de-049", "checkpoint", 0, "freeze", -2.0),
+        ("de-049", "fails", 0, "reject", -2.0),
+        ("de-049", "top", 0, "rewind", -2.0),
+        ("de-051", "wake", 0, "wake", -4.0),
+        ("de-052", "two", 0, "twice", 0.0),
+        ("de-053", "accepts", 0, "remote", 0.0),
+        ("de-053", "dies", 0, "dissolve", 0.0),
+        ("de-054", "never", 0, "gap", 0.0),
+        ("de-055", "recognizes", 0, "key", 0.0),
+        ("de-055", "recorded", 0, "record", 0.0),
+        ("de-059", "released", 0, "dissolve", -3.0),
+        ("de-059", "released", 0, "wait", 0.0),
+        ("de-060", "arrives", 0, "wake", 0.0),
+        ("de-060", "carries", 0, "resume", -2.0),
+        ("de-061", "resume", 0, "resume", -3.0),
+        ("de-064", "rejected", 0, "reject", 0.0),
+        ("de-064", "history", 0, "record", -3.0),
+        ("de-067", "data", 0, "idea", 0.0),
+    ]
+
+pub fn film(art: Art, voices: List[VoiceTrack], sfx: Sfx, it: Intro, plate: Footage) -> Video:
+    all := chapters()
+    let mut clips: List[Clip] = []
+    let mut offsets: List[Time] = []
+    let total = Time::zero()
+    let intro_at = Time::zero()
+    for i in 0..voices.len():
+        let ids: List[string] = [for s in all[i] => s.id]
+        c := chapter(i, voices[i], ids, art)
+        offsets.push(total + lead(i))
+        total = total + c.duration - xfade()
+        clips.push(c)
+        if i == 0:
+            # the channel intro, between the cold open and chapter 1
+            # played from its pre-rendered plate: the live scene inside the
+            # shatter hung the GPU (channel/src/intro.hd)
+            ident := Clip::from_view(plate.duration, fn():
+                canvas(W, H):
+                    plate.play(width=W)
+            )
+            intro_at = total
+            total = total + ident.duration - xfade()
+            clips.push(ident)
+    reel := series(clips, overlap=xfade(), transition=shatter())
+    images := art.all()
+    rate := Rate::new(30, 1)
+    let v = Video::new(
+        Target::landscape_1080p(),
+        rate,
+        reel.duration.ceil_to_frame(rate),
+        hex("#050911"),
+        fonts(),
+    )
+        .picture(reel)
+        .images(images)
+        .verify([Check::no_missing_glyphs(), Check::text_inside_canvas()])
+    v = v.audio(it.sting.gain_db(STING_GAIN).at(intro_at))
+    v = v.audio(it.tag.gain_db(TAG_GAIN).at(intro_at + ms(TAG_AT)))
+    for i in 0..voices.len():
+        v = v.audio(voices[i].audio().at(offsets[i]))
+        if i > 0:
+            v = v.audio(
+                sfx.get("chapter")
+                    .gain_db(SE_GAIN)
+                    .at(offsets[i] - lead(i) + ms(150) - ms(pre("chapter"))),
+            )
+            # a soft reverse swell under the shatter, which starts where this chapter's clip does
+            v = v.audio(sfx.get("transition").gain_db(SE_GAIN - 6.0).at(offsets[i] - lead(i)))
+        let ids: List[string] = [for s in all[i] => s.id]
+        for (uid, needle, nth, motif, gain) in sounds():
+            if ids.contains(&uid):
+                match word_time(voices[i], uid, needle, nth=nth):
+                    .Some(t) =>
+                        v = v.audio(
+                            sfx.get(motif)
+                                .gain_db(SE_GAIN + gain)
+                                .at(offsets[i] + t - ms(pre(motif))),
+                        )
+                    .None => pass
+    v
+
+pub fn build!() -> Result[List[Video], PrepareError] $ Preparing:
+    art := load_art!(COVER)?
+    let mut voices: List[VoiceTrack] = []
+    for segments in chapters():
+        voices.push(voiceover!(Voice::configured(VOICE), segments, gap=ms(GAP))?)
+    let mut clips: List[AudioClip] = []
+    for name in MOTIFS:
+        clips.push(audio_file!("assets/audio/se/${name}.wav")?)
+    sfx := Sfx { clips: clips }
+    .Ok([film(art, voices, sfx, load_intro!()?, prepare_footage!(PLATE)?)])
+
+pub fn project() -> Project:
+    Project {
+        name: "durable_execution",
+        about: "Durable execution — Miku Teach Tech",
+        build: build,
+        fonts: fonts(),
+    }

@@ -1,0 +1,541 @@
+## Semantic motion for a scene drawn as a world larger than the screen.
+## Every value is a function of time; cue the times from spoken words
+## (`Beat.t`). The `visual-storytelling` skill says which to reach for.
+##
+## - camera: `camera`, `Shot`, `Move` (push in, pull back, track, jolt)
+## - timing shapes: `glide`, `pop`, `pulse`, `pick`, `bob`, `drop`
+## - travel: `travel`, `along`, `draw_on`, `token_flow`, `arrived`, `trail`
+## - staging: `spotlight`, `actor`, `callout`, `impact`, `divider`, `side`
+## - change of form: `Area`, `morph`, `apart`, `code_spot`, `code_area`
+## - vanishing: `burn_front` (for `fx.DISSOLVE`) and `stardust`
+##
+## Draw the world in world coordinates (pixels at zoom 1), then show it
+## through the camera: `cam.view(world)`. Overlays that stay put on the
+## screen (captions, the bezel) go after, outside the camera.
+
+use dep.nippo.{
+    Child,
+    Color,
+    Drawing,
+    Frame,
+    Key,
+    Outline,
+    Point,
+    Spring,
+    Still,
+    Time,
+    Track,
+    ellipse,
+    glow,
+    group,
+    hex,
+    ms,
+    now,
+    path,
+    progress,
+    rect,
+    rounded_rect,
+    stroke,
+    text,
+}
+use pkg.look.{H, SANS, W, amber, cell_h, cell_w, code_x, code_y, dashed, fg, ink, line, mint, solid}
+
+# ---------------------------------------------------------------- camera
+
+## Where the camera looks: the world point at the screen's centre, and how
+## much it magnifies.
+@derive(Eq, Debug)
+pub struct Shot:
+    pub x: f64
+    pub y: f64
+    pub zoom: f64 = 1.0
+
+## A camera move: starting at `start`, over `over`, to `to`.
+pub struct Move:
+    pub start: Time
+    pub over: Time
+    pub to: Shot
+
+## A camera: a shot at every moment, gliding between moves.
+pub struct Camera:
+    xs: Track[f64]
+    ys: Track[f64]
+    zs: Track[f64]
+    shakes: List[(Time, f64)]
+
+## A camera that holds `first` and then makes each move in turn. A move
+## that starts before the last one ends cuts it short.
+pub fn camera(first: Shot, moves: List[Move], shakes: List[(Time, f64)] = []) -> Camera:
+    Camera {
+        xs: glide(first.x, [for m in moves => (m.start, m.over, m.to.x)]),
+        ys: glide(first.y, [for m in moves => (m.start, m.over, m.to.y)]),
+        zs: glide(first.zoom, [for m in moves => (m.start, m.over, m.to.zoom)]),
+        shakes,
+    }
+
+impl Camera:
+    ## The shot at `t`.
+    pub fn at(&self, t: Time) -> Shot:
+        Shot { x: self.xs.sample(t), y: self.ys.sample(t), zoom: self.zs.sample(t) }
+
+    ## `world` seen through the camera at the current frame, shaken by any
+    ## jolt that is still ringing.
+    pub fn view(&self, world: Child) -> Child $ Drawing:
+        t := now()
+        s := self.at(t)
+        let dx = 0.0
+        let dy = 0.0
+        for (at, amount) in self.shakes:
+            if t >= at:
+                e := (t - at).seconds()
+                k := amount * (1.0 - e / 0.6)
+                if k > 0.0:
+                    dx += k * (e * 71.0).sin()
+                    dy += k * (e * 53.0 + 1.3).sin()
+        world.scale(s.zoom, about=.Some(Point { x: s.x, y: s.y }))
+            .translate(W / 2.0 - s.x + dx, H / 2.0 - s.y + dy)
+
+## A value that holds `first`, then eases to each `(start, over, value)` in
+## turn.
+pub fn glide(first: f64, moves: List[(Time, Time, f64)]) -> Track[f64]:
+    let mut keys: List[Key[f64]] = [Key { at: Time::zero(), value: first }]
+    let prev = first
+    for (start, over, value) in moves:
+        last := keys[keys.len() - 1].at
+        if start > last:
+            keys.push(Key { at: start, value: prev, ease: .EaseInOut })
+        else:
+            # cut the move in progress short where it has got to
+            here := Track::new([for i in 0..keys.len() => keys[i]]).sample(start)
+            while keys.len() > 1 && keys[keys.len() - 1].at >= start:
+                _ := keys.pop()
+            if keys[keys.len() - 1].at >= start:
+                keys[keys.len() - 1] = Key { at: start, value: here, ease: .EaseInOut }
+            else:
+                keys.push(Key { at: start, value: here, ease: .EaseInOut })
+        keys.push(Key { at: start + over, value })
+        prev = value
+    Track::new(keys)
+
+## A point that holds `first`, then eases to each `(start, over, point)`.
+pub fn travel(first: Point, hops: List[(Time, Time, Point)]) -> Track[Point]:
+    xs := glide(first.x, [for h in hops => (h._0, h._1, h._2.x)])
+    ys := glide(first.y, [for h in hops => (h._0, h._1, h._2.y)])
+    let mut keys: List[Key[Point]] = []
+    for i in 0..xs.keys.len():
+        k := xs.keys[i]
+        keys.push(Key { at: k.at, value: Point { x: k.value, y: ys.keys[i].value }, ease: k.ease })
+    Track::new(keys)
+
+# ---------------------------------------------------------------- motion
+
+## 0 before `start`, then a springy 0 → 1 that overshoots a little: for
+## things that pop into being.
+pub fn pop(start: Time) -> f64 $ Frame:
+    t := now()
+    if t < start: 0.0 else: Spring { stiffness: 320.0, damping: 15.0 }.at(t - start)
+
+## Something let go at `start`: how far it has fallen, how far it has
+## turned (radians), and how much of it is left (1 → 0 over `fade`).
+pub struct Drop:
+    pub dy: f64
+    pub spin: f64
+    pub left: f64
+
+pub fn drop(start: Time, seed: f64 = 1.0, fade: Time = ms(1100)) -> Drop $ Frame:
+    t := now()
+    if t < start:
+        return Drop { dy: 0.0, spin: 0.0, left: 1.0 }
+    e := (t - start).seconds()
+    Drop {
+        dy: -40.0 * e + 0.5 * 2600.0 * e * e,
+        spin: (seed * 1.7).sin() * 1.4 * e,
+        left: 1.0 - progress(start, start + fade, ease=.EaseIn),
+    }
+
+## A slow idle float, about ±`amount` px: things held, or someone waiting.
+pub fn bob(seed: f64 = 0.0, amount: f64 = 6.0, rate: f64 = 1.6) -> f64 $ Frame:
+    amount * (now().seconds() * rate + seed).sin()
+
+# ---------------------------------------------------------------- staging
+
+## Dims the world everywhere but the box at (x, y), `w` by `h`, by
+## `amount`, and lights the box's edge: where to look. The dark reaches
+## `reach` px past the box: the whole world by default, less to dim only
+## a panel.
+pub fn spotlight(
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    amount: f64,
+    color: Color = mint(),
+    reach: f64 = 6000.0,
+) -> Child $ Drawing:
+    far := reach
+    dark := ink().fade(0.62 * amount)
+    group:
+        rect(x - far, y - far, 2.0 * far + w, far, dark)
+        rect(x - far, y + h, 2.0 * far + w, far, dark)
+        rect(x - far, y, far, h, dark)
+        rect(x + w, y, far, h, dark)
+        stroke(rounded_rect(x, y, w, h, radius=18.0), line(1.5), solid(color.fade(0.55 * amount)))
+
+## A character in the world, standing with its feet at (x, feet), `width`
+## wide: it pops up from the floor at `enter`, breathes while it stands,
+## and casts a soft floor glow. `shown` fades it as a whole.
+pub fn actor(
+    art: Still,
+    x: f64,
+    feet: f64,
+    width: f64,
+    enter: Time,
+    shown: f64 = 1.0,
+    seed: f64 = 0.0,
+    glow_color: Color = mint(),
+) -> Child $ Drawing:
+    p := pop(enter)
+    h := width * 1.5
+    lift := bob(seed=seed, amount=3.0, rate=2.1)
+    g := group:
+        path(
+            ellipse(x + width * 0.5, feet - 6.0, width * 0.34 * p, width * 0.05),
+            solid(glow_color.fade(0.16)),
+        )
+            .look(glow(14.0, strength=0.6))
+        art.draw(width=width)
+            .translate(x, feet - h * 0.93 + lift)
+            .scale(0.6 + 0.4 * p, about=.Some(Point { x: x + width * 0.5, y: feet }))
+    g.opacity(shown * (if p > 1.0: 1.0 else: p))
+
+# ---------------------------------------------------------------- timing shapes
+
+## 0 → 1 → 0: rises from `at` over `rise`, holds for `hold`, falls over
+## `fall`. A flare, a ping, a flash of attention.
+pub fn pulse(
+    at: Time,
+    rise: Time = ms(200),
+    hold: Time = ms(300),
+    fall: Time = ms(600),
+) -> f64 $ Frame:
+    up := progress(at, at + rise, ease=.EaseOut)
+    off := at + rise + hold
+    up * (1.0 - progress(off, off + fall, ease=.EaseIn))
+
+## The pose (or anything) whose time has come: the last of `schedule`
+## that has started, else the first. `pick([(t0, art.curious), (cue,
+## art.oops)])` lets a character react on a word.
+pub fn pick(schedule: List[(Time, Still)]) -> Still $ Frame:
+    t := now()
+    let chosen = 0
+    for i in 0..schedule.len():
+        if t >= schedule[i]._0:
+            chosen = i
+    schedule[chosen]._1
+
+# ---------------------------------------------------------------- travel
+
+fn dist(a: Point, b: Point) -> f64:
+    (b.x - a.x).hypot(b.y - a.y)
+
+## The point `f` (0 → 1) of the way along the polyline through `points`,
+## by length.
+pub fn along(points: List[Point], f: f64) -> Point:
+    if points.len() == 1:
+        return points[0]
+    let total = 0.0
+    for i in 1..points.len():
+        total += dist(points[i - 1], points[i])
+    let left = total * f.max(0.0).min(1.0)
+    for i in 1..points.len():
+        a := points[i - 1]
+        b := points[i]
+        d := dist(a, b)
+        if left <= d || i == points.len() - 1:
+            k := if d > 0.0: (left / d).min(1.0) else: 1.0
+            return Point { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k }
+        left -= d
+    points[points.len() - 1]
+
+## The polyline through `points`, drawn on from its start to `f` of its
+## length: a wire being laid, a route being taken.
+pub fn draw_on(
+    points: List[Point],
+    f: f64,
+    color: Color = mint(),
+    width: f64 = 2.0,
+    dash: bool = false,
+) -> Child $ Drawing:
+    let shape = Outline {}.move_to(points[0].x, points[0].y)
+    let total = 0.0
+    for i in 1..points.len():
+        total += dist(points[i - 1], points[i])
+    let walked = 0.0
+    goal := total * f.max(0.0).min(1.0)
+    for i in 1..points.len():
+        d := dist(points[i - 1], points[i])
+        if walked + d <= goal:
+            shape = shape.line_to(points[i].x, points[i].y)
+        else if walked < goal:
+            p := along([points[i - 1], points[i]], (goal - walked) / d)
+            shape = shape.line_to(p.x, p.y)
+        walked += d
+    style := if dash: dashed(width, 10.0, 8.0) else: line(width)
+    stroke(shape, style, solid(color)).look(glow(6.0, strength=0.5))
+
+## Tokens streaming along `points`: the first leaves at `start`, one more
+## every `every`, `count` in all, each taking `over` to arrive, with a
+## fading tail. Messages on a wire, requests into a queue, work down a
+## pipe. A token is gone once it arrives: count them with `arrived`.
+pub fn token_flow(
+    points: List[Point],
+    start: Time,
+    every: Time,
+    count: usize,
+    over: Time,
+    color: Color = amber(),
+    size: f64 = 9.0,
+) -> Child $ Drawing:
+    t := now()
+    group:
+        for i in 0..count:
+            s := start + Time::from_seconds(every.seconds() * f64(i))
+            if t >= s && t < s + over:
+                f := progress(s, s + over, ease=.EaseInOut)
+                for k in 1..7:
+                    q := along(points, f - 0.018 * f64(k))
+                    r := size * (1.0 - f64(k) / 8.0)
+                    path(ellipse(q.x, q.y, r, r), solid(color.fade(0.5 * (1.0 - f64(k) / 7.0))))
+                p := along(points, f)
+                path(ellipse(p.x, p.y, size, size), solid(color)).look(glow(10.0, strength=0.9))
+
+## How many of `token_flow`'s tokens have arrived by now.
+pub fn arrived(start: Time, every: Time, count: usize, over: Time) -> usize $ Frame:
+    t := now()
+    let n: usize = 0
+    for i in 0..count:
+        if t >= start + Time::from_seconds(every.seconds() * f64(i)) + over:
+            n += 1
+    n
+
+## Fading dots where a travelling point has just been: the last `length`
+## of `track`. Draw it under the thing that moves.
+pub fn trail(
+    track: Track[Point],
+    length: Time = ms(350),
+    color: Color = amber(),
+    size: f64 = 7.0,
+) -> Child $ Drawing:
+    t := now()
+    group:
+        for k in 1..9:
+            at := t - Time::from_seconds(length.seconds() * f64(k) / 8.0)
+            p := track.sample(at)
+            q := track.sample(t)
+            if dist(p, q) > 2.0:
+                r := size * (1.0 - f64(k) / 10.0)
+                path(ellipse(p.x, p.y, r, r), solid(color.fade(0.45 * (1.0 - f64(k) / 9.0))))
+
+# ---------------------------------------------------------------- staging extras
+
+## A label pinned to `target`: a ring pings out there at `start`, a
+## leader line draws to `label_at`, then the words fade in beside it.
+pub fn callout(
+    target: Point,
+    label_at: Point,
+    words: string,
+    start: Time,
+    color: Color = amber(),
+    size: f64 = 22.0,
+) -> Child $ Drawing:
+    t := now()
+    ring := progress(start, start + ms(700), ease=.EaseOut)
+    lead := progress(start + ms(150), start + ms(550), ease=.EaseInOut)
+    shown := progress(start + ms(450), start + ms(800))
+    group:
+        if t >= start:
+            path(ellipse(target.x, target.y, 6.0, 6.0), solid(color)).look(glow(8.0, strength=0.8))
+            stroke(
+                ellipse(target.x, target.y, 6.0 + 26.0 * ring, 6.0 + 26.0 * ring),
+                line(1.5),
+                solid(color.fade(1.0 - ring)),
+            )
+            draw_on([target, label_at], lead, color=color.fade(0.8), width=1.5)
+            left := label_at.x < target.x
+            text(words, size=size, weight=600.0, color=fg().mix(color, 0.3))
+                .translate(
+                    if left: label_at.x - 12.0 - f64(words.chars().count()) * size * 0.55 else: label_at.x + 12.0,
+                    label_at.y - size * 0.66,
+                )
+                .opacity(shown)
+
+## A phrase that lands: slams in large at `start`, overshoots and
+## settles, centred on (cx, cy), with a hot glow that cools. For the one
+## line the viewer must keep, and only that.
+pub fn impact(
+    words: string,
+    cx: f64,
+    cy: f64,
+    size: f64,
+    start: Time,
+    color: Color = fg(),
+) -> Child $ Drawing:
+    t := now()
+    p := pop(start)
+    s := 2.3 - 1.3 * p
+    span := f64(words.chars().count()) * size * 0.62 + size
+    heat := 1.0 - progress(start + ms(150), start + ms(900))
+    group:
+        if t >= start:
+            text(words, size=size, weight=800.0, color=color)
+                .center_in(span, size * 1.6)
+                .translate(cx - span * 0.5, cy - size * 0.8)
+                .scale(s, about=.Some(Point { x: cx, y: cy }))
+                .look(glow(8.0 + 20.0 * heat, strength=0.4 + 0.8 * heat))
+                .opacity(progress(start, start + ms(90)))
+
+## A full-height rectangle from x0 to x1: one side of a comparison, for
+## `.clip_path(side(...))` on each world.
+pub fn side(x0: f64, x1: f64) -> Outline:
+    Outline {}.move_to(x0, -2000.0)
+        .line_to(x1, -2000.0)
+        .line_to(x1, 4000.0)
+        .line_to(x0, 4000.0)
+        .close()
+
+## The line between two sides of a comparison at `x`, drawn down from the
+## top as `shown` goes 0 → 1.
+pub fn divider(x: f64, shown: f64, color: Color = fg()) -> Child $ Drawing:
+    group:
+        rect(x - 1.0, 0.0, 2.0, H * shown, color.fade(0.8)).look(glow(10.0, strength=0.6))
+
+# ---------------------------------------------------------------- change of form
+
+## A box in the world.
+@derive(Eq, Debug)
+pub struct Area:
+    pub x: f64
+    pub y: f64
+    pub w: f64
+    pub h: f64
+
+impl Area:
+    pub fn centre(self) -> Point:
+        Point { x: self.x + self.w * 0.5, y: self.y + self.h * 0.5 }
+
+## The box `f` (0 → 1, eased) of the way from `a` to `b`: a code line
+## growing into the object it makes, a card turning into a worker's slot.
+pub fn morph(a: Area, b: Area, f: f64) -> Area:
+    k := f.max(0.0).min(1.0)
+    e := k * k * (3.0 - 2.0 * k)
+    Area {
+        x: a.x + (b.x - a.x) * e,
+        y: a.y + (b.y - a.y) * e,
+        w: a.w + (b.w - a.w) * e,
+        h: a.h + (b.h - a.h) * e,
+    }
+
+## Where a part whose home is `home` sits when its assembly, centred on
+## `centre`, is pulled apart by `amount` (0 together, 1 apart): pushed
+## `push` px straight out from the centre. An exploded view.
+pub fn apart(home: Point, centre: Point, amount: f64, push: f64) -> Point:
+    d := dist(centre, home)
+    if d < 0.001:
+        return Point { x: home.x, y: home.y - push * amount }
+    Point {
+        x: home.x + (home.x - centre.x) / d * push * amount,
+        y: home.y + (home.y - centre.y) / d * push * amount,
+    }
+
+## The point at column `col` of line `line` (both from 0, may be
+## fractional) in a `look.code_panel` at (x, y) set in `size`: where a
+## runtime object leaves the code that made it.
+pub fn code_spot(x: f64, y: f64, size: f64, line: f64, col: f64) -> Point:
+    Point {
+        x: code_x(x, size) + col * cell_w(size),
+        y: code_y(y) + (line + 0.5) * cell_h(size) - 4.0,
+    }
+
+## The box around columns `from` to `to` of line `line` in a code panel at
+## (x, y): the start of a `morph` from code to thing.
+pub fn code_area(x: f64, y: f64, size: f64, line: f64, from: f64, to: f64) -> Area:
+    Area {
+        x: code_x(x, size) + from * cell_w(size) - 4.0,
+        y: code_y(y) + line * cell_h(size) - 4.0,
+        w: (to - from) * cell_w(size) + 8.0,
+        h: cell_h(size),
+    }
+
+# ---------------------------------------------------------------- vanishing
+
+## Where a burn sweeping right to left across x .. x + w has got to, from
+## `start` over `over`: the first of `fx.DISSOLVE`'s params (it keeps
+## what is left of the front and burns what is right of it). Something
+## that dies burns: `node.shade(DISSOLVE, params=[burn_front(..), 60.0])`,
+## drawn only while the burn is under way, with `stardust` over it.
+pub fn burn_front(start: Time, over: Time, x: f64, w: f64) -> f64 $ Frame:
+    x + w + 180.0 - progress(start, start + over, ease=.EaseIn) * (w + 260.0)
+
+## The dust a burn leaves: each mote leaves the box (x, y, w, h) when
+## `burn_front`'s front reaches it, drifting up and right, twinkling and cooling from
+## gold to white.
+pub fn stardust(
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    start: Time,
+    over: Time,
+    count: usize = 260,
+    color: Color = amber(),
+) -> Child $ Drawing:
+    t := now()
+    group:
+        if t >= start:
+            for i in 0..count:
+                x0 := x + w * (0.1 + 0.8 * mote(i, 1))
+                y0 := y + h * mote(i, 2)
+                leave := (
+                    start
+                    + Time::from_seconds(over.seconds() * (x + w + 180.0 - x0) / (w + 260.0))
+                )
+                if t >= leave:
+                    e := (t - leave).seconds()
+                    life := 1.0 - e / (0.9 + 0.8 * mote(i, 3))
+                    if life > 0.0:
+                        px := x0 + e * (40.0 + 80.0 * mote(i, 4)) + 10.0 * (e * 5.0 + f64(i)).sin()
+                        py := y0 - e * (60.0 + 90.0 * mote(i, 5))
+                        s := 1.5 + 2.5 * mote(i, 6)
+                        rect(px, py, s, s, color.mix(hex("#FFF3D6"), 1.0 - life).fade(life))
+
+fn mote(i: usize, k: usize) -> f64:
+    v := (f64(i) * 12.9898 + f64(k) * 78.233).sin() * 43758.5453
+    v - v.floor()
+
+tests:
+    it("holds, then eases to each value in turn"):
+        g := glide(1.0, [(ms(1000), ms(500), 2.0), (ms(2000), ms(1000), 4.0)])
+        assert_equal(g.sample(ms(0)), 1.0)
+        assert_equal(g.sample(ms(1000)), 1.0)
+        assert_equal(g.sample(ms(1500)), 2.0)
+        assert_equal(g.sample(ms(1900)), 2.0)
+        assert_equal(g.sample(ms(3000)), 4.0)
+        assert_equal(g.sample(ms(9000)), 4.0)
+
+    it("cuts a move short when the next starts early"):
+        g := glide(0.0, [(ms(0), ms(1000), 10.0), (ms(500), ms(500), 20.0)])
+        assert_equal(g.sample(ms(1000)), 20.0)
+
+    it("moves a point along its hops"):
+        p := travel(Point { x: 0.0, y: 0.0 }, [(ms(100), ms(100), Point { x: 10.0, y: 20.0 })])
+        assert_equal(p.sample(ms(500)), Point { x: 10.0, y: 20.0 })
+
+    it("walks a polyline by length"):
+        pts := [Point { x: 0.0, y: 0.0 }, Point { x: 10.0, y: 0.0 }, Point { x: 10.0, y: 30.0 }]
+        assert_equal(along(pts, 0.25), Point { x: 10.0, y: 0.0 })
+        assert_equal(along(pts, 1.0), Point { x: 10.0, y: 30.0 })
+        assert_equal(along(pts, 0.0), Point { x: 0.0, y: 0.0 })
+
+    it("pushes a part straight out from the centre"):
+        p := apart(Point { x: 10.0, y: 0.0 }, Point { x: 0.0, y: 0.0 }, 0.5, 20.0)
+        assert_equal(p, Point { x: 20.0, y: 0.0 })

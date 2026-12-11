@@ -1,0 +1,323 @@
+## Every prop and motion primitive in one labelled grid, moving over six
+## seconds: the channel's visual vocabulary at a glance. List
+## `dep.channel.sheet.project()` in a video's main.hd, then from its folder:
+##
+##     hd run --release -- still metaphor_sheet --at 3500 --out tmp/sheet.png
+
+use dep.nippo.{
+    Check,
+    Child,
+    Clip,
+    Drawing,
+    Point,
+    PrepareError,
+    Preparing,
+    Project,
+    Rate,
+    Target,
+    Time,
+    Video,
+    canvas,
+    group,
+    hex,
+    ms,
+    now,
+    progress,
+    rect,
+    text,
+}
+use pkg.HOME
+use pkg.cine.{
+    Area,
+    actor,
+    along,
+    apart,
+    burn_front,
+    callout,
+    draw_on,
+    impact,
+    morph,
+    pop,
+    pulse,
+    spotlight,
+    stardust,
+    token_flow,
+    trail,
+    travel,
+}
+use pkg.fx.DISSOLVE
+use pkg.kit.{Art, load_art}
+use pkg.look.{MONO, amber, faint, fg, fonts, mint, muted, red, sky, stage}
+use pkg.props.{
+    alarm,
+    bookmark,
+    bubble,
+    cabinet,
+    cards,
+    counter,
+    envelope,
+    folder,
+    ghost_box,
+    key,
+    lane,
+    lock,
+    notebook,
+    parcel,
+    photo,
+    question,
+    receipt,
+    slots,
+    station,
+    ticket,
+    zzz,
+}
+
+let COLS: usize = 6
+let CW: f64 = 310.0
+let CH: f64 = 205.0
+let X0: f64 = 30.0
+let Y0: f64 = 26.0
+
+## The centre of cell `i`, counted along rows.
+fn at(i: usize) -> Point:
+    Point { x: X0 + (f64(i % COLS) + 0.5) * CW, y: Y0 + (f64(i / COLS) + 0.5) * CH - 12.0 }
+
+fn frame(i: usize, name: string) -> Child $ Drawing:
+    c := at(i)
+    group:
+        rect(c.x - CW * 0.5 + 6.0, c.y + CH * 0.5 - 16.0, CW - 12.0, 1.0, faint().fade(0.6))
+        text(name, size=15.0, font=MONO, color=muted(), tracking=1.0)
+            .translate(c.x - CW * 0.5 + 10.0, c.y + CH * 0.5 - 10.0)
+
+fn sheet(art: Art) -> Child $ Drawing:
+    t := now()
+    s := t.seconds()
+    names := [
+        "parcel",
+        "receipt",
+        "cards",
+        "ticket",
+        "key",
+        "envelope",
+        "slots",
+        "lane + token_flow",
+        "counter",
+        "notebook (written)",
+        "cabinet + folder",
+        "photo",
+        "alarm",
+        "actor + zzz",
+        "lock",
+        "bubble",
+        "question + ghost_box",
+        "station + bookmark",
+        "draw_on",
+        "travel + trail",
+        "callout",
+        "impact",
+        "morph",
+        "apart",
+        "burn_front + stardust",
+        "spotlight",
+        "pulse",
+        "pop",
+        "along",
+        "",
+    ]
+    group:
+        for i in 0..names.len():
+            if names[i] != "":
+                frame(i, names[i])
+        # what a worker holds
+        parcel(at(0).x - 10.0, at(0).y, 100.0, label="order-42")
+        receipt(at(1).x, at(1).y, 170.0, 84.0, "payment-7")
+        cards(at(2).x, at(2).y + 40.0, 210.0, ["main()", "fulfill(order)", "charge()"])
+        ticket(at(3).x, at(3).y, 280.0, "warehouse-ready", s * 2.4)
+        key(at(4).x - 60.0, at(4).y, 130.0)
+        envelope(at(5).x, at(5).y + 6.0 * (s * 2.0).sin(), 120.0)
+        # where work happens
+        slots(at(6).x - 135.0, at(6).y - 30.0, 80.0, 60.0, ["a=1", "", "b=7"])
+        lane(at(7).x - 140.0, at(7).y - 40.0, 280.0, 80.0, name="queue")
+        token_flow(
+            [Point { x: at(7).x - 130.0, y: at(7).y }, Point { x: at(7).x + 130.0, y: at(7).y }],
+            ms(0),
+            ms(500),
+            12,
+            ms(1400),
+        )
+        counter(at(8).x - 90.0, at(8).y + 80.0, 180.0, "PAYMENTS", h=165.0)
+        notebook(
+            at(9).x - 120.0,
+            at(9).y - 70.0,
+            120.0,
+            140.0,
+            1.0,
+            lines=["charge  ok", "wait    ...", "ship    ."],
+            written=progress(ms(500), ms(4000)) * 3.0,
+        )
+        cabinet(at(10).x - 110.0, at(10).y - 50.0, 110.0, 140.0, progress(ms(1000), ms(2000)))
+        folder(at(10).x + 70.0, at(10).y - 10.0, 100.0, "order-42")
+        photo(at(11).x, at(11).y - 6.0, 110.0, "t = 12s", pulse(ms(2000), fall=ms(900)))
+        # signals
+        alarm(at(12).x, at(12).y, 100.0, (if s > 2.0 && s < 4.0: 1.0 else: 0.0), s)
+        actor(art.sleepy, at(13).x - 110.0, at(13).y + 80.0, 120.0, ms(0))
+        zzz(at(13).x + 10.0, at(13).y - 30.0, 34.0, s)
+        lock(at(14).x, at(14).y + 10.0, 120.0, progress(ms(2500), ms(3200), ease=.EaseOut))
+        bubble(
+            at(15).x - 120.0,
+            at(15).y - 60.0,
+            240.0,
+            60.0,
+            "where was I?",
+            Point { x: at(15).x - 60.0, y: at(15).y + 50.0 },
+            shown=progress(ms(800), ms(1200)),
+        )
+        ghost_box(at(16).x - 110.0, at(16).y - 45.0, 120.0, 90.0, 1.0)
+        question(at(16).x + 70.0, at(16).y, 90.0, 1.0, wobble=0.12 * (s * 3.0).sin())
+        station(at(17).x - 140.0, at(17).y + 10.0, 280.0, "worker · pid 41", 1.0)
+        bookmark(at(17).x - 20.0, at(17).y - 90.0, 70.0 * (1.0 + 0.3 * pulse(ms(1500))))
+        # motion
+        draw_on(
+            [
+                Point { x: at(18).x - 120.0, y: at(18).y + 40.0 },
+                Point { x: at(18).x - 20.0, y: at(18).y - 50.0 },
+                Point { x: at(18).x + 120.0, y: at(18).y + 20.0 },
+            ],
+            progress(ms(300), ms(2500)),
+            color=mint(),
+        )
+        path_t := travel(
+            Point { x: at(19).x - 120.0, y: at(19).y + 40.0 },
+            [
+                (ms(800), ms(900), Point { x: at(19).x + 110.0, y: at(19).y - 40.0 }),
+                (ms(2600), ms(900), Point { x: at(19).x - 120.0, y: at(19).y + 40.0 }),
+            ],
+        )
+        trail(path_t)
+        p := path_t.sample(t)
+        envelope(p.x, p.y, 60.0)
+        callout(
+            Point { x: at(20).x - 60.0, y: at(20).y + 30.0 },
+            Point { x: at(20).x + 20.0, y: at(20).y - 50.0 },
+            "the line",
+            ms(1000),
+        )
+        impact("LOST", at(21).x, at(21).y, 64.0, ms(1500), color=red())
+        m := morph(
+            Area { x: at(22).x - 130.0, y: at(22).y - 60.0, w: 160.0, h: 26.0 },
+            Area { x: at(22).x + 10.0, y: at(22).y - 20.0, w: 90.0, h: 90.0 },
+            progress(ms(1000), ms(2200)),
+        )
+        rect(m.x, m.y, m.w, m.h, amber().fade(0.3))
+        for k in 0..4:
+            home := Point {
+                x: at(23).x - 30.0 + f64(k % 2) * 60.0,
+                y: at(23).y - 30.0 + f64(k / 2) * 60.0,
+            }
+            q := apart(home, at(23), progress(ms(1000), ms(2200), ease=.EaseInOut), 40.0)
+            rect(q.x - 26.0, q.y - 26.0, 52.0, 52.0, sky().fade(0.35))
+        burning := t < ms(1000) + ms(1500)
+        if burning:
+            parcel(at(24).x, at(24).y, 100.0)
+                .shade(
+                    DISSOLVE,
+                    params=[burn_front(ms(1000), ms(1500), at(24).x - 60.0, 140.0), 60.0],
+                )
+        stardust(at(24).x - 60.0, at(24).y - 60.0, 140.0, 110.0, ms(1000), ms(1500))
+        parcel(at(25).x - 70.0, at(25).y, 70.0)
+        parcel(at(25).x + 70.0, at(25).y, 70.0, color=mint())
+        spotlight(
+            at(25).x + 20.0,
+            at(25).y - 60.0,
+            100.0,
+            110.0,
+            progress(ms(500), ms(1200)),
+            reach=40.0,
+        )
+        r := 20.0 + 40.0 * pulse(ms(1000)) + 40.0 * pulse(ms(3000))
+        rect(at(26).x - r, at(26).y - r, 2.0 * r, 2.0 * r, amber().fade(0.4))
+        k := pop(ms(1200))
+        rect(at(27).x - 40.0 * k, at(27).y - 40.0 * k, 80.0 * k, 80.0 * k, mint().fade(0.4))
+        q := along(
+            [
+                Point { x: at(28).x - 120.0, y: at(28).y + 40.0 },
+                Point { x: at(28).x, y: at(28).y - 50.0 },
+                Point { x: at(28).x + 120.0, y: at(28).y + 40.0 },
+            ],
+            (s / 3.0) - (s / 3.0).floor(),
+        )
+        rect(q.x - 8.0, q.y - 8.0, 16.0, 16.0, fg())
+
+fn build!() -> Result[List[Video], PrepareError] $ Preparing:
+    art := load_art!("$HOME/assets/badge.jpeg")?
+    length := ms(6000)
+    clip := Clip::from_view(length, fn():
+        canvas(1920.0, 1080.0):
+            stage()
+            sheet(art)
+    )
+    .Ok(
+        [
+            Video::new(Target::landscape_1080p(), Rate::new(30, 1), length, hex("#050911"), fonts())
+                .picture(clip)
+                .images(art.all())
+                .verify([Check::no_missing_glyphs()]),
+        ],
+    )
+
+## The props at working size beside the host, on a station: where polish
+## is judged. Every object should belong to the same picture as her.
+fn bench(art: Art) -> Child $ Drawing:
+    floor := 860.0
+    group:
+        station(120.0, floor, 1680.0, "prop bench", 1.0)
+        actor(art.success, 800.0, floor, 300.0, ms(0))
+        parcel(420.0, floor - 150.0, 220.0, label="order-42")
+        receipt(1300.0, 520.0, 260.0, 120.0, "payment-7")
+        ticket(1290.0, 720.0, 360.0, "warehouse-ready", now().seconds() * 2.4)
+        cards(1350.0, 330.0, 300.0, ["main()", "fulfill(order)"])
+        cabinet(1560.0, floor - 330.0, 230.0, 330.0, progress(ms(1000), ms(2000)))
+        folder(1675.0, floor - 400.0, 170.0, "order-42")
+        notebook(
+            170.0,
+            300.0,
+            150.0,
+            190.0,
+            1.0,
+            lines=["charge  ok", "wait    ...", "ship"],
+            written=progress(ms(500), ms(3500)) * 3.0,
+        )
+
+fn build_bench!() -> Result[List[Video], PrepareError] $ Preparing:
+    art := load_art!("$HOME/assets/badge.jpeg")?
+    length := ms(4000)
+    clip := Clip::from_view(length, fn():
+        canvas(1920.0, 1080.0):
+            stage()
+            bench(art)
+    )
+    .Ok(
+        [
+            Video::new(Target::landscape_1080p(), Rate::new(30, 1), length, hex("#050911"), fonts())
+                .picture(clip)
+                .images(art.all())
+                .verify([Check::no_missing_glyphs()]),
+        ],
+    )
+
+## The props at working size beside the host.
+pub fn bench_project() -> Project:
+    Project {
+        name: "prop_bench",
+        about: "the props at working size beside the host, for judging polish",
+        build: build_bench,
+        fonts: fonts(),
+    }
+
+pub fn project() -> Project:
+    Project {
+        name: "metaphor_sheet",
+        about: "every channel prop and motion primitive, moving",
+        build: build,
+        fonts: fonts(),
+    }

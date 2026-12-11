@@ -1,0 +1,264 @@
+## Scene parts for the "Durable execution" film: worker cards, ledger
+## shards, outside services and process blocks. The parts every video
+## shares are in dep.channel.kit.
+
+use dep.nippo.{
+    Child,
+    linear,
+    Color,
+    Drawing,
+    Outline,
+    ellipse,
+    glow,
+    group,
+    hex,
+    now,
+    path,
+    rect,
+    stroke,
+    text,
+}
+use dep.channel.fx.{DISSOLVE, rnd}
+use dep.channel.look.{
+    MONO,
+    amber,
+    caps,
+    check,
+    cut,
+    draw_icon,
+    fg,
+    glass,
+    green,
+    hatch,
+    label,
+    line,
+    lit,
+    mint,
+    panel,
+    plate,
+    segments,
+    sky,
+    solid,
+}
+
+## The painted cover, for `load_art`.
+pub let COVER: string = "assets/cover/key-art.png"
+
+# ---------------------------------------------------------------- workers and records
+
+## A process card: amber, with a header tab, icon rows and dividers. Past
+## `edge` it burns away like stardust: a ragged front with a hot gold rim,
+## fine sparkling grains just past it (DISSOLVE, on the GPU), and dust
+## that leaves the card as the front passes, drifting up and right,
+## swaying, twinkling and fading from gold to white. An edge at or beyond
+## the right side leaves it whole; see `crumble`.
+pub fn worker_card(
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    kind: string,
+    name: string,
+    rows: List[(string, string)],
+    edge: f64,
+    big: bool = false,
+    color: Color = amber(),
+) -> Child $ Drawing:
+    whole := edge >= x + w + 55.0
+    t := now().seconds()
+    group:
+        card := group:
+            shape := cut(x, y + 46.0, w, h - 46.0, bl=22.0)
+            tw := (f64(kind.chars().count()) * 14.0 + 64.0).max(w * 0.55)
+            header := Outline {}.move_to(x, y + 70.0)
+                .line_to(x, y + 22.0)
+                .line_to(x + 22.0, y)
+                .line_to(x + tw, y)
+                .line_to(x + tw + 46.0, y + 46.0)
+                .line_to(x + w, y + 46.0)
+            body := cut(x, y, w, h, tl=22.0, bl=22.0)
+            glass(body, x, y, w, h, color, level=1.1)
+            tab := Outline {}.move_to(x, y + 46.0)
+                .line_to(x, y + 22.0)
+                .line_to(x + 22.0, y)
+                .line_to(x + tw, y)
+                .line_to(x + tw + 46.0, y + 46.0)
+                .close()
+            path(tab, linear(x, y, x + tw + 46.0, y, [color.fade(0.34), color.fade(0.14)]))
+            hatch(
+                x + w - 110.0,
+                y + h - 26.0,
+                6,
+                12.0,
+                color.fade(0.25),
+                step=10.0,
+                thick=4.0,
+                fade_right=false,
+            )
+            stroke(
+                cut(x + 6.0, y + 52.0, w - 12.0, h - 58.0, bl=19.0),
+                line(1.0),
+                solid(color.fade(0.14)),
+            )
+            lit(shape, color.fade(0.9), width=1.75, bloom=0.8)
+            lit(header, color.fade(0.9), width=1.75, bloom=0.8)
+            caps(x, y, w, h, color.mix(fg(), 0.3), tl=22.0, bl=22.0, len=20.0, width=5.0)
+            label(kind, color=color.fade(0.95), size=19.0).translate(x + 34.0, y + 12.0)
+            let ry = y + 66.0
+            if big:
+                text(name, size=36.0, weight=700.0, font=MONO, color=color)
+                    .translate(x + 34.0, y + 56.0)
+                ry = y + 118.0
+            for i in 0..rows.len():
+                let (icon, words) = rows[i]
+                cy := ry + 30.0 + f64(i) * 62.0
+                draw_icon(icon, x + 52.0, cy, 15.0, color.mix(fg(), 0.3))
+                text(words, size=28.0, font=MONO, color=fg()).translate(x + 96.0, cy - 19.0)
+                if i + 1 < rows.len():
+                    stroke(
+                        Outline {}.move_to(x + 96.0, cy + 31.0).line_to(x + w - 40.0, cy + 31.0),
+                        line(1.0),
+                        solid(color.fade(0.18)),
+                    )
+        if whole:
+            card
+        else:
+            card.shade(DISSOLVE, params=[edge, 70.0])
+            # stardust: each mote leaves the card when the front passes its
+            # spot, and is gone when the front is a card width further on
+            dust := group:
+                for i in 0..750:
+                    x0 := x + w * rnd(i, 1)
+                    y0 := y + 8.0 + (h - 16.0) * rnd(i, 2)
+                    age := ((x0 + 50.0 - edge) / w).max(0.0).min(1.0)
+                    if age > 0.0 && age < 1.0:
+                        e := 1.0 - (1.0 - age) * (1.0 - age)
+                        let kind = 0
+                        if i % 7 == 0:
+                            kind = 1
+                        if i % 26 == 0:
+                            kind = 2
+                        lift := if kind == 2: 0.55 else: 1.0
+                        sway := (
+                            (8.0 + 10.0 * rnd(i, 4))
+                            * (t * (0.8 + rnd(i, 5)) + 6.283 * rnd(i, 6)).sin()
+                        )
+                        px := x0 + lift * e * (50.0 + 330.0 * rnd(i, 3)) + sway * e
+                        py := y0 - lift * e * (30.0 + 270.0 * rnd(i, 7)) + 0.4 * sway * e
+                        twinkle := (
+                            0.55
+                            + 0.45 * (t * (4.0 + 8.0 * rnd(i, 8)) + 6.283 * rnd(i, 9)).sin()
+                        )
+                        a := (
+                            (1.0 - age).sqrt()
+                            * (1.0 - age * age)
+                            * (age / 0.04).min(1.0)
+                            * (if kind == 0: twinkle else: 1.0)
+                        )
+                        hue := color.mix(hex("#FFE7B0"), 0.35 + 0.65 * rnd(i, 10))
+                            .mix(fg(), 0.5 * age)
+                        if kind == 2:
+                            d := 9.0 + 7.0 * rnd(i, 11)
+                            stroke(cut(px, py, d, d, tl=2.0, br=2.0), line(1.4), solid(hue.fade(a)))
+                        else:
+                            d := if kind == 1:
+                                3.5 + 4.5 * rnd(i, 11)
+                            else:
+                                1.6 + 2.6 * rnd(i, 11) * rnd(i, 12)
+                            rect(px, py, d, d, hue.fade(a))
+            dust.look(glow(6.0, strength=1.3))
+
+## Where a worker card's burning edge is, `amount` of the way gone. The
+## burn touches the card's right side the moment `amount` leaves 0, so the
+## dissolve sound on the same word lands with it; the card itself is gone
+## by about 0.6, and the rest of the way the last of its dust drifts off,
+## so at 1 nothing is left.
+pub fn crumble(x: f64, w: f64, amount: f64) -> f64:
+    # the progress comes eased in and out; its square root starts fast and
+    # settles slowly, like the shooting-star sound
+    if amount <= 0.0: x + w + 60.0 else: x + w + 54.0 - (2.0 * w + 4.0) * amount.min(1.0).sqrt()
+
+## A ledger tile drawn as a slanted shard: both short edges lean right.
+pub fn shard(
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    words: string,
+    icon: string = "",
+    done: bool = true,
+    dim: bool = false,
+    on: f64 = 1.0,
+    color: Color = mint(),
+    size: f64 = 26.0,
+) -> Child $ Drawing:
+    k := 16.0
+    c := if dim: color.fade(0.55) else: color
+    shape := Outline {}.move_to(x + k, y)
+        .line_to(x + w, y)
+        .line_to(x + w - k, y + h)
+        .line_to(x, y + h)
+        .close()
+    g := group:
+        path(shape, solid(color.fade(if dim: 0.06 else: 0.16)))
+        lit(shape, c, width=2.0, bloom=(if dim: 0.3 else: 0.8))
+        let tx = x + 34.0
+        if icon != "":
+            draw_icon(icon, x + 50.0, y + h / 2.0, 16.0, c)
+            tx = x + 82.0
+        text(words, size=size, weight=500.0, font=MONO, color=(if dim: fg().fade(0.6) else: fg()))
+            .translate(tx, y + h / 2.0 - size * 0.66)
+        if done:
+            badge := Outline {}.move_to(x + w - 46.0, y)
+                .line_to(x + w, y)
+                .line_to(x + w - 8.0, y + 26.0)
+                .line_to(x + w - 38.0, y + 26.0)
+                .close()
+            path(badge, solid(color))
+            check(x + w - 24.0, y + 12.0, 7.0, hex("#06110F"), width=2.6)
+    g.opacity(on)
+
+## A circle with a check: an outside service has committed.
+pub fn committed_mark(cx: f64, cy: f64, r: f64, on: f64, color: Color = green()) -> Child $ Drawing:
+    g := group:
+        path(ellipse(cx, cy, r, r), solid(color.fade(0.12)))
+        stroke(ellipse(cx, cy, r, r), line(2.5), solid(color)).look(glow(10.0, strength=0.8))
+        check(cx, cy + 1.0, r * 0.45, color, width=4.0)
+    g.opacity(on)
+
+## An outside service: a sky panel with a title and a status line, with a
+## commit mark that lights at `commit`.
+pub fn service(
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    title: string,
+    status: string,
+    commit: f64,
+    tag: string = "ext",
+) -> Child $ Drawing:
+    group:
+        panel(x, y, w, h, sky(), title=title, c=22.0, fill=0.12, tag=tag)
+        committed_mark(x + 72.0, y + 56.0 + (h - 56.0) / 2.0, 30.0, commit)
+        label(status, color=fg(), size=24.0)
+            .translate(x + 126.0, y + 56.0 + (h - 56.0) / 2.0 - 15.0)
+            .opacity(commit)
+
+## A process block: an amber chamfered block with its name.
+pub fn process_block(
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    name: string,
+    on: f64 = 1.0,
+    color: Color = amber(),
+) -> Child $ Drawing:
+    g := group:
+        plate(x, y, w, h, color, edge=1.75)
+        rect(x + 14.0, y + h * 0.3, 3.0, h * 0.4, color).look(glow(5.0, strength=0.7))
+        text(name, size=24.0, weight=500.0, font=MONO, color=fg())
+            .translate(x + 30.0, y + h / 2.0 - 16.0)
+        segments(x + w - 52.0, y + h - 14.0, 3, 3, color.fade(0.7), w=8.0, h=3.0, gap=5.0)
+    g.opacity(on)

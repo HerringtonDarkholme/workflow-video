@@ -1,0 +1,475 @@
+## Chapter 2's opening (de-016, de-017) told as a story in one world
+## instead of a slide per unit: a prototype of the channel's visual
+## language (dep.channel.cine, dep.channel.props), to set beside the
+## film's version of the same 33 s.
+##
+##     hd run --release -- render story_ch02 --out tmp/story_ch02.mp4
+##
+## The metaphor: a process is a worker standing at a station. Its progress
+## in memory is what she holds. The code is the recipe pinned beside her,
+## and outlives her, as code on disk does. A database is a filing cabinet.
+##
+## What you hear                                | What you see
+## -------------------------------------------- | ------------------------------------------
+## "Start with an ordinary function."           | close on the recipe card: fulfill(order)
+## "While it runs,"                             | pull back: a worker (pid 4172) pops up; a
+##                                              |   bookmark starts down the recipe
+## "its progress lives in memory:"              | push toward her and what she holds
+## "the arguments,"                             | the order parcel flies off line 1 to her
+## "the local variables,"                       | the bookmark moves to line 2; a receipt,
+##                                              |   payment-7, comes off it
+## "the call stack,"                            | two cards stack up over her head
+## "the promise it's waiting on,"               | the bookmark reaches line 3; a ticket,
+##                                              |   warehouse-ready, its clock turning
+## "and the line it has reached."               | the bookmark flares
+## "If the process dies,"                       | a jolt; she burns away into stardust
+## "all of that goes with it."                  | what she held drops and fades; the floor
+##                                              |   goes dark; the recipe stays
+## "Back to the order from the opening."        | pull back wide: a filing cabinet across
+##                                              |   the room
+## "The order row is in the database,"          | a spotlight; its drawer opens, order-42
+## "so it survives."                            | the folder lights up mint, a check
+## "What doesn't survive is the progress ..."   | back to the empty floor: dashed ghosts of
+##                                              |   what she held
+## "Unless you wrote it down yourself, ..."     | a notebook on the floor opens: blank
+## "nothing says the charge already happened,"  | "?" over the receipt's ghost and line 2
+## "or that shipping is next."                  | "?" at line 4
+## "Restart the service,"                       | a new worker (pid 4188) pops up, hands
+##                                              |   empty; the bookmark is back at line 1
+## "and it has no idea what it already did."    | she startles; the bookmark heads for the
+##                                              |   charge again
+
+use dep.nippo.{
+    AudioClip,
+    Check,
+    Child,
+    Clip,
+    Drawing,
+    Point,
+    PrepareError,
+    Preparing,
+    Project,
+    Rate,
+    Target,
+    Time,
+    Video,
+    Voice,
+    VoiceTrack,
+    audio_file,
+    canvas,
+    group,
+    hex,
+    ms,
+    now,
+    progress,
+    rect,
+    voiceover,
+}
+use dep.channel.cine.{
+    Camera,
+    Move,
+    Shot,
+    actor,
+    bob,
+    burn_front,
+    camera,
+    drop,
+    glide,
+    pick,
+    pop,
+    spotlight,
+    stardust,
+    travel,
+}
+use dep.channel.film.{GAP, paginate}
+use dep.channel.fx.DISSOLVE
+use dep.channel.kit.{Art, Beat, load_art, norm}
+use dep.channel.look.{
+    H,
+    W,
+    amber,
+    caption_bar,
+    cell_h,
+    cell_w,
+    check,
+    code_panel,
+    code_x,
+    code_y,
+    fonts,
+    line_box,
+    mint,
+    red,
+    screen_frame,
+    stage,
+}
+use dep.channel.props.{
+    bookmark,
+    cabinet,
+    cards,
+    folder,
+    ghost_box,
+    notebook,
+    parcel,
+    question,
+    receipt,
+    station,
+    ticket,
+}
+use pkg.durable.film.SE_GAIN
+use pkg.durable.kit.COVER
+use pkg.durable.narration.{VOICE, chapters}
+
+# ---------------------------------------------------------------- the world
+
+# Silence before the first word, and after the last.
+let LEAD: i64 = 600
+let TAIL: i64 = 1200
+
+# The recipe card.
+let CARD_X: f64 = 260.0
+let CARD_Y: f64 = 230.0
+let CARD_W: f64 = 760.0
+let CARD_H: f64 = 300.0
+let CODE: f64 = 24.0
+let RECIPE: string = "async function fulfill(order) {\n  const payment = await charge(order)\n  await waitFor(\"warehouse-ready\")\n  await ship(order, payment)\n}"
+
+# The floor the worker stands on, and her place on it.
+let FLOOR: f64 = 880.0
+let WORKER_X: f64 = 1150.0
+let WORKER_W: f64 = 270.0
+
+# Where what she holds floats: (x, y) centres.
+let PARCEL: Point = Point { x: 1010.0, y: 700.0 }
+let SLIP: Point = Point { x: 990.0, y: 545.0 }
+let STACK: Point = Point { x: 1290.0, y: 440.0 }
+let TICKET: Point = Point { x: 1545.0, y: 600.0 }
+
+# The database across the room.
+let CAB_X: f64 = 2150.0
+let CAB_Y: f64 = 520.0
+let CAB_W: f64 = 280.0
+let CAB_H: f64 = 360.0
+
+# The notebook nobody wrote in.
+let BOOK_X: f64 = 330.0
+let BOOK_Y: f64 = 640.0
+
+## The centre of recipe line `i` (from 0), at column `col`.
+fn at_code(i: f64, col: f64) -> Point:
+    Point {
+        x: code_x(CARD_X, CODE) + col * cell_w(CODE),
+        y: code_y(CARD_Y) + (i + 0.5) * cell_h(CODE) - 4.0,
+    }
+
+## Every cue of the stretch, from its words.
+struct Cues:
+    runs: Time
+    memory: Time
+    args: Time
+    local: Time
+    stack: Time
+    promise: Time
+    reached: Time
+    dies: Time
+    all: Time
+    back: Time
+    database: Time
+    survives: Time
+    lost: Time
+    unless: Time
+    charge: Time
+    shipping: Time
+    restart: Time
+    idea: Time
+
+fn cues(b: &Beat) -> Cues:
+    Cues {
+        runs: b.t("runs"),
+        memory: b.t("memory"),
+        args: b.t("arguments"),
+        local: b.t("local"),
+        stack: b.t("call stack"),
+        promise: b.t("promise"),
+        reached: b.t("line it"),
+        dies: b.t("dies"),
+        all: b.t("all of that"),
+        back: b.t("back to"),
+        database: b.t("database"),
+        survives: b.t("so it survives"),
+        lost: b.t("doesnt survive"),
+        unless: b.t("unless"),
+        charge: b.t("charge already"),
+        shipping: b.t("shipping"),
+        restart: b.t("restart"),
+        idea: b.t("no idea"),
+    }
+
+## The camera's path through the stretch.
+fn shots(c: Cues) -> Camera:
+    camera(
+        Shot { x: 640.0, y: 380.0, zoom: 1.6 },
+        [
+            Move {
+                start: c.runs - ms(200),
+                over: ms(1600),
+                to: Shot { x: 900.0, y: 560.0, zoom: 1.0 },
+            },
+            Move { start: c.memory, over: ms(1500), to: Shot { x: 990.0, y: 570.0, zoom: 1.08 } },
+            Move { start: c.dies, over: ms(700), to: Shot { x: 1100.0, y: 600.0, zoom: 1.22 } },
+            Move { start: c.back, over: ms(1900), to: Shot { x: 1350.0, y: 600.0, zoom: 0.66 } },
+            Move {
+                start: c.database,
+                over: ms(1400),
+                to: Shot { x: 1900.0, y: 640.0, zoom: 0.92 },
+            },
+            Move { start: c.lost, over: ms(1500), to: Shot { x: 960.0, y: 590.0, zoom: 1.0 } },
+            Move { start: c.unless, over: ms(1200), to: Shot { x: 620.0, y: 640.0, zoom: 1.35 } },
+            Move { start: c.charge, over: ms(1200), to: Shot { x: 960.0, y: 560.0, zoom: 1.0 } },
+            Move { start: c.restart, over: ms(900), to: Shot { x: 1100.0, y: 600.0, zoom: 1.18 } },
+            Move { start: c.idea, over: ms(1400), to: Shot { x: 1050.0, y: 590.0, zoom: 1.28 } },
+        ],
+        shakes=[(c.dies, 10.0)],
+    )
+
+# ---------------------------------------------------------------- the pieces
+
+## The recipe card, with the running line lit.
+fn recipe(c: Cues, line: f64) -> Child $ Drawing:
+    t := now()
+    running := t >= c.runs && t < c.dies + ms(400) || t >= c.restart
+    lit := if running: 1.0 else: 0.0
+    code_panel(
+        CARD_X,
+        CARD_Y,
+        CARD_W,
+        CARD_H,
+        RECIPE,
+        file="fulfill.ts",
+        size=CODE,
+        under=fn() -> void: line_box(usize(line + 0.5), 1.5, 34.0, amber(), amount=lit, size=CODE)
+    )
+        .opacity(if t >= c.dies + ms(600) && t < c.restart: 0.72 else: 1.0)
+
+## The bookmark on line `line` (fractional while it moves), shown `shown`.
+fn marker(line: f64, shown: f64, flare: f64) -> Child $ Drawing:
+    p := at_code(line, 0.0)
+    bookmark(CARD_X - 46.0, p.y - 34.0, 70.0 * (1.0 + 0.3 * flare)).opacity(shown)
+
+## What the first worker holds, each flying in from the code that made it
+## and dropping when she dies.
+fn held(c: Cues) -> Child $ Drawing:
+    t := now()
+    gone := c.dies + ms(250)
+    p1 := travel(at_code(0.0, 23.0), [(c.args, ms(800), PARCEL)]).sample(t)
+    p2 := travel(at_code(1.0, 9.0), [(c.local, ms(800), SLIP)]).sample(t)
+    p4 := travel(at_code(2.0, 16.0), [(c.promise, ms(800), TICKET)]).sample(t)
+    d1 := drop(gone, seed=1.0)
+    d2 := drop(gone + ms(90), seed=2.0)
+    d3 := drop(gone + ms(40), seed=3.0)
+    d4 := drop(gone + ms(140), seed=4.0)
+    group:
+        if t >= c.args:
+            parcel(p1.x, p1.y + bob(seed=0.3) + d1.dy, 110.0, label="order-42")
+                .scale(pop(c.args).min(1.2), about=.Some(p1))
+                .rotate(d1.spin, about=.Some(p1))
+                .opacity(d1.left)
+        if t >= c.local:
+            receipt(p2.x, p2.y + bob(seed=1.1) + d2.dy, 180.0, 88.0, "payment-7")
+                .scale(pop(c.local).min(1.2), about=.Some(p2))
+                .rotate(d2.spin, about=.Some(p2))
+                .opacity(d2.left)
+        if t >= c.stack:
+            q := Point {
+                x: STACK.x,
+                y: STACK.y - 60.0 * (1.0 - progress(c.stack, c.stack + ms(500), ease=.EaseOut)),
+            }
+            cards(q.x, q.y + bob(seed=2.2) + d3.dy, 230.0, ["main()", "fulfill(order)"])
+                .rotate(d3.spin, about=.Some(q))
+                .opacity(progress(c.stack, c.stack + ms(300)) * d3.left)
+        if t >= c.promise:
+            ticket(p4.x, p4.y + bob(seed=3.4) + d4.dy, 330.0, "warehouse-ready", t.seconds() * 2.4)
+                .scale(pop(c.promise).min(1.2), about=.Some(p4))
+                .rotate(d4.spin, about=.Some(p4))
+                .opacity(d4.left)
+
+## The first worker: pops up as the function runs, takes things into her
+## hands, and burns away into stardust when the process dies.
+fn first_worker(c: Cues, art: Art) -> Child $ Drawing:
+    t := now()
+    pose := pick([(c.runs, art.curious), (c.args, art.success)])
+    top := FLOOR - WORKER_W * 1.45
+    group:
+        if t < c.dies:
+            actor(pose, WORKER_X, FLOOR, WORKER_W, c.runs, seed=0.7)
+        else if t < c.dies + ms(1500):
+            actor(pose, WORKER_X, FLOOR, WORKER_W, c.runs, seed=0.7)
+                .shade(DISSOLVE, params=[burn_front(c.dies, ms(1500), WORKER_X, WORKER_W), 60.0])
+        stardust(WORKER_X, top, WORKER_W, WORKER_W * 1.35, c.dies, ms(1500))
+
+## The worker that comes up on restart: empty-handed, then startled.
+fn second_worker(c: Cues, art: Art) -> Child $ Drawing:
+    t := now()
+    pose := pick([(c.restart, art.curious), (c.idea + ms(250), art.oops)])
+    q := pop(c.idea + ms(250))
+    group:
+        if t >= c.restart:
+            actor(pose, WORKER_X, FLOOR, WORKER_W, c.restart, seed=1.9)
+        if t >= c.idea + ms(250):
+            question(
+                WORKER_X + WORKER_W * 0.86,
+                FLOOR - WORKER_W * 1.5,
+                120.0 * q.min(1.15),
+                1.0,
+                wobble=0.12 * (t.seconds() * 3.0).sin(),
+            )
+
+## The database: a filing cabinet whose drawer opens on its order folder.
+fn database(c: Cues) -> Child $ Drawing:
+    open := progress(c.database, c.database + ms(900), ease=.EaseInOut)
+    safe := progress(c.survives, c.survives + ms(500), ease=.EaseOut)
+    group:
+        station(CAB_X - 120.0, FLOOR, CAB_W + 240.0, "database", 1.0, color=mint())
+        if open > 0.0:
+            folder(CAB_X + CAB_W * 0.5, CAB_Y + 40.0 - 150.0 * open, 210.0, "order-42")
+                .opacity(open)
+            check(CAB_X + CAB_W * 0.5 + 122.0, CAB_Y - 150.0, 22.0, mint(), width=3.0).opacity(safe)
+        cabinet(CAB_X, CAB_Y, CAB_W, CAB_H, open)
+
+## Dashed ghosts where her things were, and the questions nobody can answer.
+fn aftermath(c: Cues) -> Child $ Drawing:
+    t := now()
+    shown := progress(c.lost, c.lost + ms(700)) * (1.0 - progress(c.restart, c.restart + ms(500)))
+    wob := 0.1 * (t.seconds() * 3.0).sin()
+    group:
+        ghost_box(PARCEL.x - 70.0, PARCEL.y - 70.0, 170.0, 150.0, shown)
+        ghost_box(SLIP.x - 100.0, SLIP.y - 52.0, 200.0, 104.0, shown)
+        ghost_box(STACK.x - 125.0, STACK.y - 80.0, 260.0, 120.0, shown)
+        ghost_box(TICKET.x - 175.0, TICKET.y - 65.0, 350.0, 130.0, shown)
+        charge := progress(c.charge, c.charge + ms(400)) * shown
+        ship := progress(c.shipping, c.shipping + ms(400)) * shown
+        question(SLIP.x + 120.0, SLIP.y - 30.0, 90.0, charge, wobble=wob)
+        question(CARD_X + CARD_W + 40.0, at_code(1.0, 0.0).y, 64.0, charge, wobble=-wob)
+        question(CARD_X + CARD_W + 40.0, at_code(3.0, 0.0).y, 64.0, ship, wobble=wob)
+
+# ---------------------------------------------------------------- the scene
+
+fn world(c: Cues, art: Art) -> Child $ Drawing:
+    t := now()
+    first := t < c.restart
+    # the bookmark's line: down the recipe while the first worker runs,
+    # back to the top on restart, then on toward the charge
+    line := if first:
+        glide(0.0, [(c.local, ms(500), 1.0), (c.promise, ms(500), 2.0)]).sample(t)
+    else:
+        glide(0.0, [(c.idea + ms(600), ms(1600), 1.0)]).sample(t)
+    flare := (
+        progress(c.reached, c.reached + ms(300))
+        * (1.0 - progress(c.reached + ms(500), c.reached + ms(1100)))
+    )
+    shown := if first:
+        progress(c.runs, c.runs + ms(400)) * (1.0 - progress(c.dies, c.dies + ms(500)))
+    else:
+        progress(c.restart, c.restart + ms(400))
+    floor_lit := if first:
+        progress(c.runs, c.runs + ms(600)) * (1.0 - 0.8 * progress(c.dies, c.dies + ms(900)))
+    else:
+        0.2 + 0.8 * progress(c.restart, c.restart + ms(400))
+    name := if t < c.dies:
+        "worker  ·  pid 4172"
+    else if first:
+        "pid 4172  ·  gone"
+    else:
+        "worker  ·  pid 4188"
+    book := progress(c.unless, c.unless + ms(700), ease=.EaseInOut)
+    group:
+        station(
+            160.0,
+            FLOOR,
+            1620.0,
+            name,
+            floor_lit,
+            color=(if t >= c.dies && first: red() else: amber())
+        )
+        recipe(c, line)
+        marker(line, shown, flare)
+        notebook(BOOK_X, BOOK_Y, 170.0, 210.0, book).opacity(0.6 + 0.4 * book)
+        database(c)
+        aftermath(c)
+        held(c)
+        first_worker(c, art)
+        second_worker(c, art)
+        spotlight(
+            CAB_X - 60.0,
+            CAB_Y - 230.0,
+            CAB_W + 120.0,
+            CAB_H + 270.0,
+            progress(c.database, c.database + ms(600)) * (1.0 - progress(c.lost, c.lost + ms(600))),
+        )
+        spotlight(
+            BOOK_X - 36.0,
+            BOOK_Y - 36.0,
+            412.0,
+            282.0,
+            progress(c.unless, c.unless + ms(500)) * (1.0 - progress(c.charge, c.charge + ms(500))),
+            color=amber(),
+        )
+
+fn video(art: Art, voice: VoiceTrack, sfx: List[AudioClip]) -> Video:
+    lead := ms(LEAD)
+    length := lead + voice.duration + ms(TAIL)
+    b := Beat {
+        dur: length,
+        starts: [for w in voice.words => lead + w.span.start],
+        keys: [for w in voice.words => norm(w.display)],
+    }
+    c := cues(&b)
+    cam := shots(c)
+    pages := paginate(voice, lead, 54)
+    clip := Clip::from_view(length, fn():
+        t := now()
+        let words = ""
+        for p in pages:
+            if t >= p.start && t < p.end:
+                words = p.words
+        canvas(W, H):
+            stage()
+            cam.view(world(c, art))
+            screen_frame(
+                "02",
+                "What dies with a process",
+                "durable execution",
+                step=(if t >= c.back: 1 else: 0),
+                steps=2,
+            )
+            caption_bar(words, width=1808.0, shown=(if words == "": 0.55 else: 1.0))
+    )
+    let v = Video::new(Target::landscape_1080p(), Rate::new(30, 1), length, hex("#050911"), fonts())
+        .picture(clip)
+        .images(art.all())
+        .verify([Check::no_missing_glyphs()])
+        .audio(voice.audio().at(lead))
+    for (k, at, gain) in [
+        (0, c.dies, 0.0),
+        (1, c.survives, -2.0),
+        (2, c.restart, -2.0),
+        (3, c.idea + ms(250), -3.0),
+    ]:
+        v = v.audio(sfx[k].gain_db(SE_GAIN + gain).at(at))
+    v
+
+fn build!() -> Result[List[Video], PrepareError] $ Preparing:
+    art := load_art!(COVER)?
+    segments := chapters()[2]
+    voice := voiceover!(Voice::configured(VOICE), [segments[0], segments[1]], gap=ms(GAP))?
+    let mut sfx: List[AudioClip] = []
+    for name in ["dissolve", "record", "wake", "reject"]:
+        sfx.push(audio_file!("assets/audio/se/$name.wav")?)
+    .Ok([video(art, voice, sfx)])
+
+pub fn project() -> Project:
+    Project {
+        name: "story_ch02",
+        about: "prototype: chapter 2's opening as visual storytelling (de-016, de-017)",
+        build: build,
+        fonts: fonts(),
+    }

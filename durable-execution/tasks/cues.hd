@@ -1,0 +1,77 @@
+## List the animation cues in src/durable/s_*.hd that the unit's narration
+## never says, so they fall back to a fixed fraction of the unit.
+##
+##     hd run cues
+
+use std.collections.Set
+use std.fs.read_text
+use std.path.Path
+use std.regex.Regex
+use std.text.r
+use pkg.tools
+
+## `text` lowercased, with everything but letters and digits removed.
+fn norm(text: string) -> string:
+    text.lower().chars().filter(fn(c): c.is_ascii_digit() || (*c >= 'a' && *c <= 'z')).collect()
+
+## Whether the words say the cue: its parts begin consecutive words.
+fn found(cue: string, words: &List[string]) -> bool:
+    parts := cue.split(" ").map(fn(p): norm(p)).collect::[List[string]]()
+    if parts.len() > words.len():
+        return false
+    for i in 0..(words.len() - parts.len() + 1):
+        if parts.enumerate().all(fn(pair): words[i + pair._0].starts_with(pair._1)):
+            return true
+    false
+
+## A string as Python prints it in a list.
+fn repr(s: string) -> string:
+    if s.contains("'") && !s.contains("\""): "\"$s\"" else: "'${s.replace("'", "\\'")}'"
+
+# Where a scene names a cue: a cue call, a `cue:` field, chips and
+# checklists, a flow step, a pile.
+PATTERNS := [
+    r"b\.(?:on|said|t)\(\"([^\"]+)\"",
+    r"cue: \"([^\"]+)\"",
+    r"\(\"[^\"]*\", \"([^\"]+)\"\)",
+    r"\(\"[^\"]*\", \"[^\"]*\", \"(?:done|wait|next|fail)\", \"([^\"]+)\"\)",
+    r"\(\"[^\"]*\", \"([^\"]+)\", [0-9.]+, [0-9.]+\)",
+].map(fn(p): Regex::new(*p).expect("a valid pattern"))
+scene := Regex::new(r"^fn s(\d{3})\(").expect("a valid pattern")
+
+texts := tools.texts(&tools.read_manuscript!().expect("the manuscript"))
+
+## Each scene function's unit and body: from `fn sNNN(` to the next `fn `.
+fn scenes(source: string, scene: &Regex) -> List[(string, string)]:
+    let mut out: List[(string, string)] = []
+    let unit = ""
+    let mut body: List[string] = []
+    for line in source.lines():
+        if line.starts_with("fn "):
+            if unit != "":
+                out.push((unit, body.join("\n")))
+            body.clear()
+            unit = match scene.captures(line):
+                .Some(m) => "de-${m.get(1).expect("group 1").text}"
+                .None => ""
+        if unit != "":
+            body.push(line)
+    if unit != "":
+        out.push((unit, body.join("\n")))
+    out
+
+for file in ["s_open", "s_mid", "s_end"]:
+    source := read_text!(Path("src/durable/$file.hd")).expect("a scene file")
+    for (unit, body) in scenes(source, &scene):
+        let mut cues: List[string] = []
+        for pattern in &PATTERNS:
+            for m in pattern.captures_all(body):
+                cues.push(m.get(1).expect("group 1").text)
+        words := texts[unit].split_whitespace().map(fn(w): norm(w)).collect::[List[string]]()
+        let mut bad: Set[string] = Set::new()
+        for cue in cues:
+            if cue != "" && !found(cue, &words):
+                _ := bad.insert(cue)
+        if bad.len() > 0:
+            let sorted: List[string] = bad.iter().collect()
+            println("$unit [${sorted.sorted().map(fn(c): repr(*c)).join(", ")}]")

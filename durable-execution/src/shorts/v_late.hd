@@ -1,0 +1,106 @@
+## The replay journal from the long video, re-laid out for 1080×1920: way 2
+## in short_how, where recorded steps hand back their results and the step
+## with no record really runs.
+
+use dep.nippo.{Child, Drawing, group}
+use dep.channel.kit.{Art, Beat}
+use pkg.durable.kit.{crumble, worker_card}
+use dep.channel.look.{amber, code_panel, ghost, line_box, mint, pill, sky, tab_panel, tile}
+use pkg.shorts.frame.{LEFT, title_card, vheading, vstatement}
+
+## The order function from the long video, shortened to fit a phone.
+pub let ORDER: string = """async function fulfill(order) {
+  const pay = await step("charge", …)
+  await waitForEvent("warehouse-ready")
+  await step("ship", …)
+}"""
+
+pub fn scene(name: string, sid: string, b: Beat, art: Art) -> Child $ Drawing:
+    group:
+        if sid == "hw-replay":
+            journal(b, art, true)
+
+# ---------------------------------------------------------------- replay
+
+## The journal and the order function. Before the crash (`replaying`
+## false): the old worker crashes and a new one starts from the top.
+## Then: replay walks down the code, recorded steps hand back results.
+fn journal(b: Beat, art: Art, replaying: bool) -> Child $ Drawing:
+    size := 28.0
+    crash := if replaying: 1.0 else: b.on("crashes", or=0.7, over=2200)
+    top := if replaying: 1.0 else: b.on("top", or=0.85)
+    c := if replaying: b.on("charge step", or=0.1) else: 0.0
+    w := if replaying: b.on("warehouse", or=0.5) else: 0.0
+    s := if replaying: b.on("ship", or=0.7) else: 0.0
+    real := if replaying: b.on("really runs", or=0.9) else: 0.0
+    cursor := if s > 0.0: 3 else: (if w > 0.0: 2 else: 1)
+    group:
+        vheading(
+            if b.has("two"): "Way 2: replay." else: "Replay.",
+            kick=(if replaying:
+                "recorded steps hand back results"
+            else:
+                "the ledger is now a journal"),
+            size=84.0,
+            shown=1.0,
+        )
+        code_panel(40.0, 380.0, 1000.0, 330.0, ORDER, file="fulfill.ts", size=size, under=fn(
+        ) -> void:
+            if replaying:
+                line_box(cursor, 1.5, 37.0, if cursor == 3: sky() else: mint(), size=size)
+            else:
+                line_box(0, 0.0, 31.0, sky(), amount=top, size=size)
+        )
+        g := group:
+            tab_panel(LEFT, 740.0, 960.0, 370.0, "Journal", mint(), tag="order-42")
+            tile(
+                90.0,
+                810.0,
+                900.0,
+                80.0,
+                "charge ✓ payment-7",
+                size=28.0,
+                on=(if replaying: 1.0 else: b.on("charge", or=0.3))
+            )
+            tile(
+                90.0,
+                905.0,
+                900.0,
+                80.0,
+                "warehouse-ready ✓",
+                size=28.0,
+                on=(if replaying: 1.0 else: b.on("warehouse ready", or=0.5))
+            )
+            if real > 0.0:
+                tile(90.0, 1000.0, 900.0, 80.0, "ship ✓ shp-3", size=28.0, on=real)
+            else:
+                ghost(90.0, 1000.0, 900.0, 80.0, "ship …", size=28.0)
+        g.opacity(if replaying: 1.0 else: b.on("journal", or=0.2))
+        if replaying:
+            pill("charge → recorded · not called again", LEFT, 1150.0, mint(), size=24.0)
+                .opacity(c * (1.0 - w))
+            pill("warehouse → recorded", LEFT, 1150.0, mint(), size=24.0).opacity(w * (1.0 - s))
+            pill("ship → no record · it really runs", LEFT, 1150.0, sky(), size=24.0).opacity(s)
+        else:
+            worker_card(
+                LEFT,
+                1140.0,
+                440.0,
+                150.0,
+                "worker · old",
+                "",
+                [("x", "crashed")],
+                crumble(LEFT, 440.0, crash),
+                color=amber(),
+            )
+            worker_card(
+                520.0,
+                1140.0,
+                440.0,
+                150.0,
+                "worker · new",
+                "",
+                [("play", "from the top")],
+                2000.0,
+            )
+                .opacity(top)

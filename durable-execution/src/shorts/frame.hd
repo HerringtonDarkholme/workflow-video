@@ -1,0 +1,376 @@
+## The vertical frame the shorts share: the stage, the bezel, the caption
+## band, and the cards that open and close every short. Same palette,
+## type and materials as the long video (dep.channel.look), laid out
+## for 1080×1920.
+##
+## Phones cover parts of a Short: the top ~140 px (search), a column at
+## the right from about y 1000 (like, comment, share), and the bottom
+## ~380 px (title, channel). Scenes keep their words between y 170 and
+## 1330, and inside x 940 below y 1000; captions sit at y 1350–1530.
+
+use dep.nippo.{
+    Child,
+    Color,
+    Drawing,
+    Outline,
+    Still,
+    canvas,
+    glow,
+    group,
+    hex,
+    linear,
+    path,
+    radial,
+    rect,
+    rounded_rect,
+    stroke,
+    text,
+}
+use dep.channel.kit.Art
+use dep.channel.look.{
+    ITALIC,
+    MONO,
+    cut,
+    deep,
+    faint,
+    fg,
+    hatch,
+    ink,
+    kicker,
+    label,
+    line,
+    lit_at,
+    mark,
+    mint,
+    muted,
+    navy,
+    plus,
+    segments,
+    slashes,
+    sky,
+    solid,
+    title_block,
+    violet,
+}
+
+pub let VW: f64 = 1080.0
+pub let VH: f64 = 1920.0
+## Where scene words may go: x from 60, up to 1020 (940 below y 1000).
+pub let LEFT: f64 = 60.0
+pub let RIGHT: f64 = 1020.0
+## The top of the scene area, under the heading.
+pub let TOP: f64 = 180.0
+
+fn magenta() -> Color:
+    hex("#FF3FA4")
+
+## The stage: deep navy-black with soft colored light and a fine grid.
+pub fn vstage() -> Child $ Drawing:
+    canvas(VW, VH):
+        rect(0.0, 0.0, VW, VH, ink())
+        path(
+            rounded_rect(0.0, 0.0, VW, VH),
+            radial(140.0, 260.0, 1100.0, [hex("#0F3B46").fade(0.8), hex("#0F3B46").fade(0.0)]),
+        )
+        path(
+            rounded_rect(0.0, 0.0, VW, VH),
+            radial(980.0, 1780.0, 1000.0, [violet().fade(0.15), violet().fade(0.0)]),
+        )
+        path(
+            rounded_rect(0.0, 0.0, VW, VH),
+            radial(900.0, 700.0, 800.0, [navy().fade(0.6), navy().fade(0.0)]),
+        )
+        for gx in 0..46:
+            major := gx % 4 == 0
+            rect(
+                f64(gx) * 24.0,
+                0.0,
+                1.0,
+                VH,
+                Color { r: 0.55, g: 0.85, b: 1.0, a: (if major: 0.035 else: 0.014) }
+            )
+        for gy in 0..81:
+            major := gy % 4 == 0
+            rect(
+                0.0,
+                f64(gy) * 24.0,
+                VW,
+                1.0,
+                Color { r: 0.55, g: 0.85, b: 1.0, a: (if major: 0.035 else: 0.014) }
+            )
+        path(
+            rounded_rect(0.0, 0.0, VW, VH),
+            radial(VW / 2.0, VH / 2.0, 1300.0, [ink().fade(0.0), ink().fade(0.0), ink().fade(0.7)]),
+        )
+
+## The bezel's inner outline.
+fn vinner() -> Outline:
+    o := 14.0
+    Outline {}.move_to(o, 140.0)
+        .line_to(o, o + 30.0)
+        .line_to(o + 30.0, o)
+        .line_to(560.0, o)
+        .line_to(600.0, 54.0)
+        .line_to(VW - o - 36.0, 54.0)
+        .line_to(VW - o, 90.0)
+        .line_to(VW - o, VH - o - 56.0)
+        .line_to(VW - o - 56.0, VH - o)
+        .line_to(o + 30.0, VH - o)
+        .line_to(o, VH - o - 30.0)
+        .close()
+
+## The bezel: lit corners, the series tab with the short's name, a step
+## indicator, and small markings along the edges.
+pub fn vframe(name: string, step: usize, steps: usize) -> Child $ Drawing:
+    o := 14.0
+    outer := vinner()
+    group:
+        stroke(outer, line(1.0), solid(sky().fade(0.22)))
+        lit_at(outer, o, o, 520.0, mint())
+        lit_at(outer, VW - o, 54.0, 320.0, magenta(), bloom=0.6)
+        lit_at(outer, VW - o, VH - o, 520.0, magenta())
+        lit_at(outer, o, VH - o, 360.0, mint())
+        tab := Outline {}.move_to(o, 140.0)
+            .line_to(o, o + 30.0)
+            .line_to(o + 30.0, o)
+            .line_to(560.0, o)
+            .line_to(600.0, 54.0)
+            .line_to(o, 54.0)
+            .close()
+        path(tab, linear(o, o, 560.0, o, [mint().fade(0.14), mint().fade(0.03)]))
+        text("MIKU TEACH TECH", size=20.0, weight=600.0, font=MONO, color=mint(), tracking=3.4)
+            .look(glow(6.0, strength=0.4))
+            .translate(o + 34.0, o + 9.0)
+        hatch(300.0, o + 13.0, 4, 13.0, mint(), step=10.0, thick=4.0)
+        text(
+            name.upper(),
+            size=15.0,
+            weight=500.0,
+            font=MONO,
+            color=fg().fade(0.7),
+            tracking=2.4,
+            max_width=240.0,
+            max_lines=1,
+        )
+            .translate(360.0, o + 12.0)
+        segments(
+            VW - o - 30.0 - f64(steps) * 34.0,
+            o + 14.0,
+            steps,
+            step + 1,
+            mint(),
+            w=26.0,
+            h=6.0,
+            gap=8.0,
+        )
+        # the left edge: magenta stripes high, segments low
+        for i in 0..5:
+            yy := 210.0 + f64(i) * 24.0
+            path(
+                Outline {}.move_to(o + 3.0, yy + 6.0)
+                    .line_to(o + 9.0, yy)
+                    .line_to(o + 9.0, yy + 14.0)
+                    .line_to(o + 3.0, yy + 20.0)
+                    .close(),
+                solid(magenta().fade(0.9 - 0.15 * f64(i))),
+            )
+        segments(o + 6.0, 900.0, 6, 2, mint(), w=10.0, h=3.0, gap=10.0, vertical=true)
+        for i in 0..3:
+            rect(VW - o - 4.0, 640.0 + f64(i) * 16.0, 4.0, 8.0, sky().fade(0.45))
+        mark("durable execution  //  shorts", color=faint().mix(muted(), 0.3), size=11.0)
+            .translate(60.0, VH - o - 30.0)
+        hatch(
+            VW - 300.0,
+            VH - o - 20.0,
+            14,
+            12.0,
+            magenta(),
+            step=13.0,
+            thick=5.0,
+            fade_right=false,
+        )
+        plus(70.0, 1600.0, 6.0, mint().fade(0.3))
+        plus(VW - 70.0, 150.0, 6.0, magenta().fade(0.3))
+
+## The caption band: big italic words, up to two lines, on a chamfered
+## bar with a glowing lead. It keeps clear of the phone's right column.
+pub fn vcaption(words: string, shown: f64 = 1.0) -> Child $ Drawing:
+    x := 44.0
+    y := 1350.0
+    w := 900.0
+    h := 180.0
+    bar := group:
+        shape := cut(x, y, w, h, tl=26.0, br=26.0)
+        path(shape, linear(x, y, x + w, y, [navy().fade(0.95), deep().fade(0.9)]))
+        stroke(shape, line(1.0), solid(sky().fade(0.3)))
+        stroke(
+            cut(x + 6.0, y + 6.0, w - 12.0, h - 12.0, tl=22.0, br=22.0),
+            line(1.0),
+            solid(sky().fade(0.08)),
+        )
+        lit_at(shape, x, y + h, 420.0, mint(), width=1.5, bloom=0.5)
+        rect(x + 26.0, y + 34.0, 5.0, h - 68.0, mint()).look(glow(6.0, strength=0.8))
+        slashes(x + 48.0, y + 34.0, 2, mint(), h=30.0, step=14.0)
+        text(
+            words,
+            size=50.0,
+            weight=700.0,
+            font=ITALIC,
+            color=fg(),
+            max_width=w - 150.0,
+            max_lines=2,
+            leading=60.0,
+        )
+            .translate(x + 112.0, y + 30.0)
+        hatch(
+            x + w - 170.0,
+            y + h - 26.0,
+            9,
+            12.0,
+            sky().fade(0.45),
+            step=12.0,
+            thick=5.0,
+            fade_right=false,
+        )
+    bar.opacity(shown)
+
+## A scene's headline at the top: the magenta slash and big leaning
+## type, one or two lines, with an optional kicker.
+pub fn vheading(
+    first: string,
+    second: string = "",
+    kick: string = "",
+    size: f64 = 84.0,
+    shown: f64 = 1.0,
+) -> Child $ Drawing:
+    lines := if second == "": 1.0 else: 2.0
+    g := group:
+        title_block(first, second=second, size=size).translate(LEFT - 14.0, TOP)
+        if kick != "":
+            kicker(kick, size=22.0).translate(LEFT + 58.0, TOP + size * 1.02 * lines + 26.0)
+    g.translate(-24.0 * (1.0 - shown), 0.0).opacity(shown)
+
+## A large statement in italic, wrapped to the scene's width.
+pub fn vstatement(
+    words: string,
+    y: f64,
+    size: f64 = 60.0,
+    color: Color = fg(),
+    shown: f64 = 1.0,
+    x: f64 = LEFT,
+    width: f64 = 920.0,
+) -> Child $ Drawing:
+    text(
+        words,
+        size=size,
+        weight=800.0,
+        font=ITALIC,
+        color=color,
+        max_width=width,
+        tracking=-0.8,
+        leading=size * 1.16,
+    )
+        .translate(x, y + 16.0 * (1.0 - shown))
+        .opacity(shown)
+
+## Miku standing in the lower right, cut off by the caption band, fading
+## in from the right.
+pub fn vhost(
+    art_still: Still,
+    shown: f64,
+    x: f64 = 520.0,
+    y: f64 = 640.0,
+    width: f64 = 640.0,
+) -> Child $ Drawing:
+    g := group:
+        path(
+            rounded_rect(x - 100.0, y, width + 200.0, width * 1.5),
+            radial(
+                x + width * 0.5,
+                y + width * 0.75,
+                width * 0.7,
+                [mint().fade(0.1), mint().fade(0.0)],
+            ),
+        )
+        art_still.draw(width=width).translate(x + 40.0 * (1.0 - shown), y)
+    g.opacity(shown)
+
+## The opening card: the short's title, huge, over Miku.
+pub fn title_card(
+    art: Art,
+    first: string,
+    second: string,
+    third: string,
+    kick: string,
+    on: f64,
+    pose: Still,
+) -> Child $ Drawing:
+    group:
+        vhost(pose, on, x=430.0, y=560.0, width=720.0)
+        label("durable execution  ·  explained", color=mint(), size=22.0)
+            .translate(LEFT + 4.0, 230.0)
+            .opacity(on)
+        rect(LEFT + 4.0, 272.0, 120.0, 4.0, mint()).look(glow(6.0, strength=0.7)).opacity(on)
+        t := group:
+            title_block(first, second=second, size=104.0).translate(LEFT - 14.0, 320.0)
+            if third != "":
+                text(third, size=104.0, weight=800.0, font=ITALIC, color=mint(), tracking=-1.2)
+                    .translate(LEFT + 44.0, 320.0 + 2.0 * 106.0)
+        t.translate(-30.0 * (1.0 - on), 0.0).opacity(on)
+        if kick != "":
+            kicker(kick, size=22.0).translate(LEFT + 4.0, 720.0).opacity(on)
+
+## The closing card: the long video's cover with a play mark, and where
+## to find it.
+pub fn outro_card(art: Art, on: f64, pulse: f64) -> Child $ Drawing:
+    cw := 940.0
+    ch := cw * 941.0 / 1672.0
+    x := 70.0
+    y := 420.0
+    group:
+        vheading("The full video", kick="durable execution  ·  22 min", shown=on)
+        g := group:
+            shape := cut(x, y, cw, ch, tl=26.0, br=26.0)
+            pic := group:
+                art.cover.draw(width=cw).translate(x, y)
+            pic.clip_path(shape)
+            path(shape, linear(x, y, x, y + ch, [ink().fade(0.0), ink().fade(0.55)]))
+            stroke(shape, line(2.0), solid(mint().fade(0.6)))
+            lit_at(shape, x, y, 600.0, mint())
+            lit_at(shape, x + cw, y + ch, 400.0, magenta())
+            # the play mark
+            cx := x + cw * 0.3
+            cy := y + ch * 0.5
+            r := 64.0 + 6.0 * pulse
+            path(
+                Outline {}.move_to(cx - r * 0.4, cy - r * 0.62)
+                    .line_to(cx + r * 0.66, cy)
+                    .line_to(cx - r * 0.4, cy + r * 0.62)
+                    .close(),
+                solid(fg()),
+            )
+                .look(glow(14.0, strength=0.9))
+            text(
+                "DURABLE EXECUTION",
+                size=40.0,
+                weight=900.0,
+                font=ITALIC,
+                color=fg(),
+                tracking=1.0,
+            )
+                .translate(x + 40.0, y + ch - 70.0)
+        g.translate(0.0, 30.0 * (1.0 - on)).opacity(on)
+        label("on the channel  ·  miku teach tech", color=mint(), size=24.0)
+            .translate(x, y + ch + 50.0)
+            .opacity(on)
+        text(
+            "What does it save? How does it resume? What is it allowed to repeat?",
+            size=40.0,
+            weight=700.0,
+            font=ITALIC,
+            color=muted().mix(fg(), 0.5),
+            max_width=860.0,
+            leading=50.0,
+        )
+            .translate(x, y + ch + 110.0)
+            .opacity(on)

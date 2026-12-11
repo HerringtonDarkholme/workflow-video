@@ -1,0 +1,4 @@
+## The "Durable execution" explainer: its narration, scenes and films. The
+## look is the channel's (dep.channel.look).
+
+pub use self.{film, hud, gallery, kit, narration, s_end, s_mid, s_open, scenes, story, thumb}

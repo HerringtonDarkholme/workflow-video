@@ -1,21 +1,5 @@
-[package]
-name = "workflow-video"
-
-# What `hd run` may reach. The `dep.nippo.native` traits are nippo's
-# renderer: fonts, the GPU, footage and the encoder.
-[capabilities]
-Console = true
-Args = true
-Clock = true
-FsRead = true
-FsWrite = true
-Process = true
-# Only narration through ElevenLabs needs the network.
-Http = false
-"dep.nippo.native.Shaper" = true
-"dep.nippo.native.Gpu" = true
-"dep.nippo.native.Media" = true
-"dep.nippo.native.Output" = true
-
-[dependencies]
-nippo = "github.com/HerringtonDarkholme/nippo@0.2.4"
+# One folder per video, and `channel/`, the library they share: the
+# channel's look, fonts, host art, intro and sound. Run a video's commands
+# from inside its folder (see AGENTS.md).
+[workspace]
+members = ["channel", "durable-execution"]

@@ -1,0 +1,26 @@
+## The scene for each narration unit, by its id, and which scenes leave
+## the right side free (no host), so the caption bar runs full width.
+
+use dep.nippo.{Child, Drawing, group}
+use dep.channel.kit.{Art, Beat}
+use pkg.durable.s_open
+use pkg.durable.s_mid
+use pkg.durable.s_end
+
+pub fn scene(uid: string, b: Beat, art: Art) -> Child $ Drawing:
+    n := uid.trim_start_matches("de-").parse::[i64]().unwrap_or(0)
+    group:
+        if n <= 19:
+            s_open.scene(n, b, art)
+        else if n <= 46:
+            s_mid.scene(n, b, art)
+        else:
+            s_end.scene(n, b, art)
+
+## Units whose scene has no host at the right.
+pub fn wide(uid: string) -> bool:
+    n := uid.trim_start_matches("de-").parse::[i64]().unwrap_or(0)
+    !hosted().contains(&n)
+
+fn hosted() -> List[i64]:
+    [2, 5, 6, 10, 12, 15, 19, 24, 25, 31, 32, 37, 47, 51, 58, 61, 64, 65, 67]

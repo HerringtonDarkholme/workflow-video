@@ -1,0 +1,28 @@
+[package]
+name = "durable-execution"
+
+# What `hd run` may reach. The `dep.nippo.native` traits are nippo's
+# renderer: fonts, the GPU, footage and the encoder.
+[capabilities]
+Console = true
+Args = true
+Clock = true
+FsRead = true
+FsWrite = true
+Process = true
+# Only narration through ElevenLabs needs the network, and it is off. An
+# empty list, not `false`: a `false` can't be widened for tasks below.
+Http = []
+"dep.nippo.native.Shaper" = true
+"dep.nippo.native.Gpu" = true
+"dep.nippo.native.Media" = true
+"dep.nippo.native.Output" = true
+
+# Extra grants for tests and the scripts in tasks/ only.
+[dev-capabilities]
+# tasks/se_candidates.hd: Freesound's search pages and previews
+Http = ["freesound.org", "*.freesound.org"]
+
+[dependencies]
+nippo = "github.com/HerringtonDarkholme/nippo@0.2.4"
+channel = { path = "../channel" }

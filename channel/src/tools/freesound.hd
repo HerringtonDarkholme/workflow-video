@@ -1,0 +1,95 @@
+## Freesound search results, read from its search page.
+
+use std.convert.TryFrom
+use std.regex.Regex
+use std.text.r
+
+## A sound on a search page.
+pub struct Sound:
+    pub id: string
+    pub user: string
+    pub title: string
+    pub seconds: f64
+    pub downloads: i64
+    ## Its public HQ preview.
+    pub mp3: string
+
+## The first `n` characters of `text`.
+fn prefix(text: string, n: usize) -> string:
+    for (i, (at, _)) in text.char_indices().enumerate():
+        if i == n:
+            return text.slice(0, at)
+    text
+
+## `text` with HTML's character references decoded: the five named ones
+## and numeric ones. Others stay as written.
+pub fn unescape(text: string) -> string:
+    reference := Regex::new(r"&(#[0-9]+|#[xX][0-9a-fA-F]+|amp|lt|gt|quot|apos);")
+        .expect("a valid pattern")
+    let mut out: List[string] = []
+    let at = 0
+    for m in reference.captures_all(text):
+        whole := m.get(0).expect("the match")
+        name := m.get(1).expect("group 1").text
+        out.push(text.slice(at, whole.start))
+        decoded := match name:
+            "amp" => "&"
+            "lt" => "<"
+            "gt" => ">"
+            "quot" => "\""
+            "apos" => "'"
+            _ =>
+                code := if name.starts_with("#x") || name.starts_with("#X"):
+                    u32::parse_radix(name.slice(2, name.len()), 16)
+                else:
+                    name.slice(1, name.len()).parse::[u32]()
+                match code.ok().and_then(fn(n): char::try_from(n).ok()):
+                    .Some(c) => c.to_string()
+                    .None => whole.text
+        out.push(decoded)
+        at = whole.end
+    out.push(text.slice(at, text.len()))
+    out.join("")
+
+## The CC0 sounds on a search page, in its order.
+pub fn sounds(page: string) -> List[Sound]:
+    attribute := Regex::new(r"data-([a-z0-9-]+)=\"([^\"]*)\"").expect("a valid pattern")
+    let mut out: List[Sound] = []
+    for (i, block) in page.split("class=\"bw-player\"").enumerate():
+        if i == 0:
+            continue
+        let mut a: Map[string, string] = {}
+        for m in attribute.captures_all(prefix(block, 3000)):
+            a[m.get(1).expect("name").text] = m.get(2).expect("value").text
+        cc0 := prefix(block, 12000).contains("Creative Commons 0")
+        if !a.contains_key("sound-id") || !a.contains_key("mp3") || !cc0:
+            continue
+        out.push(
+            Sound {
+                id: a["sound-id"],
+                user: a["username"],
+                title: unescape(a.get("title").unwrap_or("")),
+                seconds: a.get("duration").unwrap_or("0").parse::[f64]().unwrap_or(0.0),
+                downloads: a.get("num-downloads").unwrap_or("0").parse::[i64]().unwrap_or(0),
+                mp3: a["mp3"].replace("-lq.mp3", "-hq.mp3"),
+            },
+        )
+    out
+
+tests:
+    it("decodes character references"):
+        assert_equal(
+            unescape("Tom &amp; Jerry&#39;s &quot;hit&quot; &#x263A; &nbsp;"),
+            "Tom & Jerry's \"hit\" ☺ &nbsp;",
+        )
+
+    it("reads the CC0 sounds of a page"):
+        page := """<html>
+<div class="bw-player" data-sound-id="12" data-username="ada" data-title="Glass &amp; bell" data-duration="0.52" data-num-downloads="900" data-mp3="https://cdn.freesound.org/previews/0/12-lq.mp3">Creative Commons 0</div>
+<div class="bw-player" data-sound-id="13" data-username="bo" data-mp3="x-lq.mp3">Attribution</div>
+"""
+        found := sounds(page)
+        assert_equal(found.len(), 1)
+        assert_equal(found[0].title, "Glass & bell")
+        assert_equal(found[0].downloads, 900)
+        assert_equal(found[0].mp3, "https://cdn.freesound.org/previews/0/12-hq.mp3")

@@ -1,0 +1,97 @@
+## Shortlist recorded sounds for each motif in scripts/sound_design.py.
+##
+##     hd run se_candidates
+##
+## Searches Freesound for CC0 sounds (no attribution needed, safe for any
+## upload), keeps the most downloaded results between 0.3 and 2 s, and saves
+## their public HQ previews (MP3) to tmp/se-candidates/freesound/, plus
+## tmp/se-candidates/freesound.tsv: motif, id, title, author, seconds,
+## downloads, page URL. Nothing here is executed; the files are only decoded.
+
+use std.collections.Set
+use std.fs.{FsRead, FsWrite, create_dir_all, stat, write_bytes, write_text}
+use std.http.{Http, HeaderName, HttpError, Request}
+use std.path.Path
+use std.url.{Url, UrlComponent, encode_component}
+use dep.channel.tools.freesound.{Sound, sounds}
+
+OUT := "tmp/se-candidates/freesound"
+KEEP := 3
+
+QUERIES := [
+    ("record", ["data confirm chime", "crystal notification", "ui success glass"]),
+    ("recall", ["reverse chime", "reverse bell swell"]),
+    ("remote", ["distant notification chime", "payment success"]),
+    ("die", ["glitch power down", "digital shutdown", "disintegrate glitch"]),
+    ("resume", ["power up interface", "positive transition chime"]),
+    ("wait", ["power down drone soft", "sleep mode sound"]),
+    ("wake", ["magic shimmer rise", "power up chime"]),
+    ("gap", ["suspense sting", "tension riser short"]),
+    ("twice", ["error double hit", "double beep error"]),
+    ("freeze", ["camera shutter", "ice freeze magic"]),
+    ("rewind", ["tape rewind short", "rewind effect"]),
+    ("key", ["lock click", "key unlock"]),
+    ("reject", ["error buzz", "access denied"]),
+    ("scatter", ["particles scatter", "glitch scatter"]),
+    ("idea", ["cinematic hit soft", "deep impact boom"]),
+    ("chapter", ["whoosh transition hit", "swoosh impact"]),
+]
+
+@error
+enum FetchError:
+    @error("$url: $error")
+    Http(url: string, error: HttpError)
+    @error("$url: status $status")
+    Status(url: string, status: u16)
+    @error("$url: bad URL")
+    Url(url: string)
+
+fn fetch!(url: string) -> Result[List[u8], FetchError] $ Http:
+    parsed := Url::parse(url).map_err(fn(e): FetchError.Url(url))?
+    response := Request::get(parsed)
+        .set_header(.UserAgent, "Mozilla/5.0")
+        .send!()
+        .map_err(fn(e): FetchError.Http(url, e))?
+    if !response.status.is_success():
+        return .Err(.Status(url, response.status.code()))
+    .Ok(response.body.bytes().unwrap_or([]))
+
+fn search!(q: string) -> Result[List[Sound], FetchError] $ Http:
+    filter := "license:\"Creative Commons 0\" duration:[0.3 TO 2]"
+    query := [("q", q), ("f", filter), ("s", "Downloads (most first)")].map(
+        fn(pair):
+            "${pair._0}=${encode_component(pair._1, UrlComponent.Query).replace("&", "%26").replace("=", "%3D").replace("+", "%2B")}"
+    )
+        .join("&")
+    page := fetch!("https://freesound.org/search/?$query")?
+    .Ok(sounds(string::from_utf8_lossy(page)))
+
+create_dir_all!(Path(OUT)).expect("the output folder")
+let mut rows: List[string] = []
+for (motif, queries) in QUERIES:
+    let mut seen: Set[string] = Set::new()
+    let mut picked: List[Sound] = []
+    for q in queries:
+        for sound in search!(q).expect("a search"):
+            if seen.contains(&sound.id) || sound.seconds < 0.3 || sound.seconds > 2.0:
+                continue
+            _ := seen.insert(sound.id)
+            picked.push(sound)
+    picked.sort_by(fn(a, b): b.downloads.cmp(&a.downloads))
+    for sound in picked.take(KEEP):
+        path := Path("$OUT/$motif-${sound.id}.mp3")
+        if stat!(path).expect("stat").is_none():
+            # some sounds have no HQ preview
+            data := match fetch!(sound.mp3):
+                .Ok(bytes) => bytes
+                .Err(_) => fetch!(sound.mp3.replace("-hq.mp3", "-lq.mp3")).expect("a preview")
+            write_bytes!(path, data).expect("the preview written")
+        page := "https://freesound.org/people/${sound.user}/sounds/${sound.id}/"
+        rows.push(
+            "$motif\t${sound.id}\t${sound.title}\t${sound.user}\t${sound.seconds:.2}\t${sound.downloads}\t$page",
+        )
+        println(
+            "${motif:8} ${sound.id:>7} ${sound.seconds:4.1}s ${sound.downloads:6}  ${sound.title:.60}",
+        )
+write_text!(Path("tmp/se-candidates/freesound.tsv"), rows.join("\n") + "\n")
+    .expect("the table written")

@@ -1,0 +1,61 @@
+## The "Chill Wave" bed under the narration-and-effects master, as an
+## ffmpeg filter graph over two inputs: 0, the master, and 1, the bed.
+##
+## The bed is six loops with 4 s crossfades. It plays low under the cold
+## open (owner, 2026-12-09), fades out as the channel intro's sting starts,
+## and resumes from the same point in the track as the intro gives way to
+## chapter 1, running to the end. Its level follows the narration (owner,
+## 2026-12-09: "when there is voiceover, turn bgm vol down, when there is
+## chapter transition, turn it up"): LOW under the voice, HIGH in the gap
+## around each chapter card, ramped in and out so the voice never starts
+## over a loud bed.
+
+use pkg.tools.{Timeline, XFADE}
+
+# The bed's level in dB, under the voice and at a chapter card.
+let LOW: f64 = -25.0
+let HIGH: f64 = -13.0
+# Ramp lengths in s.
+let RISE: f64 = 0.8
+let FALL: f64 = 0.8
+# The bed is low this long before the voice and after it.
+let GUARD: f64 = 0.1
+# The cold-open bed fades out over this, ending as the intro starts.
+let COLD_FADE: f64 = 1.2
+
+## `(voice ends, voice starts again)` around every chapter card after the
+## cold open.
+pub fn transitions(timeline: &Timeline) -> List[(f64, f64)]:
+    chapters := timeline.chapters
+    [for i in 1..chapters.len() => (chapters[i - 1].voice_end, chapters[i].units[0].start)]
+
+## The bed's gain as an ffmpeg expression of film time `t`.
+pub fn level(timeline: &Timeline) -> string:
+    let mut bumps: List[string] = []
+    for (k, (a, b)) in transitions(timeline).enumerate():
+        # the bed enters high at the first card
+        up := if k > 0: "clip((t-${a + GUARD:.3})/$RISE,0,1)" else: "1"
+        down := "clip((${b - GUARD:.3}-t)/$FALL,0,1)"
+        bumps.push("min($up,$down)*between(t,${a:.3},${b:.3})")
+    "pow(10,($LOW+${HIGH - LOW}*(${bumps.join("+")}))/20)"
+
+## The whole graph: the bed looped, the cold-open part and the main part
+## placed and leveled, and both mixed under the master.
+pub fn graph(timeline: &Timeline) -> string:
+    # under the cold open, low, out by the time the intro's sting starts
+    let (cold, intro_end) = timeline.intro_span()
+    # then, as the intro gives way to chapter 1, the bed picks up where it
+    # stopped and runs to the film's end
+    first := intro_end - XFADE
+    run := timeline.length() - first
+    delay := u64(first * 1000.0)
+    [
+        "[1:a]aresample=48000,asplit=6[a1][a2][a3][a4][a5][a6];",
+        "[a1][a2]acrossfade=d=4[b1];[b1][a3]acrossfade=d=4[b2];[b2][a4]acrossfade=d=4[b3];",
+        "[b3][a5]acrossfade=d=4[b4];[b4][a6]acrossfade=d=4[b5];[b5]asplit=2[bc][bm];",
+        "[bc]atrim=0:${cold:.2},asetpts=N/SR/TB,afade=t=in:d=1,afade=t=out:st=${cold - COLD_FADE:.2}:d=$COLD_FADE,",
+        "volume=${LOW}dB[c];",
+        "[bm]atrim=${cold:.2}:${cold + run:.2},asetpts=N/SR/TB,afade=t=in:d=1.5,afade=t=out:st=${run - 8.0:.2}:d=8,",
+        "adelay=$delay:all=1,volume='${level(timeline)}':eval=frame[m];",
+        "[0:a][c][m]amix=inputs=3:duration=first:normalize=0,alimiter=limit=0.84:level=false[out]",
+    ].join("")

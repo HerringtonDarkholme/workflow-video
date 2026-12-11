@@ -1,0 +1,18 @@
+## Miku Teach Tech: what every video on the channel shares. `cine` is the
+## camera and motion for scenes drawn as a world, `props` the objects in
+## it (the visual metaphors), `look` is the
+## visual system (palette, type, HUD panels), `fx` the GPU transitions,
+## `kit` the parts scenes are built from (word-cued timing, the host,
+## cards, flows), `film` a chaptered film's timing and captions, `intro`
+## the channel ident a film plays after its cold open, `seam` a safety
+## test of the cut into it, and `tools` the production pipeline a video's
+## tasks use (with its Python voice scripts in scripts/).
+##
+## A video lists `intro.project()` and `seam.project()` in its own main to
+## render them, and runs from its own folder, beside this one: the paths
+## below start with HOME.
+
+pub use self.{cine, film, fx, intro, kit, look, material, props, seam, sheet, tools}
+
+## This folder, from a video's folder.
+pub let HOME: string = "../channel"

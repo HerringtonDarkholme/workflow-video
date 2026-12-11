@@ -1,0 +1,142 @@
+## Parts of a chaptered, narrated film: its timing, the caption pages, the
+## chapter card, and when a word is said.
+
+use dep.nippo.{
+    Clip,
+    Time,
+    VoiceTrack,
+    canvas,
+    chromatic,
+    group,
+    hex,
+    light_sweep,
+    ms,
+    path,
+    progress,
+    text,
+}
+use pkg.fx.shatter_out
+use pkg.kit.norm
+use pkg.look.{H, ITALIC, W, cut, deep, fg, hatch, label, lit_at, mark, mint, muted, segments, solid}
+
+# The film's timing, in ms. tools.timeline_of lays recordings out with
+# the same numbers.
+
+## Silence before the cold open's narration.
+pub let LEAD_OPEN: i64 = 700
+## Silence before every later chapter's narration, under its chapter card.
+pub let LEAD: i64 = 2200
+## Silence after a chapter's last word.
+pub let TAIL: i64 = 900
+## How long neighbouring chapters overlap under the shatter transition
+## (fx.shatter).
+pub let XFADE: i64 = 800
+## The pause between a chapter's narration units.
+pub let GAP: i64 = 380
+
+## Silence before a chapter's narration, under its chapter card.
+pub fn lead(index: usize) -> Time:
+    ms(if index == 0: LEAD_OPEN else: LEAD)
+
+# Silence after a chapter's last word, in ms.
+pub fn tail() -> i64:
+    TAIL
+
+## How long neighbouring chapters overlap under the shatter transition.
+pub fn xfade() -> Time:
+    ms(XFADE)
+
+## A caption page: words shown together, and when.
+pub struct Page:
+    pub start: Time
+    pub end: Time
+    pub words: string
+
+## The narration grouped into single-line pages that break at sentence
+## ends, after about 2.8 s, or past `chars` characters.
+pub fn paginate(voice: VoiceTrack, offset: Time, chars: usize) -> List[Page]:
+    let mut out: List[Page] = []
+    let mut current: List[string] = []
+    let first = Time::zero()
+    let last = Time::zero()
+    let count = 0
+    for w in voice.words:
+        length := w.display.chars().count() + 1
+        if !current.is_empty() && (count + length > chars || w.span.end - first > ms(2800)):
+            out.push(Page { start: first, end: last, words: current.join(" ") })
+            current = []
+            count = 0
+        if current.is_empty():
+            first = offset + w.span.start
+        current.push(w.display)
+        count = count + length
+        last = offset + w.span.end
+        d := w.display
+        if d.ends_with(".") || d.ends_with("?") || d.ends_with("!"):
+            out.push(Page { start: first, end: last, words: current.join(" ") })
+            current = []
+            count = 0
+    if !current.is_empty():
+        out.push(Page { start: first, end: last, words: current.join(" ") })
+    # each page holds until the next begins (or 0.5 s after its last word)
+    let mut held: List[Page] = []
+    for i in 0..out.len():
+        end := if i + 1 < out.len() && out[i + 1].start - out[i].end < ms(1200):
+            out[i + 1].start
+        else:
+            out[i].end + ms(500)
+        held.push(
+            Page {
+                start: if out[i].start > ms(120): out[i].start - ms(120) else: Time::zero(),
+                end,
+                words: out[i].words,
+            }
+        )
+    held
+
+## The chapter card: a band across the middle with the chapter's number
+## and title. It sweeps in with a glitch and a light sweep, and shatters
+## away at the chapter's start. `episode` is the video's name, in lower
+## case.
+pub fn chapter_card(number: string, title: string, episode: string, length: Time) -> Clip:
+    Clip::from_view(length, fn():
+        inn := progress(ms(0), ms(500), ease=.EaseInOut)
+        out := progress(length - ms(600), length, ease=.EaseInOut)
+        canvas(W, H):
+            band := group:
+                shape := cut(-40.0, 380.0, W + 80.0, 300.0, tl=60.0, br=60.0)
+                path(shape, solid(deep().fade(0.94)))
+                lit_at(shape, 0.0, 380.0, 900.0, mint())
+                lit_at(shape, W, 680.0, 700.0, hex("#FF3FA4"))
+                hatch(1460.0, 420.0, 18, 30.0, mint().fade(0.4), step=16.0, thick=7.0)
+                text(number, size=210.0, weight=800.0, font=ITALIC, color=mint().fade(0.95))
+                    .translate(150.0 - 80.0 * (1.0 - inn), 395.0)
+                label("chapter", color=muted(), size=20.0).translate(520.0, 452.0)
+                text(title, size=78.0, weight=800.0, font=ITALIC, color=fg())
+                    .translate(516.0 + 60.0 * (1.0 - inn), 490.0)
+                segments(520.0, 612.0, 12, 12, mint(), w=26.0, h=5.0, gap=8.0)
+                mark("$episode  //  ch.$number", color=muted().fade(0.6)).translate(1460.0, 610.0)
+            # arrives with a short colour glitch and a light sweep, leaves by
+            # shattering into cells (fx.shatter_out)
+            jitter := 9.0 * (1.0 - progress(ms(80), ms(420)))
+            band.look(chromatic(jitter * inn))
+                .look(light_sweep(progress(ms(350), ms(1400), ease=.EaseInOut), 0.4))
+                .look(shatter_out(out, seed=11.0))
+                .opacity(inn)
+    )
+
+## When the `nth` word starting with `needle` is said inside unit `uid`,
+## in the chapter's audio.
+pub fn word_time(voice: VoiceTrack, uid: string, needle: string, nth: usize = 0) -> Time?:
+    span := voice.cue(uid)
+    let seen = 0
+    for w in voice.words:
+        if (
+            w.span.start >= span.start
+            && w.span.start < span.end
+            && norm(w.display).starts_with(needle)
+        ):
+            if seen == nth:
+                return .Some(w.span.start)
+            seen = seen + 1
+    .None

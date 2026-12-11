@@ -1,0 +1,271 @@
+## A CPU-only look for bad numbers in a frame's drawing: builds
+## short_facts, samples its picture around the frame that hangs the GPU
+## (15.75 s), and searches each sample's tree for NaN or infinity. It
+## reports through a preparation error, so nippo prints the report and
+## exits before it touches the GPU:
+##
+##     hd run --release -- check nan_scan
+
+use dep.nippo.{
+    AudioClip,
+    Node,
+    PrepareError,
+    Preparing,
+    Project,
+    Rate,
+    Video,
+    Voice,
+    audio_file,
+    ms,
+    voiceover,
+}
+use dep.channel.film.GAP
+use pkg.durable.film.{MOTIFS, Sfx}
+use pkg.durable.film.build as film_build
+use dep.channel.kit.load_art
+use pkg.durable.kit.COVER
+use dep.channel.look.fonts
+use pkg.durable.narration.VOICE
+use pkg.shorts.reel.short
+use pkg.shorts.script.script
+
+## Around the first `needle` in `hay`: 400 characters before it and 100
+## after, if it occurs.
+fn around(hay: string, needle: string) -> string?:
+    if !hay.contains(needle):
+        return .None
+    let parts: List[string] = hay.split(needle).collect()
+    let before: List[char] = parts[0].chars().collect()
+    let after: List[char] = parts[1].chars().collect()
+    from := if before.len() > 400: before.len() - 400 else: 0
+    to := if after.len() > 100: 100 else: after.len()
+    let mut head = ""
+    for k in from..before.len():
+        head = head + before[k].to_string()
+    let mut tail = ""
+    for k in 0..to:
+        tail = tail + after[k].to_string()
+    .Some(head + needle + tail)
+
+struct Count:
+    deepest: i64
+    layers: i64
+    shaders: i64
+
+fn add(a: Count, b: Count) -> Count:
+    Count {
+        deepest: if a.deepest > b.deepest: a.deepest else: b.deepest,
+        layers: a.layers + b.layers,
+        shaders: a.shaders + b.shaders,
+    }
+
+fn all(children: &List[Node], depth: i64) -> Count:
+    let mut c = Count { deepest: depth, layers: 0, shaders: 0 }
+    for child in children:
+        c = add(c, count(&child, depth))
+    c
+
+## How deeply layers nest under `node` (as nippo's resolve pushes them),
+## how many there are, and how many shader nodes.
+fn count(node: &Node, depth: i64) -> Count:
+    match node:
+        .Group(children, opacity, _, _) =>
+            if opacity <= 0.0:
+                Count { deepest: depth, layers: 0, shaders: 0 }
+            else if opacity < 1.0:
+                let c = all(&children, depth + 1)
+                Count { deepest: c.deepest, layers: c.layers + 1, shaders: c.shaders }
+            else:
+                all(&children, depth)
+        .Flex(_, children) => all(&children, depth)
+        .Canvas(_, children) => all(&children, depth)
+        .Pad(child, _) => count(&*child, depth)
+        .Grow(child, _) => count(&*child, depth)
+        .Behind(child, _) => count(&*child, depth)
+        .Named(child, _) => count(&*child, depth)
+        .Clipped(child, _) =>
+            let c = count(&*child, depth + 1)
+            Count { deepest: c.deepest, layers: c.layers + 1, shaders: c.shaders }
+        .Blended(child, _) =>
+            let c = count(&*child, depth + 1)
+            Count { deepest: c.deepest, layers: c.layers + 1, shaders: c.shaders }
+        .ClipPath(child, _) =>
+            let c = count(&*child, depth + 1)
+            Count { deepest: c.deepest, layers: c.layers + 1, shaders: c.shaders }
+        .Masked(child, shape, _) =>
+            let c = add(count(&*child, depth + 1), count(&*shape, depth + 2))
+            Count { deepest: c.deepest, layers: c.layers + 2, shaders: c.shaders }
+        .Shaded(shader) =>
+            let c = all(&shader.inputs, depth)
+            Count { deepest: c.deepest, layers: c.layers, shaders: c.shaders + 1 }
+        .Samples(layers) =>
+            let mut c = Count { deepest: depth, layers: 0, shaders: 0 }
+            for l in layers:
+                if l.weight > 0.0:
+                    c = add(c, count(&l.node, depth + 1))
+            c
+        _ => Count { deepest: depth, layers: 0, shaders: 0 }
+
+## What `node` draws inside: its children, its wrapped child, or a
+## shader's inputs. A fully faded group draws nothing.
+fn kids(node: &Node) -> List[Node]:
+    match node:
+        .Group(children, opacity, _, _) =>
+            if opacity <= 0.0: [] else: children
+        .Flex(_, children) => children
+        .Canvas(_, children) => children
+        .Pad(child, _) => [*child]
+        .Grow(child, _) => [*child]
+        .Behind(child, _) => [*child]
+        .Named(child, _) => [*child]
+        .Clipped(child, _) => [*child]
+        .Blended(child, _) => [*child]
+        .ClipPath(child, _) => [*child]
+        .Masked(child, _, _) => [*child]
+        .Shaded(shader) => shader.inputs
+        _ => []
+
+## The layers `node` itself pushes, as names.
+fn pushes(node: &Node) -> List[string]:
+    match node:
+        .Group(_, opacity, _, _) =>
+            if opacity > 0.0 && opacity < 1.0: ["fade $opacity"] else: []
+        .Clipped(_, _) => ["clip"]
+        .ClipPath(_, _) => ["clip path"]
+        .Blended(_, _) => ["blend"]
+        .Masked(_, _, _) => ["mask", "mask"]
+        _ => []
+
+## The first text under `node`, to tell drawings apart.
+fn first_text(node: &Node) -> string:
+    match node:
+        .Text(t) => t.content
+        _ =>
+            for c in kids(node):
+                found := first_text(&c)
+                if found != "":
+                    return found
+            ""
+
+## The layers on the deepest path under `node`, outermost first.
+fn chain(node: &Node) -> List[string]:
+    let mut best: List[string] = []
+    for c in kids(node):
+        got := chain(&c)
+        if got.len() > best.len():
+            best = got
+    let mut out: List[string] = []
+    for p in pushes(node):
+        out.push("$p «${first_text(node)}»")
+    out.extend(best)
+    out
+
+## Kinds of drawing in `node`, without positions, so two frames can be
+## compared by what they draw rather than where.
+fn features(node: &Node, out: &mut List[string]) -> ():
+    match node:
+        .Fill(outline, paint) =>
+            n := outline.segments.len()
+            match paint:
+                .Solid(_) =>
+                    out.push("fill solid" + (if n < 3: " degenerate($n)" else: ""))
+                .Linear(a, b, stops) =>
+                    out.push(
+                        "fill linear"
+                        + (if a.x == b.x && a.y == b.y: " ZERO-LENGTH" else: "")
+                        + " stops ${stops.len()}"
+                        + (if n < 3: " degenerate($n)" else: "")
+                    )
+                .Radial(_, r, stops) =>
+                    out.push(
+                        "fill radial"
+                        + (if r <= 0.0: " ZERO-RADIUS" else: "")
+                        + " stops ${stops.len()}"
+                    )
+        .Stroke(outline, style, _) =>
+            n := outline.segments.len()
+            out.push(
+                "stroke"
+                + (if style.dashes.is_empty(): "" else: " dashed ${debug(style.dashes)}")
+                + (if style.width <= 0.0: " ZERO-WIDTH" else: "")
+                + (if n < 2: " degenerate($n)" else: "")
+            )
+        .Text(t) =>
+            out.push(
+                "text ${t.font}"
+                + (if t.content == "": " EMPTY" else: "")
+                + (if t.max_width > 0.0: " wrapped" else: "")
+                + (if t.treatments.is_empty(): "" else: " treated")
+            )
+        .Code(_) => out.push("code panel")
+        .Image(name, w, h, _) =>
+            out.push("image $name" + (if w <= 0.0 || h <= 0.0: " ZERO-SIZE" else: ""))
+        .Footage(_, _, _, _, _) => out.push("footage")
+        .Drawn(_) => out.push("drawn geometry")
+        .Group(_, opacity, own, _) =>
+            if opacity > 0.0 && opacity < 0.001:
+                out.push("group TINY-FADE")
+            if own.a * own.d - own.b * own.c == 0.0:
+                out.push("group ZERO-SCALE")
+            else if own.a * own.d - own.b * own.c < 0.0:
+                out.push("group mirrored")
+        .Clipped(_, size) =>
+            out.push(
+                "clipped" + (if size.width <= 0.0 || size.height <= 0.0: " ZERO-SIZE" else: "")
+            )
+        .ClipPath(_, outline) =>
+            out.push("clip path" + (if outline.segments.len() < 3: " degenerate" else: ""))
+        .Masked(_, shape, invert) =>
+            out.push("mask" + (if invert: " inverted" else: ""))
+            features(&*shape, out)
+        .Blended(_, blend) => out.push("blend ${debug(blend)}")
+        .Behind(_, _) => out.push("behind")
+        .Shaded(shader) =>
+            let lines: List[string] = shader.wgsl.split("\n").collect()
+            let mut id = ""
+            for l in lines:
+                if id == "" && l.trim() != "" && !l.contains("fn kernel"):
+                    id = l.trim()
+            p0 := if shader.params.is_empty(): "" else: " p0=${i64(shader.params[0])}"
+            out.push("shader «$id»$p0 inputs ${shader.inputs.len()} extent ${debug(shader.extent)}")
+        _ => pass
+    for c in kids(node):
+        features(&c, out)
+
+fn build!() -> Result[List[Video], PrepareError] $ Preparing:
+    art := load_art!(COVER)?
+    rate := Rate::new(30, 1)
+    let mut lines: List[string] = [
+        "nan_scan: shader nodes per frame (most, and first frame over 150)",
+    ]
+    let mut videos: List[(string, Video)] = []
+    for name in ["short_workflow", "short_process", "short_tools", "short_how"]:
+        voice := voiceover!(Voice::configured(VOICE), script(name), gap=ms(GAP))?
+        let mut clips: List[AudioClip] = []
+        for m in MOTIFS:
+            clips.push(audio_file!("assets/audio/se/${m}.wav")?)
+        videos.push((name, short(name, voice, art, Sfx { clips: clips })))
+    films := film_build!()?
+    videos.push(("film", films[0]))
+    for (name, video) in videos:
+        frames := rate.frames_in(video.duration)
+        let mut most = 0
+        let mut at = 0
+        let mut over: i64 = -1
+        for f in 0..frames:
+            c := count(&video.picture.sample(rate.at(f), .Some(rate), f), 0)
+            if c.shaders > most:
+                most = c.shaders
+                at = f * 1000 / 30
+            if c.shaders > 150 && over < 0:
+                over = f * 1000 / 30
+        lines.push("  $name: most $most at $at ms; first over 150 at $over ms")
+    .Err(PrepareError::Invalid(lines.join("\n")))
+
+pub fn project() -> Project:
+    Project {
+        name: "nan_scan",
+        about: "debug: NaN or infinity in short_facts around 15.75 s (CPU only)",
+        build: build,
+        fonts: fonts(),
+    }

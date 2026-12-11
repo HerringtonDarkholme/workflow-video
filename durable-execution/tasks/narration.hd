@@ -1,0 +1,63 @@
+## Turn the spoken manuscript into nippo narration.
+##
+##     hd run narration             # write everything
+##     hd run narration -- --list   # also print each unit's chapter and key
+##
+## Reads voiceover/spoken-script.md (the only source of
+## spoken words) and writes:
+##
+## - src/durable/narration.hd: one list of SpeechSegment per chapter.
+## - voiceover/units.json: every unit with its key, for the Python scripts
+##   that run the voice models (../channel/scripts/tts.py and
+##   transcribe_check.py).
+## - speech/<key>.json + speech/<key>.wav placeholders for any unit that
+##   has no recording yet. A placeholder is silence with estimated word
+##   timing (timing: "estimate"), so the picture can be built and timed
+##   before the voice is recorded. A real recording (any timing other than
+##   "estimate") is never overwritten.
+
+use std.cli.args
+use std.encoding.json.encode_pretty
+use std.fs.{create_dir_all, read_text, stat, write_bytes, write_text}
+use std.path.Path
+use pkg.tools
+
+chapters := tools.read_manuscript!().expect("the manuscript")
+write_text!(Path(tools.NARRATION_HD), tools.narration_hd(&chapters)).expect("narration.hd written")
+units_json := encode_pretty(tools.unit_entries(&chapters)).expect("units encode")
+write_text!(Path(tools.UNITS_JSON), "$units_json\n").expect("units.json written")
+
+create_dir_all!(Path(tools.SPEECH)).expect("speech/ exists")
+let made = 0
+let kept = 0
+let count = 0
+for chapter in &chapters:
+    for unit in &chapter.units:
+        count += 1
+        k := tools.key(unit.text)
+        json_path := Path("${tools.SPEECH}/$k.json")
+        wav_path := Path("${tools.SPEECH}/$k.wav")
+        both := (
+            stat!(json_path).expect("stat").is_some()
+            && stat!(wav_path).expect("stat").is_some()
+        )
+        if both:
+            recorded := match tools.read_recording!(unit.text):
+                .Ok(record) => record.timing != "estimate"
+                .Err(_) => false
+            if recorded:
+                kept += 1
+                continue
+        let (seconds, record) = tools.placeholder(unit.text)
+        write_text!(json_path, encode_pretty(record).expect("a recording encodes"))
+            .expect("placeholder json written")
+        write_bytes!(wav_path, tools.silent_wav(seconds)).expect("placeholder wav written")
+        made += 1
+
+println(
+    "${chapters.len()} chapters, $count segments; placeholders written $made, real recordings kept $kept",
+)
+if args().contains(&"--list"):
+    for chapter in &chapters:
+        for unit in &chapter.units:
+            println("${chapter.id} ${unit.id} ${tools.key(unit.text)}")

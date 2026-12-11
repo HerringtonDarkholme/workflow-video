@@ -1,0 +1,1158 @@
+## The objects of the channel's visual metaphors, drawn as polished
+## illustrations in world coordinates: each part is lit through
+## `material` (`Sketch` + `LIT`) so every prop shares one light, has a
+## material, rounded edges, an ink line and a contact shadow. The
+## `visual-storytelling` skill's dictionary says which idea each stands for.
+##
+## - things held: `parcel`, `receipt`, `cards` (a stack of frames),
+##   `ticket` (something awaited), `key`
+## - where work happens: `station`, `bookmark` (the place reached),
+##   `slots` (memory), `lane` (a waiting area), `counter` (a service)
+## - where things are kept: `notebook` (a log), `cabinet`, `folder`,
+##   `photo` (a snapshot)
+## - signals: `envelope` (a message), `alarm`, `lock`, `bubble`, `zzz`,
+##   `question`, `ghost_box`
+##
+## A `color` argument carries the channel's meaning (amber can vanish, mint
+## survives, sky is the outside world, red is failure): it rims the prop
+## and marks it (a label stripe, a tab, a stamp), while the prop keeps its
+## own material colors.
+
+use dep.nippo.{
+    Child,
+    Color,
+    Drawing,
+    Outline,
+    Point,
+    blur,
+    ellipse,
+    glow,
+    group,
+    hex,
+    linear,
+    path,
+    radial,
+    rect,
+    rounded_rect,
+    stroke,
+    text,
+}
+use pkg.look.{ITALIC, MONO, SANS, amber, dashed, fg, line, mint, muted, sky, solid}
+use pkg.material.{Light, Sketch, card, glass, lamp, metal, paper, plastic, tape}
+
+# ---------------------------------------------------------------- shared
+
+fn rect_outline(x: f64, y: f64, w: f64, h: f64) -> Outline:
+    Outline {}.move_to(x, y).line_to(x + w, y).line_to(x + w, y + h).line_to(x, y + h).close()
+
+fn quad(a: Point, b: Point, c: Point, d: Point) -> Outline:
+    Outline {}.move_to(a.x, a.y).line_to(b.x, b.y).line_to(c.x, c.y).line_to(d.x, d.y).close()
+
+fn seg(x0: f64, y0: f64, x1: f64, y1: f64) -> Outline:
+    Outline {}.move_to(x0, y0).line_to(x1, y1)
+
+fn rnd_bar(i: usize) -> f64:
+    v := (f64(i) * 12.9898 + 4.1).sin() * 43758.5453
+    v - v.floor()
+
+## `c` lightened toward white by `k`.
+fn tint(c: Color, k: f64) -> Color:
+    c.mix(hex("#FFFFFF"), k)
+
+## `c` darkened toward black by `k`.
+fn shade(c: Color, k: f64) -> Color:
+    c.mix(hex("#000000"), k)
+
+## A soft contact shadow under something resting at (cx, y), `w` wide.
+pub fn contact(cx: f64, y: f64, w: f64, strength: f64 = 0.55) -> Child $ Drawing:
+    path(
+        ellipse(cx, y, w * 0.5, w * 0.08),
+        radial(
+            cx,
+            y,
+            w * 0.5,
+            [
+                Color { r: 0.0, g: 0.0, b: 0.0, a: strength },
+                Color { r: 0.0, g: 0.0, b: 0.0, a: 0.0 },
+            ],
+        ),
+    )
+        .look(blur(4.0))
+
+## A clock face printed on `k`: ticks round (cx, cy) at radius r, an hour
+## hand at `turn` / 12 of a turn and a minute hand at `turn`.
+fn dial(k: &mut Sketch, cx: f64, cy: f64, r: f64, turn: f64, ink: Color) -> void:
+    for i in 0..12:
+        a := f64(i) * 0.5235988
+        long := if i % 3 == 0: 0.22 else: 0.12
+        k.print_line(
+            seg(
+                cx + a.sin() * r * (1.0 - long),
+                cy - a.cos() * r * (1.0 - long),
+                cx + a.sin() * r * 0.92,
+                cy - a.cos() * r * 0.92,
+            ),
+            line(r * (if i % 3 == 0: 0.07 else: 0.04)),
+            ink,
+        )
+    m := turn
+    hr := turn / 12.0 + 2.1
+    k.print_line(seg(cx, cy, cx + hr.sin() * r * 0.5, cy - hr.cos() * r * 0.5), line(r * 0.1), ink)
+    k.print_line(seg(cx, cy, cx + m.sin() * r * 0.75, cy - m.cos() * r * 0.75), line(r * 0.06), ink)
+    k.print(ellipse(cx, cy, r * 0.08, r * 0.08), ink)
+
+## A cardboard parcel `s` wide, its front face centred on (cx, cy): taped
+## across the lid and down the side, a shipping label on the front with
+## `label` printed on it under a stripe of `color`, which also rims it.
+## The thing an operation is about: an order, a request, a job.
+pub fn parcel(
+    cx: f64,
+    cy: f64,
+    s: f64,
+    label: string = "",
+    color: Color = amber(),
+) -> Child $ Drawing:
+    x := cx - s * 0.5
+    y := cy - s * 0.3
+    fh := s * 0.72
+    d := s * 0.28
+    # a point on the lid: `a` along its width, `b` (0 → 1) back into its depth
+    lid := fn(a: f64, b: f64) -> Point: Point { x: x + a + d * b, y: y - d * b }
+    front := Outline {}.move_to(x, y)
+        .line_to(x + s, y)
+        .line_to(x + s, y + fh)
+        .line_to(x, y + fh)
+        .close()
+    top := Outline {}.move_to(x, y)
+        .line_to(x + d, y - d)
+        .line_to(x + s + d, y - d)
+        .line_to(x + s, y)
+        .close()
+    side := Outline {}.move_to(x + s, y)
+        .line_to(x + s + d, y - d)
+        .line_to(x + s + d, y + fh - d)
+        .line_to(x + s, y + fh)
+        .close()
+    let mut k = Sketch {}
+    k.fill(front, linear(x, y, x, y + fh, [hex("#CF9E63"), hex("#B5824B")]), card(0.6))
+    k.fill(top, linear(x, y - d, x + s, y, [hex("#E8BE84"), hex("#D9AA6F")]), card(0.6))
+    k.fill(side, linear(x + s, y, x + s + d, y, [hex("#A87542"), hex("#8C5E33")]), card(0.6))
+    # the flap seam down the middle of the lid, and the tape over it
+    t0 := 0.36
+    t1 := 0.64
+    a0 := lid(0.0, t0)
+    a1 := lid(s, t0)
+    b1 := lid(s, t1)
+    b0 := lid(0.0, t1)
+    tape_lid := Outline {}.move_to(a0.x, a0.y)
+        .line_to(a1.x, a1.y)
+        .line_to(b1.x, b1.y)
+        .line_to(b0.x, b0.y)
+        .close()
+    k.fill(tape_lid, linear(a0.x, a0.y, b0.x, b0.y, [hex("#EFD9A8"), hex("#E2C58D")]), tape(0.66))
+    drop := fh * 0.38
+    tape_side := Outline {}.move_to(a1.x, a1.y)
+        .line_to(b1.x, b1.y)
+        .line_to(b1.x, b1.y + drop)
+        .line_to(a1.x, a1.y + drop + 4.0)
+        .close()
+    k.fill(
+        tape_side,
+        linear(a1.x, a1.y, a1.x, a1.y + drop, [hex("#C9AE7A"), hex("#B89B68")]),
+        tape(0.66),
+    )
+    m0 := lid(0.0, 0.5)
+    m1 := lid(s, 0.5)
+    k.print_line(Outline {}.move_to(m0.x, m0.y).line_to(m1.x, m1.y), line(1.0), hex("#B69257"))
+    # the lit edge along the front of the lid
+    k.print_line(
+        Outline {}.move_to(x + 2.0, y + 1.0).line_to(x + s - 2.0, y + 1.0),
+        line(1.5),
+        hex("#F6D7A2"),
+    )
+    # the shipping label
+    lx := x + s * 0.1
+    ly := y + fh * 0.22
+    lw := s * 0.56
+    lh := fh * 0.56
+    k.fill(
+        rounded_rect(lx, ly, lw, lh, radius=s * 0.02),
+        linear(lx, ly, lx, ly + lh, [hex("#FBF7EC"), hex("#ECE4D2")]),
+        paper(0.7),
+    )
+    k.print(rect_outline(lx, ly, lw, lh * 0.16), color)
+    k.print(rect_outline(lx + lw * 0.08, ly + lh * 0.27, lw * 0.5, lh * 0.05), hex("#9C958A"))
+    k.print(rect_outline(lx + lw * 0.08, ly + lh * 0.36, lw * 0.36, lh * 0.05), hex("#B9B2A5"))
+    if label != "":
+        k.words(label, lx + lw * 0.08, ly + lh * 0.46, lh * 0.16, hex("#2C2A26"), weight=700.0)
+    let bx = lx + lw * 0.08
+    for i in 0..18:
+        bw := (if rnd_bar(i) > 0.6: 2.6 else: 1.2) * s / 150.0
+        k.print(rect_outline(bx, ly + lh * 0.72, bw, lh * 0.2), hex("#2C2A26"))
+        bx = bx + bw + s / 150.0 * (1.0 + 1.6 * rnd_bar(i + 40))
+    # handling marks on the side: this way up
+    for j in 0..2:
+        ax := x + s + d * (0.35 + 0.3 * f64(j))
+        ay := y + fh * 0.62 - d * (0.35 + 0.3 * f64(j))
+        k.print(
+            Outline {}.move_to(ax, ay - s * 0.07)
+                .line_to(ax + s * 0.04, ay - s * 0.02)
+                .line_to(ax + s * 0.015, ay - s * 0.02)
+                .line_to(ax + s * 0.015, ay + s * 0.05)
+                .line_to(ax - s * 0.015, ay + s * 0.05)
+                .line_to(ax - s * 0.015, ay - s * 0.02)
+                .line_to(ax - s * 0.04, ay - s * 0.02)
+                .close(),
+            hex("#5E3E1F").fade(0.75),
+        )
+    group:
+        contact(cx + d * 0.4, y + fh - 2.0, s * 0.62)
+        k.draw(light=Light { rim: color, bevel: s * 0.035 })
+
+## A thermal-paper receipt `w` by `h` centred on (cx, cy): a torn foot,
+## printed rows, `words` in bold as its total and a stamp in `color`. A
+## value someone holds on to: a result, a local variable.
+pub fn receipt(
+    cx: f64,
+    cy: f64,
+    w: f64,
+    h: f64,
+    words: string,
+    color: Color = amber(),
+) -> Child $ Drawing:
+    x := cx - w * 0.5
+    y := cy - h * 0.5
+    let shape = Outline {}.move_to(x, y).line_to(x + w, y).line_to(x + w, y + h)
+    teeth := 9
+    for i in 0..teeth:
+        q := f64(teeth - i)
+        shape = shape.line_to(x + w * (q - 0.5) / f64(teeth), y + h - h * 0.07)
+            .line_to(x + w * (q - 1.0) / f64(teeth), y + h)
+    shape = shape.line_to(x, y).close()
+    let mut k = Sketch {}
+    k.fill(
+        shape,
+        linear(x, y, x + w, y, [hex("#E9E5DA"), hex("#FBF9F3"), hex("#F1EDE3")]),
+        paper(0.5),
+    )
+    ink := hex("#3B3833")
+    u := h / 100.0
+    for i in 0..3:
+        k.print(
+            rect_outline(
+                x + w * 0.07,
+                y + u * (12.0 + 9.0 * f64(i)),
+                w * (0.55 - 0.12 * f64(i)),
+                u * 3.0,
+            ),
+            hex("#A8A296"),
+        )
+        k.print(
+            rect_outline(x + w * 0.78, y + u * (12.0 + 9.0 * f64(i)), w * 0.14, u * 3.0),
+            hex("#A8A296"),
+        )
+    k.print_line(
+        seg(x + w * 0.07, y + u * 42.0, x + w * 0.93, y + u * 42.0),
+        dashed(u * 1.2, u * 3.0, u * 2.5),
+        hex("#8E887C"),
+    )
+    k.words(words, x + w * 0.07, y + u * 50.0, u * 22.0, ink, weight=700.0)
+    sx := x + w * 0.83
+    sy := y + u * 66.0
+    k.print_line(ellipse(sx, sy, u * 13.0, u * 13.0), line(u * 2.2), color.fade(0.75))
+    k.print_line(ellipse(sx, sy, u * 9.0, u * 9.0), line(u * 1.2), color.fade(0.6))
+    group:
+        contact(cx, y + h + 2.0, w * 0.8, strength=0.35)
+        k.draw(light=Light { rim: color, bevel: h * 0.05 })
+
+## Index cards stacked from the bottom up, the last on top, each `w` wide,
+## centred on cx with the bottom card's centre at cy, each with a tab of
+## `color` and its label: frames on a call stack, layers of work.
+pub fn cards(
+    cx: f64,
+    cy: f64,
+    w: f64,
+    labels: List[string],
+    color: Color = amber(),
+) -> Child $ Drawing:
+    h := w * 0.3
+    let mut k = Sketch {}
+    for i in 0..labels.len():
+        x := cx - w * 0.5 + f64(i) * w * 0.035
+        y := cy - h * 0.5 - f64(i) * h * 0.72
+        top := i == labels.len() - 1
+        lift := 0.3 + 0.12 * f64(i)
+        k.fill(
+            rounded_rect(x, y, w, h, radius=w * 0.025),
+            linear(x, y, x, y + h, [hex("#FFFDF6"), hex("#EDE6D4")]),
+            paper(lift),
+        )
+        k.fill(
+            rounded_rect(x, y, w, h * 0.26, radius=w * 0.025),
+            linear(x, y, x, y + h * 0.26, [tint(color, 0.15), color]),
+            paper(lift),
+        )
+        for r in 0..2:
+            k.print(
+                rect_outline(x + w * 0.05, y + h * (0.6 + 0.2 * f64(r)), w * 0.9, h * 0.018),
+                hex("#B9CFE3"),
+            )
+        k.words(
+            labels[i],
+            x + w * 0.06,
+            y + h * 0.31,
+            h * 0.3,
+            hex("#2B2A27"),
+            weight=(if top: 700.0 else: 500.0)
+        )
+    group:
+        contact(cx, cy + h * 0.52, w * 0.9, strength=0.35)
+        k.draw(light=Light { rim: color, bevel: h * 0.06 })
+
+## A cloakroom ticket `w` wide centred on (cx, cy): notched, perforated,
+## a stub with a clock whose hands stand at `turn`, `words` printed on it.
+## Something being waited for: a promise, a timer, a claim.
+pub fn ticket(
+    cx: f64,
+    cy: f64,
+    w: f64,
+    words: string,
+    turn: f64,
+    color: Color = amber(),
+) -> Child $ Drawing:
+    h := w * 0.36
+    x := cx - w * 0.5
+    y := cy - h * 0.5
+    n := h * 0.16
+    shape := Outline {}.move_to(x, y)
+        .line_to(x + w, y)
+        .line_to(x + w, y + h * 0.5 - n)
+        .quad_to(x + w - n * 1.2, y + h * 0.5, x + w, y + h * 0.5 + n)
+        .line_to(x + w, y + h)
+        .line_to(x, y + h)
+        .line_to(x, y + h * 0.5 + n)
+        .quad_to(x + n * 1.2, y + h * 0.5, x, y + h * 0.5 - n)
+        .close()
+    stock := tint(color, 0.62)
+    ink := shade(color, 0.72)
+    let mut k = Sketch {}
+    k.fill(shape, linear(x, y, x + w, y + h, [tint(stock, 0.25), stock]), card(0.5))
+    k.print_line(
+        rounded_rect(x + h * 0.08, y + h * 0.08, w - h * 0.16, h * 0.84, radius=h * 0.05),
+        line(h * 0.012),
+        ink.fade(0.5),
+    )
+    stub := x + h * 0.98
+    for i in 0..9:
+        k.print(
+            ellipse(stub, y + h * (0.12 + 0.095 * f64(i)), h * 0.014, h * 0.014),
+            ink.fade(0.55),
+        )
+    k.fill(
+        ellipse(x + h * 0.52, cy, h * 0.3, h * 0.3),
+        linear(x, y, x, y + h, [hex("#FFFDF7"), hex("#EDE5D2")]),
+        paper(0.62),
+    )
+    dial(&mut k, x + h * 0.52, cy, h * 0.27, turn, ink)
+    room := w - h * 1.25
+    size := (h * 0.2).min(room / (f64(words.chars().count()) * 0.62))
+    k.words(words, stub + h * 0.14, cy - size * 0.95, size, ink, weight=700.0)
+    k.words("No. 0042", stub + h * 0.14, cy + size * 0.45, size * 0.6, ink.fade(0.7))
+    group:
+        contact(cx, y + h + 3.0, w * 0.9, strength=0.35)
+        k.draw(light=Light { rim: color, bevel: h * 0.06 })
+
+## A satin ribbon bookmark hanging from (x, y), `h` long, forked at its
+## foot: the place reached, the line running.
+pub fn bookmark(x: f64, y: f64, h: f64, color: Color = amber()) -> Child $ Drawing:
+    w := h * 0.36
+    shape := Outline {}.move_to(x, y)
+        .line_to(x + w, y)
+        .line_to(x + w, y + h)
+        .line_to(x + w * 0.5, y + h - w * 0.5)
+        .line_to(x, y + h)
+        .close()
+    let mut k = Sketch {}
+    k.fill(
+        shape,
+        linear(x, y, x + w, y, [shade(color, 0.25), tint(color, 0.25), shade(color, 0.15)]),
+        tape(0.6),
+    )
+    k.print_line(
+        seg(x + w * 0.5, y, x + w * 0.5, y + h - w * 0.6),
+        line(w * 0.04),
+        tint(color, 0.45).fade(0.6),
+    )
+    group:
+        k.draw(light=Light { rim: color, bevel: w * 0.12 })
+        path(shape, solid(color.fade(0.25))).look(glow(10.0, strength=0.5))
+
+## A spiral notebook at (x, y), `w` by `h` when shut; `open` 0 → 1 spreads
+## it to two ruled pages. Its `lines` are written on the right page one by
+## one as `written` counts up (2.5: two lines and half the third); none is
+## a blank notebook. Its cover is `color`. A log, a journal, what was
+## written down.
+pub fn notebook(
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    open: f64,
+    lines: List[string] = [],
+    written: f64 = 1000.0,
+    color: Color = amber(),
+) -> Child $ Drawing:
+    pw := w * (1.0 + open)
+    sx := x + w * open
+    m := h * 0.03
+    let mut k = Sketch {}
+    k.fill(
+        rounded_rect(x - m, y - m, pw + 2.0 * m, h + 2.0 * m, radius=h * 0.04),
+        linear(x, y, x, y + h, [shade(color, 0.35), shade(color, 0.55)]),
+        plastic(0.3),
+    )
+    k.fill(
+        rounded_rect(x, y, pw, h, radius=h * 0.025),
+        linear(x, y, x + pw, y, [hex("#EEE8DA"), hex("#FFFDF7"), hex("#F3EEE2")]),
+        paper(0.5),
+    )
+    for i in 0..9:
+        ly := y + h * (0.16 + 0.095 * f64(i))
+        k.print(
+            rect_outline(x + h * 0.04, ly, pw - h * 0.08, h * 0.006),
+            hex("#A9C3DE").fade(0.6 + 0.4 * open),
+        )
+    k.print(
+        rect_outline(sx + h * 0.12, y + h * 0.04, h * 0.007, h * 0.92),
+        hex("#E38A8A").fade(open),
+    )
+    if open > 0.05:
+        k.print(rect_outline(sx - h * 0.02, y, h * 0.04, h), hex("#000000").fade(0.12 * open))
+    for i in 0..lines.len():
+        ink := (written - f64(i)).max(0.0).min(1.0)
+        if ink > 0.0:
+            k.words(
+                lines[i],
+                sx + h * 0.16,
+                y + h * (0.085 + 0.095 * f64(i)) + h * 0.02 * (1.0 - ink),
+                h * 0.065,
+                hex("#26407A").fade(ink * open),
+                font=ITALIC,
+                weight=600.0,
+            )
+    # the front cover, folding back to the left as it opens
+    if open < 0.98:
+        cw := w * (1.0 - open)
+        k.fill(
+            rounded_rect(sx, y - m * 0.5, cw, h + m, radius=h * 0.03),
+            linear(sx, y, sx + cw, y + h, [shade(color, 0.2), shade(color, 0.5)]),
+            plastic(0.62),
+        )
+        if cw > w * 0.4:
+            k.fill(
+                rounded_rect(sx + cw * 0.2, y + h * 0.2, cw * 0.6, h * 0.16, radius=h * 0.02),
+                solid(hex("#F4EEDF")),
+                paper(0.7),
+            )
+            k.print(
+                rect_outline(sx + cw * 0.26, y + h * 0.26, cw * 0.48, h * 0.018),
+                hex("#9C958A"),
+            )
+    for i in 0..7:
+        ry := y + h * (0.08 + 0.14 * f64(i))
+        k.line(ellipse(sx, ry, h * 0.035, h * 0.022), line(h * 0.013), hex("#C9D2D6"), metal(0.9))
+    group:
+        contact(x + pw * 0.5, y + h + m + 3.0, pw * 1.05, strength=0.4)
+        k.draw(light=Light { rim: color, bevel: h * 0.025 })
+
+## A steel filing cabinet `w` by `h` at (x, y): three drawers with label
+## holders and handles; `open` pulls the top one out, its folder tabs
+## showing. `color` marks its status lamp and rim. Where facts are kept: a
+## database, durable storage.
+pub fn cabinet(
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    open: f64,
+    label: string = "",
+    color: Color = mint(),
+) -> Child $ Drawing:
+    d := w * 0.12
+    pad := w * 0.07
+    dh := (h - pad * 2.0) / 3.0
+    let mut k = Sketch {}
+    k.fill(
+        quad(
+            Point { x: x, y: y },
+            Point { x: x + d, y: y - d },
+            Point { x: x + w + d, y: y - d },
+            Point { x: x + w, y: y },
+        ),
+        linear(x, y - d, x, y, [hex("#9BB4B8"), hex("#7D979C")]),
+        metal(0.5),
+    )
+    k.fill(
+        quad(
+            Point { x: x + w, y: y },
+            Point { x: x + w + d, y: y - d },
+            Point { x: x + w + d, y: y + h - d },
+            Point { x: x + w, y: y + h },
+        ),
+        linear(x + w, y, x + w + d, y, [hex("#3F575D"), hex("#30454B")]),
+        metal(0.5),
+    )
+    k.fill(
+        rect_outline(x, y, w, h),
+        linear(x, y, x + w, y + h, [hex("#6C878C"), hex("#4C666C")]),
+        metal(0.5),
+    )
+    names := ["A – F", "G – M", "N – Z"]
+    for i in 0..3:
+        top := i == 0
+        out := if top: open else: 0.0
+        fy := y + pad + f64(i) * dh + 4.0
+        fx := x + pad * 0.6
+        fw := w - pad * 1.2
+        fhh := dh - 8.0
+        if top && out > 0.0:
+            # the drawer's inside, and the folders standing in it
+            k.fill(
+                rect_outline(fx, fy - fhh * 0.42 * out, fw, fhh * 0.42 * out + 4.0),
+                solid(hex("#1C282C")),
+                metal(0.2),
+            )
+            for t in 0..5:
+                tx := fx + fw * (0.06 + 0.18 * f64(t))
+                ty := fy - fhh * 0.42 * out + fhh * 0.05
+                k.fill(
+                    rounded_rect(tx, ty, fw * 0.16, fhh * 0.3 * out, radius=3.0),
+                    linear(tx, ty, tx, ty + fhh * 0.3, [hex("#F0D59B"), hex("#D9B877")]),
+                    card(0.4),
+                )
+                if t == 2:
+                    k.print(rect_outline(tx, ty, fw * 0.16, fhh * 0.06 * out), color)
+        oy := fy + fhh * 0.08 * out
+        k.fill(
+            rounded_rect(fx, oy, fw, fhh, radius=w * 0.02),
+            linear(fx, oy, fx, oy + fhh, [hex("#7E9A9F"), hex("#5D797E")]),
+            metal(0.62 + 0.2 * out),
+        )
+        hx := fx + fw * 0.5
+        lw := fw * 0.34
+        k.fill(
+            rounded_rect(hx - lw * 0.5, oy + fhh * 0.2, lw, fhh * 0.2, radius=2.0),
+            solid(hex("#B5C6C9")),
+            metal(0.72 + 0.2 * out),
+        )
+        k.fill(
+            rect_outline(hx - lw * 0.42, oy + fhh * 0.23, lw * 0.84, fhh * 0.14),
+            solid(hex("#F4EEDF")),
+            paper(0.7 + 0.2 * out),
+        )
+        k.words(names[i], hx - lw * 0.36, oy + fhh * 0.235, fhh * 0.1, hex("#3A3A36"))
+        k.fill(
+            rounded_rect(hx - fw * 0.2, oy + fhh * 0.56, fw * 0.4, fhh * 0.13, radius=fhh * 0.06),
+            linear(hx, oy + fhh * 0.56, hx, oy + fhh * 0.69, [hex("#E9F1F2"), hex("#8EA3A7")]),
+            metal(0.95 + 0.05 * out),
+        )
+    k.fill(
+        ellipse(x + w - pad * 0.9, y + pad * 0.5, pad * 0.16, pad * 0.16),
+        solid(color),
+        lamp(0.7),
+    )
+    group:
+        contact(x + w * 0.55, y + h, w * 1.25, strength=0.5)
+        k.draw(light=Light { rim: color, bevel: w * 0.025 })
+        path(
+            ellipse(x + w - pad * 0.9, y + pad * 0.5, pad * 0.16, pad * 0.16),
+            solid(color.fade(0.6)),
+        )
+            .look(glow(10.0, strength=0.9))
+        if label != "":
+            text(label, size=22.0, font=MONO, color=muted().mix(color, 0.4), tracking=3.0)
+                .translate(x, y + h + 16.0)
+
+## A manila folder `w` wide centred on (cx, cy): papers peeking out, a tab
+## with `words` on it and a sticker of `color`. A record, a row, a file.
+pub fn folder(cx: f64, cy: f64, w: f64, words: string, color: Color = mint()) -> Child $ Drawing:
+    h := w * 0.66
+    x := cx - w * 0.5
+    y := cy - h * 0.5
+    back := Outline {}.move_to(x, y + h * 0.12)
+        .line_to(x + w * 0.04, y)
+        .line_to(x + w * 0.42, y)
+        .line_to(x + w * 0.47, y + h * 0.12)
+        .line_to(x + w, y + h * 0.12)
+        .line_to(x + w, y + h)
+        .line_to(x, y + h)
+        .close()
+    let mut k = Sketch {}
+    k.fill(back, linear(x, y, x, y + h, [hex("#E6C487"), hex("#CFA866")]), card(0.35))
+    for i in 0..2:
+        px := x + w * (0.08 + 0.05 * f64(i))
+        k.fill(
+            rect_outline(px, y + h * (0.16 - 0.03 * f64(i)), w * 0.82, h * 0.5),
+            linear(px, y, px, y + h * 0.5, [hex("#FFFDF8"), hex("#ECE6D8")]),
+            paper(0.45 + 0.05 * f64(i)),
+        )
+        for r in 0..3:
+            k.print(
+                rect_outline(
+                    px + w * 0.06,
+                    y + h * (0.22 + 0.07 * f64(r)) - h * 0.03 * f64(i),
+                    w * 0.5,
+                    h * 0.02,
+                ),
+                hex("#B7B2A6"),
+            )
+    front := Outline {}.move_to(x, y + h * 0.3)
+        .line_to(x + w, y + h * 0.26)
+        .line_to(x + w, y + h)
+        .line_to(x, y + h)
+        .close()
+    k.fill(front, linear(x, y + h * 0.3, x, y + h, [hex("#F0D296"), hex("#D6B06C")]), card(0.62))
+    k.words(words, x + w * 0.08, y + h * 0.42, w * 0.11, hex("#4A3A20"), weight=700.0)
+    k.fill(ellipse(x + w * 0.84, y + h * 0.78, w * 0.06, w * 0.06), solid(color), plastic(0.7))
+    group:
+        contact(cx, y + h + 2.0, w, strength=0.4)
+        k.draw(light=Light { rim: color, bevel: w * 0.02 })
+
+## A work platform from x, `w` long, its top at `floor`: a metal deck with
+## a light strip along its edge and a name plate. `lit_up` 0 → 1 powers
+## the strip. Where a worker stands: a process, a host, a node.
+pub fn station(
+    x: f64,
+    floor: f64,
+    w: f64,
+    name: string,
+    lit_up: f64,
+    color: Color = amber(),
+) -> Child $ Drawing:
+    depth := 34.0
+    let mut k = Sketch {}
+    k.fill(
+        quad(
+            Point { x: x + 30.0, y: floor - 14.0 },
+            Point { x: x + w - 30.0, y: floor - 14.0 },
+            Point { x: x + w, y: floor },
+            Point { x: x, y: floor },
+        ),
+        linear(x, floor - 14.0, x, floor, [hex("#2B3A45"), hex("#3A4C58")]),
+        metal(0.5),
+    )
+    k.fill(
+        quad(
+            Point { x: x, y: floor },
+            Point { x: x + w, y: floor },
+            Point { x: x + w - 40.0, y: floor + depth },
+            Point { x: x + 40.0, y: floor + depth },
+        ),
+        linear(x, floor, x, floor + depth, [hex("#1D272F"), hex("#111820")]),
+        metal(0.5),
+    )
+    strip := color.mix(hex("#1A1F24"), 1.0 - (0.2 + 0.8 * lit_up))
+    k.fill(rect_outline(x + 6.0, floor - 1.5, w - 12.0, 4.0), solid(strip), lamp(0.6))
+    k.fill(
+        rounded_rect(x + 56.0, floor + 9.0, 230.0, 20.0, radius=3.0),
+        linear(x, floor + 9.0, x, floor + 29.0, [hex("#56656F"), hex("#3B4851")]),
+        metal(0.7),
+    )
+    k.words(name, x + 66.0, floor + 11.0, 14.0, tint(muted(), 0.2).mix(color, 0.45 * lit_up))
+    group:
+        k.draw(light=Light { rim: color, rim_strength: 0.3 * lit_up, bevel: 4.0 })
+        rect(x + 6.0, floor - 1.5, w - 12.0, 4.0, color.fade(0.6 * lit_up))
+            .look(glow(12.0, strength=0.9 * lit_up))
+
+## A sealed envelope `w` wide centred on (cx, cy): its flap, a stamp of
+## `color` and a postmark. A message in flight, a request, an event.
+pub fn envelope(cx: f64, cy: f64, w: f64, color: Color = sky()) -> Child $ Drawing:
+    h := w * 0.64
+    x := cx - w * 0.5
+    y := cy - h * 0.5
+    let mut k = Sketch {}
+    k.fill(
+        rounded_rect(x, y, w, h, radius=w * 0.03),
+        linear(x, y, x, y + h, [hex("#F7F3EA"), hex("#E2DACB")]),
+        paper(0.45),
+    )
+    k.fill(
+        Outline {}.move_to(x, y + h).line_to(cx, y + h * 0.5).line_to(x + w, y + h).close(),
+        linear(x, y + h * 0.5, x, y + h, [hex("#ECE5D6"), hex("#DDD4C2")]),
+        paper(0.5),
+    )
+    k.fill(
+        Outline {}.move_to(x, y).line_to(x + w, y).line_to(cx, y + h * 0.58).close(),
+        linear(x, y, x, y + h * 0.58, [hex("#FBF8F1"), hex("#E9E2D3")]),
+        paper(0.62),
+    )
+    sx := x + w * 0.74
+    sy := y + h * 0.1
+    k.fill(
+        rect_outline(sx, sy, w * 0.17, h * 0.3),
+        linear(sx, sy, sx, sy + h * 0.3, [tint(color, 0.2), shade(color, 0.15)]),
+        paper(0.7),
+    )
+    k.print_line(
+        rect_outline(sx + w * 0.02, sy + h * 0.03, w * 0.13, h * 0.24),
+        line(w * 0.006),
+        hex("#FFFFFF").fade(0.7),
+    )
+    k.print_line(
+        ellipse(sx - w * 0.02, sy + h * 0.2, w * 0.08, w * 0.08),
+        line(w * 0.008),
+        hex("#5A5F6A").fade(0.55),
+    )
+    for i in 0..3:
+        k.print_line(
+            seg(
+                sx - w * 0.2,
+                sy + h * (0.14 + 0.06 * f64(i)),
+                sx - w * 0.1,
+                sy + h * (0.14 + 0.06 * f64(i)),
+            ),
+            line(w * 0.008),
+            hex("#5A5F6A").fade(0.45),
+        )
+    k.fill(
+        ellipse(cx, y + h * 0.56, w * 0.06, w * 0.06),
+        radial(cx - w * 0.015, y + h * 0.545, w * 0.06, [tint(color, 0.3), shade(color, 0.3)]),
+        plastic(0.8),
+    )
+    group:
+        contact(cx, y + h + 2.0, w * 0.9, strength=0.35)
+        k.draw(light=Light { rim: color, bevel: w * 0.02 })
+
+## A shelf of `labels.len()` cubbies from (x, y), each `w` by `h`: a filled
+## cubby holds a labelled box, an empty one is dark. Memory, registers, a
+## cache, seats.
+pub fn slots(
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    labels: List[string],
+    color: Color = amber(),
+) -> Child $ Drawing:
+    n := labels.len()
+    gap := w * 0.1
+    total := f64(n) * (w + gap) + gap
+    let mut k = Sketch {}
+    k.fill(
+        rounded_rect(x - gap, y - gap, total, h + 2.0 * gap, radius=gap * 0.6),
+        linear(x, y - gap, x, y + h + gap, [hex("#55636E"), hex("#36424B")]),
+        metal(0.6),
+    )
+    for i in 0..n:
+        sx := x + f64(i) * (w + gap)
+        k.fill(
+            rounded_rect(sx, y, w, h, radius=gap * 0.4),
+            linear(sx, y, sx, y + h, [hex("#0F151B"), hex("#1F2830")]),
+            plastic(0.15),
+        )
+        if labels[i] != "":
+            bx := sx + w * 0.12
+            by := y + h * 0.22
+            k.fill(
+                rounded_rect(bx, by, w * 0.76, h * 0.7, radius=w * 0.04),
+                linear(bx, by, bx, by + h * 0.7, [tint(color, 0.45), color]),
+                card(0.45),
+            )
+            k.fill(
+                rect_outline(bx + w * 0.1, by + h * 0.2, w * 0.56, h * 0.3),
+                solid(hex("#FBF7EC")),
+                paper(0.52),
+            )
+            k.words(labels[i], bx + w * 0.14, by + h * 0.22, h * 0.2, hex("#2C2A26"), weight=700.0)
+    group:
+        contact(x - gap + total * 0.5, y + h + gap, total, strength=0.4)
+        k.draw(light=Light { rim: color, bevel: gap * 0.5 })
+
+## A waiting area from (x, y), `w` by `h`: a floor painted with a dashed
+## border and chevrons toward its exit, and its `name`. A queue, a backlog,
+## things waiting their turn.
+pub fn lane(
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    name: string = "",
+    color: Color = sky(),
+) -> Child $ Drawing:
+    paint := tint(color, 0.15)
+    let mut k = Sketch {}
+    k.fill(
+        rounded_rect(x, y, w, h, radius=h * 0.12),
+        linear(x, y, x, y + h, [hex("#1E2832"), hex("#151D25")]),
+        plastic(0.2),
+    )
+    k.print_line(
+        rounded_rect(x + h * 0.08, y + h * 0.08, w - h * 0.16, h * 0.84, radius=h * 0.08),
+        dashed(h * 0.04, h * 0.2, h * 0.14),
+        paint.fade(0.8),
+    )
+    for i in 0..3:
+        cx := x + w - h * 0.55 - f64(i) * h * 0.38
+        k.print(
+            Outline {}.move_to(cx - h * 0.12, y + h * 0.28)
+                .line_to(cx + h * 0.06, y + h * 0.5)
+                .line_to(cx - h * 0.12, y + h * 0.72)
+                .line_to(cx - h * 0.02, y + h * 0.72)
+                .line_to(cx + h * 0.16, y + h * 0.5)
+                .line_to(cx - h * 0.02, y + h * 0.28)
+                .close(),
+            paint.fade(0.35 + 0.2 * f64(3 - i)),
+        )
+    group:
+        k.draw(light=Light { rim: color, rim_strength: 0.3, bevel: h * 0.06 })
+        if name != "":
+            text(name, size=18.0, font=MONO, color=muted().mix(color, 0.4), tracking=3.0)
+                .translate(x + 12.0, y + h + 10.0)
+
+## An alarm clock `size` across centred on (cx, cy): a body of `color`,
+## twin bells, a face with hands at `t` seconds. `ring` > 0 shakes it and
+## throws sound lines. A timer, a timeout, time's up.
+pub fn alarm(
+    cx: f64,
+    cy: f64,
+    size: f64,
+    ring: f64,
+    t: f64,
+    color: Color = amber(),
+) -> Child $ Drawing:
+    r := size * 0.5
+    wob := ring * 0.16 * (t * 38.0).sin()
+    let mut k = Sketch {}
+    for side in 0..2:
+        sgn := if side == 0: -1.0 else: 1.0
+        k.line(
+            seg(cx + sgn * r * 0.55, cy + r * 0.7, cx + sgn * r * 0.75, cy + r * 1.05),
+            line(r * 0.1),
+            hex("#9AA6AD"),
+            metal(0.6),
+        )
+        bx := cx + sgn * r * 0.62
+        by := cy - r * 0.86
+        k.fill(
+            ellipse(bx, by, r * 0.34, r * 0.26),
+            radial(bx - r * 0.1, by - r * 0.1, r * 0.4, [hex("#F2F6F7"), hex("#8C979D")]),
+            metal(0.9),
+        )
+    k.line(
+        seg(cx - r * 0.3, cy - r * 1.12, cx + r * 0.3, cy - r * 1.12),
+        line(r * 0.08),
+        hex("#B8C2C6"),
+        metal(0.95),
+    )
+    k.fill(
+        ellipse(cx, cy, r, r),
+        radial(cx - r * 0.3, cy - r * 0.35, r * 1.3, [tint(color, 0.25), shade(color, 0.3)]),
+        plastic(0.7),
+    )
+    k.fill(
+        ellipse(cx, cy, r * 0.8, r * 0.8),
+        radial(cx, cy, r * 0.8, [hex("#FFFEFA"), hex("#E8E1D0")]),
+        glass(0.78),
+    )
+    dial(&mut k, cx, cy, r * 0.74, t * 0.6, hex("#2E2B26"))
+    group:
+        clock := group:
+            contact(cx, cy + r * 1.06, size * 1.1, strength=0.45)
+            k.draw(light=Light { rim: color, bevel: r * 0.08 })
+        clock.rotate(wob, about=.Some(Point { x: cx, y: cy }))
+        if ring > 0.0:
+            for i in 0..3:
+                a := -0.6 + f64(i) * 0.6 - 1.57
+                s := r * 1.35
+                stroke(
+                    seg(
+                        cx + a.cos() * s,
+                        cy + a.sin() * s,
+                        cx + a.cos() * (s + r * 0.3),
+                        cy + a.sin() * (s + r * 0.3),
+                    ),
+                    line(r * 0.06),
+                    solid(color.fade(ring)),
+                )
+                    .look(glow(8.0, strength=0.7))
+
+## A padlock `size` tall centred on (cx, cy): a brass body with a keyhole
+## and a steel shackle that `open` lifts. Ownership, exclusion, something
+## only one hand may hold.
+pub fn lock(cx: f64, cy: f64, size: f64, open: f64, color: Color = amber()) -> Child $ Drawing:
+    w := size * 0.78
+    bh := size * 0.56
+    by := cy - bh * 0.12
+    lift := size * 0.22 * open
+    r := w * 0.3
+    let mut k = Sketch {}
+    k.line(
+        Outline {}.move_to(cx - r, by + bh * 0.1 - lift * (if open > 0.5: 0.4 else: 1.0))
+            .line_to(cx - r, by - size * 0.2 - lift)
+            .cubic_to(
+                cx - r,
+                by - size * 0.48 - lift,
+                cx + r,
+                by - size * 0.48 - lift,
+                cx + r,
+                by - size * 0.2 - lift,
+            )
+            .line_to(cx + r, by + bh * 0.1 - lift),
+        line(size * 0.085),
+        hex("#C3CDD1"),
+        metal(0.55),
+    )
+    k.fill(
+        rounded_rect(cx - w * 0.5, by, w, bh, radius=size * 0.08),
+        linear(
+            cx - w * 0.5,
+            by,
+            cx + w * 0.5,
+            by + bh,
+            [hex("#F2CF7A"), hex("#C99A3C"), hex("#A87A28")],
+        ),
+        metal(0.7),
+    )
+    k.print(ellipse(cx, by + bh * 0.4, size * 0.055, size * 0.055), hex("#3A2A10"))
+    k.print(rect_outline(cx - size * 0.02, by + bh * 0.4, size * 0.04, bh * 0.28), hex("#3A2A10"))
+    group:
+        contact(cx, by + bh + 2.0, w * 1.2, strength=0.45)
+        k.draw(light=Light { rim: color, bevel: size * 0.03 })
+
+## A brass key `size` long, its bow centred on (cx, cy): the right to
+## open, a credential, a token of ownership.
+pub fn key(cx: f64, cy: f64, size: f64, color: Color = amber()) -> Child $ Drawing:
+    r := size * 0.17
+    brass := hex("#E2BC62")
+    let mut k = Sketch {}
+    k.line(ellipse(cx, cy, r, r), line(size * 0.075), brass, metal(0.6))
+    k.fill(
+        rounded_rect(cx + r * 0.9, cy - size * 0.035, size * 0.7, size * 0.07, radius=size * 0.03),
+        linear(cx, cy - size * 0.04, cx, cy + size * 0.04, [hex("#F4D98E"), hex("#B98E37")]),
+        metal(0.6),
+    )
+    k.fill(
+        Outline {}.move_to(cx + size * 0.6, cy)
+            .line_to(cx + size * 0.6, cy + size * 0.15)
+            .line_to(cx + size * 0.68, cy + size * 0.15)
+            .line_to(cx + size * 0.68, cy + size * 0.09)
+            .line_to(cx + size * 0.76, cy + size * 0.09)
+            .line_to(cx + size * 0.76, cy + size * 0.18)
+            .line_to(cx + size * 0.86, cy + size * 0.18)
+            .line_to(cx + size * 0.86, cy)
+            .close(),
+        linear(cx, cy, cx, cy + size * 0.18, [hex("#E9C870"), hex("#B08533")]),
+        metal(0.6),
+    )
+    k.fill(ellipse(cx, cy, r * 0.32, r * 0.32), solid(color), plastic(0.75))
+    k.draw(light=Light { rim: color, bevel: size * 0.02 })
+
+## A service counter: a wooden desk from x, `w` wide and `h` tall overall,
+## standing on `floor`, under a striped awning of `color` and a sign with
+## its `name`. Someone else's system you ask for things: a payment
+## provider, an API, a bank.
+pub fn counter(
+    x: f64,
+    floor: f64,
+    w: f64,
+    name: string,
+    h: f64 = 380.0,
+    color: Color = sky(),
+) -> Child $ Drawing:
+    dh := h * 0.4
+    ah := h * 0.16
+    top := floor - h
+    let mut k = Sketch {}
+    for side in 0..2:
+        px := x + w * 0.04 + f64(side) * w * 0.88
+        k.fill(
+            rect_outline(px, top + ah, w * 0.04, h - dh - ah),
+            linear(px, 0.0, px + w * 0.04, 0.0, [hex("#C9D1D6"), hex("#7D8A92")]),
+            metal(0.5),
+        )
+    k.fill(
+        rect_outline(x, floor - dh, w, dh),
+        linear(x, floor - dh, x, floor, [hex("#8A5E3C"), hex("#5E3D25")]),
+        card(0.5),
+    )
+    for i in 0..4:
+        k.print(
+            rect_outline(x + w * (0.05 + 0.24 * f64(i)), floor - dh * 0.82, w * 0.2, dh * 0.7),
+            hex("#000000").fade(0.12),
+        )
+    k.fill(
+        rounded_rect(x - w * 0.04, floor - dh - h * 0.04, w * 1.08, h * 0.05, radius=4.0),
+        linear(x, floor - dh - h * 0.04, x, floor - dh, [hex("#E7C9A0"), hex("#B98F5E")]),
+        card(0.75),
+    )
+    stripes := 7
+    for i in 0..stripes:
+        sx := x - w * 0.06 + f64(i) * w * 1.12 / f64(stripes)
+        sw := w * 1.12 / f64(stripes)
+        c := if i % 2 == 0: color else: hex("#F4F1EA")
+        k.fill(
+            Outline {}.move_to(sx + w * 0.02, top)
+                .line_to(sx + sw + w * 0.02, top)
+                .line_to(sx + sw, top + ah)
+                .quad_to(sx + sw * 0.5, top + ah * 1.35, sx, top + ah)
+                .close(),
+            linear(sx, top, sx, top + ah, [tint(c, 0.1), shade(c, 0.12)]),
+            paper(0.6),
+        )
+    sy := top - h * 0.14
+    k.fill(
+        rounded_rect(x + w * 0.12, sy, w * 0.76, h * 0.12, radius=6.0),
+        linear(x, sy, x, sy + h * 0.12, [hex("#2F3B44"), hex("#1E272E")]),
+        plastic(0.6),
+    )
+    size := h * 0.06
+    k.words(
+        name,
+        x + w * 0.5 - f64(name.chars().count()) * size * 0.33,
+        sy + h * 0.025,
+        size,
+        tint(color, 0.3),
+        font=SANS,
+        weight=800.0,
+    )
+    group:
+        contact(x + w * 0.5, floor, w * 1.2, strength=0.5)
+        k.draw(light=Light { rim: color, bevel: h * 0.015 })
+
+## An instant photo `w` wide centred on (cx, cy): a white card with a dark
+## glossy window (x + 0.08w, y + 0.08w, 0.84w square) for whatever is
+## drawn in it, and a handwritten `caption`; `flash` whitens it as it is
+## taken. A snapshot of state.
+pub fn photo(
+    cx: f64,
+    cy: f64,
+    w: f64,
+    caption: string,
+    flash: f64,
+    color: Color = fg(),
+) -> Child $ Drawing:
+    h := w * 1.18
+    x := cx - w * 0.5
+    y := cy - h * 0.5
+    let mut k = Sketch {}
+    k.fill(
+        rounded_rect(x, y, w, h, radius=w * 0.02),
+        linear(x, y, x + w, y + h, [hex("#FFFFFC"), hex("#E9E6DE")]),
+        paper(0.5),
+    )
+    k.fill(
+        rect_outline(x + w * 0.08, y + w * 0.08, w * 0.84, w * 0.84),
+        linear(x, y, x + w, y + w, [hex("#2B3B4A"), hex("#121A22")]),
+        glass(0.42),
+    )
+    size := w * 0.1
+    k.words(
+        caption,
+        cx - f64(caption.chars().count()) * size * 0.25,
+        y + w * 0.96,
+        size,
+        hex("#2D3B66"),
+        font=ITALIC,
+        weight=600.0,
+    )
+    group:
+        contact(cx, y + h + 2.0, w * 1.05, strength=0.4)
+        k.draw(light=Light { rim: color, rim_strength: 0.3, bevel: w * 0.02 })
+        path(rounded_rect(x, y, w, h, radius=w * 0.02), solid(hex("#FFFFFF").fade(0.85 * flash)))
+
+## A speech bubble with its corner at (x, y), `w` by `h`, its tail
+## pointing to `to`, holding `words`: a manga balloon. `think` draws a
+## thought instead.
+pub fn bubble(
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    words: string,
+    to: Point,
+    shown: f64 = 1.0,
+    think: bool = false,
+    color: Color = fg(),
+) -> Child $ Drawing:
+    cx := x + w * 0.5
+    cy := y + h * 0.5
+    let mut k = Sketch {}
+    white := linear(x, y, x, y + h, [hex("#FFFFFF"), hex("#EEF1F4")])
+    if think:
+        for i in 0..3:
+            f := 0.25 + 0.22 * f64(i)
+            r := h * (0.08 + 0.05 * f64(i))
+            k.fill(ellipse(to.x + (cx - to.x) * f, to.y + (cy - to.y) * f, r, r), white, paper(0.5))
+    else:
+        bx := to.x.max(x + h * 0.4).min(x + w - h * 0.4)
+        by := if to.y > cy: y + h * 0.8 else: y + h * 0.2
+        k.fill(
+            Outline {}.move_to(bx - h * 0.18, by)
+                .line_to(to.x, to.y)
+                .line_to(bx + h * 0.18, by)
+                .close(),
+            white,
+            paper(0.5),
+        )
+    k.fill(rounded_rect(x, y, w, h, radius=h * 0.48), white, paper(0.5))
+    size := h * 0.34
+    k.words(
+        words,
+        cx - f64(words.chars().count()) * size * 0.27,
+        cy - size * 0.66,
+        size,
+        hex("#1E2630"),
+        font=SANS,
+        weight=700.0,
+    )
+    g := group:
+        k.draw(light=Light { rim: color, rim_strength: 0.25, bevel: h * 0.05, ink: 1.0 })
+    g.scale(0.8 + 0.2 * shown, about=.Some(to)).opacity(shown)
+
+## Sleep marks rising from (x, y) and drifting off, `t` seconds into the
+## sleep: something suspended, waiting without working.
+pub fn zzz(
+    x: f64,
+    y: f64,
+    size: f64,
+    t: f64,
+    shown: f64 = 1.0,
+    color: Color = sky(),
+) -> Child $ Drawing:
+    group:
+        for k in 0..3:
+            f := (t * 0.45 + f64(k) / 3.0) - (t * 0.45 + f64(k) / 3.0).floor()
+            s := size * (0.55 + 0.6 * f)
+            text("z", size=s, weight=800.0, font=ITALIC, color=color)
+                .translate(x + f * size * 1.2 + 8.0 * (f * 6.0).sin(), y - f * size * 2.2)
+                .opacity(shown * (1.0 - f) * (f * 6.0).min(1.0))
+
+## A dashed outline where something used to be.
+pub fn ghost_box(
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    shown: f64,
+    color: Color = muted(),
+) -> Child $ Drawing:
+    stroke(
+        rounded_rect(x, y, w, h, radius=10.0),
+        dashed(1.5, 8.0, 6.0),
+        solid(color.fade(0.7 * shown)),
+    )
+
+## A question mark `size` tall centred on (cx, cy), wobbling a little.
+pub fn question(
+    cx: f64,
+    cy: f64,
+    size: f64,
+    shown: f64,
+    wobble: f64 = 0.0,
+    color: Color = amber(),
+) -> Child $ Drawing:
+    text("?", size=size, weight=800.0, font=ITALIC, color=color)
+        .translate(cx - size * 0.28, cy - size * 0.62)
+        .rotate(wobble, about=.Some(Point { x: cx, y: cy }))
+        .look(glow(12.0, strength=0.8))
+        .opacity(shown)

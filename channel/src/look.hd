@@ -1,0 +1,1318 @@
+## The channel's visual system, made for "Durable execution": a Project
+## DIVA–inspired technical HUD. Richness at the edges, clarity at the centre.
+##
+## - Bezels: chamfered corners, layered hairline borders, asymmetric
+##   frames, segmented indicators.
+## - Cyber detailing: diagonal stripes, geometric notches, fine grids,
+##   small interface markings.
+## - Palette: deep navy-black, mint-cyan, restrained violet and magenta.
+## - Type: bold, slightly italic headlines; precise monospace labels.
+## - Materials: layered translucent panels whose edges are lit only near
+##   chosen corners.
+##
+## The meaning of color stays fixed: amber can vanish, mint survives,
+## sky blue is the outside world, red is failure. Magenta and violet are
+## decoration only.
+
+use pkg.HOME
+use dep.nippo.{
+    Child,
+    CodePalette,
+    CodeStyle,
+    Color,
+    Drawing,
+    FontFace,
+    FontSet,
+    Outline,
+    Paint,
+    Point,
+    StrokeStyle,
+    canvas,
+    code,
+    ellipse,
+    glow,
+    group,
+    hex,
+    linear,
+    path,
+    radial,
+    rect,
+    rounded_rect,
+    shadow,
+    stroke,
+    text,
+}
+
+# ---------------------------------------------------------------- tokens
+
+pub let SANS: string = "Figtree"
+pub let MONO: string = "JetBrains Mono"
+pub let ITALIC: string = "Figtree Italic"
+
+pub let W: f64 = 1920.0
+pub let H: f64 = 1080.0
+pub let M: f64 = 110.0
+
+pub fn ink() -> Color:
+    hex("#050911")
+pub fn deep() -> Color:
+    hex("#0A1220")
+pub fn navy() -> Color:
+    hex("#0E1A2E")
+pub fn fg() -> Color:
+    hex("#EAF2F6")
+pub fn muted() -> Color:
+    hex("#93A3B3")
+pub fn faint() -> Color:
+    hex("#4A5B70")
+pub fn mint() -> Color:
+    hex("#36F1DC")
+pub fn amber() -> Color:
+    hex("#FFB86B")
+pub fn sky() -> Color:
+    hex("#8FB2FF")
+pub fn red() -> Color:
+    hex("#FF5C7C")
+pub fn green() -> Color:
+    hex("#5BE38F")
+pub fn magenta() -> Color:
+    hex("#FF3FA4")
+pub fn violet() -> Color:
+    hex("#8C7CFF")
+
+pub fn fonts() -> FontSet:
+    FontSet::of(
+        [
+            FontFace { family: SANS, path: "$HOME/fonts/Figtree.ttf" },
+            FontFace { family: MONO, path: "$HOME/fonts/JetBrainsMono.ttf" },
+            FontFace { family: ITALIC, path: "$HOME/fonts/FigtreeItalic.ttf" },
+        ],
+    )
+
+pub fn solid(c: Color) -> Paint:
+    .Solid(c)
+
+pub fn line(width: f64) -> StrokeStyle:
+    StrokeStyle::new(width)
+
+pub fn dashed(width: f64, on: f64, off: f64) -> StrokeStyle:
+    StrokeStyle { ...StrokeStyle::new(width), dashes: [on, off] }
+
+## Light that falls off from (cx, cy) over `r`: paint for a lit edge.
+pub fn falloff(cx: f64, cy: f64, r: f64, color: Color) -> Paint:
+    radial(cx, cy, r, [color, color.fade(0.55), color.fade(0.0)])
+
+pub fn clear() -> Color:
+    Color { r: 0.0, g: 0.0, b: 0.0, a: 0.0 }
+
+# ---------------------------------------------------------------- shapes
+
+## A rectangle with its corners cut at 45°: `tl`, `tr`, `br`, `bl` are the
+## cut sizes (0 keeps a square corner).
+pub fn cut(
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    tl: f64 = 0.0,
+    tr: f64 = 0.0,
+    br: f64 = 0.0,
+    bl: f64 = 0.0,
+) -> Outline:
+    Outline {}.move_to(x + tl, y)
+        .line_to(x + w - tr, y)
+        .line_to(x + w, y + tr)
+        .line_to(x + w, y + h - br)
+        .line_to(x + w - br, y + h)
+        .line_to(x + bl, y + h)
+        .line_to(x, y + h - bl)
+        .line_to(x, y + tl)
+        .close()
+
+## Slash marks: `count` short parallelograms leaning right.
+pub fn slashes(
+    x: f64,
+    y: f64,
+    count: usize,
+    color: Color,
+    h: f64 = 16.0,
+    step: f64 = 11.0,
+    thick: f64 = 5.0,
+) -> Child $ Drawing:
+    group:
+        for i in 0..count:
+            sx := x + f64(i) * step
+            path(
+                Outline {}.move_to(sx + h * 0.45, y)
+                    .line_to(sx + h * 0.45 + thick, y)
+                    .line_to(sx + thick, y + h)
+                    .line_to(sx, y + h)
+                    .close(),
+                solid(color),
+            )
+
+## A patch of diagonal stripes that fades out to the right (or left).
+pub fn hatch(
+    x: f64,
+    y: f64,
+    count: usize,
+    h: f64,
+    color: Color,
+    step: f64 = 12.0,
+    thick: f64 = 5.0,
+    fade_right: bool = true,
+) -> Child $ Drawing:
+    group:
+        for i in 0..count:
+            t := f64(i) / f64(count)
+            a := if fade_right: 1.0 - t else: t
+            sx := x + f64(i) * step
+            path(
+                Outline {}.move_to(sx + h * 0.6, y)
+                    .line_to(sx + h * 0.6 + thick, y)
+                    .line_to(sx + thick, y + h)
+                    .line_to(sx, y + h)
+                    .close(),
+                solid(color.fade(0.12 + 0.88 * a)),
+            )
+
+## A lit edge: a soft glow under a crisp line.
+pub fn lit(outline: Outline, color: Color, width: f64 = 1.5, bloom: f64 = 0.7) -> Child $ Drawing:
+    group:
+        stroke(outline, line(width + 2.0), solid(color.fade(0.5))).look(glow(10.0, strength=bloom))
+        stroke(outline, line(width), solid(color))
+
+## An edge lit only near (cx, cy): bright at that corner, falling off over
+## `r`, with a glow under it.
+pub fn lit_at(
+    outline: Outline,
+    cx: f64,
+    cy: f64,
+    r: f64,
+    color: Color,
+    width: f64 = 1.75,
+    bloom: f64 = 0.8,
+) -> Child $ Drawing:
+    group:
+        stroke(outline, line(width + 3.0), falloff(cx, cy, r, color.fade(0.6)))
+            .look(glow(12.0, strength=bloom))
+        stroke(outline, line(width), falloff(cx, cy, r, color))
+
+## Bright solid caps on a box's cut corners: a short thick stroke along
+## each chamfer and a little way along both edges, glowing. The detail
+## that makes a plate read as machined rather than outlined.
+pub fn caps(
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    color: Color,
+    tl: f64 = 0.0,
+    tr: f64 = 0.0,
+    br: f64 = 0.0,
+    bl: f64 = 0.0,
+    len: f64 = 16.0,
+    width: f64 = 4.0,
+) -> Child $ Drawing:
+    s := line(width)
+    p := solid(color)
+    group:
+        if tl > 0.0:
+            stroke(
+                Outline {}.move_to(x, y + tl + len)
+                    .line_to(x, y + tl)
+                    .line_to(x + tl, y)
+                    .line_to(x + tl + len, y),
+                s,
+                p,
+            )
+                .look(glow(7.0, strength=0.8))
+        if tr > 0.0:
+            stroke(
+                Outline {}.move_to(x + w - tr - len, y)
+                    .line_to(x + w - tr, y)
+                    .line_to(x + w, y + tr)
+                    .line_to(x + w, y + tr + len),
+                s,
+                p,
+            )
+                .look(glow(7.0, strength=0.8))
+        if br > 0.0:
+            stroke(
+                Outline {}.move_to(x + w, y + h - br - len)
+                    .line_to(x + w, y + h - br)
+                    .line_to(x + w - br, y + h)
+                    .line_to(x + w - br - len, y + h),
+                s,
+                p,
+            )
+                .look(glow(7.0, strength=0.8))
+        if bl > 0.0:
+            stroke(
+                Outline {}.move_to(x + bl + len, y + h)
+                    .line_to(x + bl, y + h)
+                    .line_to(x, y + h - bl)
+                    .line_to(x, y + h - bl - len),
+                s,
+                p,
+            )
+                .look(glow(7.0, strength=0.8))
+
+## Translucent glass in a tone: a dark backing, a tinted gradient brighter
+## at the top, and light pooling from the top-left corner.
+pub fn glass(
+    shape: Outline,
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    color: Color,
+    level: f64 = 1.0,
+) -> Child $ Drawing:
+    reach := if w > h: w else: h
+    group:
+        path(shape, solid(deep().fade(0.88)))
+        path(shape, linear(x, y, x, y + h, [color.fade(0.2 * level), color.fade(0.06 * level)]))
+        path(shape, radial(x, y, reach * 0.8 + 60.0, [color.fade(0.16 * level), color.fade(0.0)]))
+        edge := stroke(shape, line(if h < 80.0: 10.0 else: 18.0), solid(color.fade(0.16 * level)))
+            .look(glow(12.0, strength=0.6))
+        edge.clip_path(shape)
+
+## The shared material every element is drawn in, after the worker card on
+## the style board: glass, a lit edge (dashed when the thing hasn't happened
+## or has failed), an inner hairline, and bright caps on the cut corners.
+## `level` turns the whole material down for pending and secondary things.
+pub fn plate(
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    color: Color,
+    tl: f64 = 10.0,
+    tr: f64 = 0.0,
+    br: f64 = 10.0,
+    bl: f64 = 0.0,
+    level: f64 = 1.0,
+    dash: bool = false,
+    cap: f64 = 14.0,
+    edge: f64 = 2.0,
+) -> Child $ Drawing:
+    shape := cut(x, y, w, h, tl=tl, tr=tr, br=br, bl=bl)
+    i := 5.0
+    group:
+        glass(shape, x, y, w, h, color, level=level)
+        if dash:
+            stroke(shape, dashed(edge, 8.0, 6.0), solid(color.fade(0.9 * level)))
+                .look(glow(8.0, strength=0.6 * level))
+        else:
+            lit(shape, color.fade(0.4 + 0.55 * level), width=edge, bloom=0.8 * level)
+        if h > 40.0:
+            stroke(
+                cut(
+                    x + i,
+                    y + i,
+                    w - 2.0 * i,
+                    h - 2.0 * i,
+                    tl=(tl - 2.0).max(0.0),
+                    tr=(tr - 2.0).max(0.0),
+                    br=(br - 2.0).max(0.0),
+                    bl=(bl - 2.0).max(0.0),
+                ),
+                line(1.0),
+                solid(color.fade(0.16 * level)),
+            )
+        if cap > 0.0 && !dash:
+            caps(
+                x,
+                y,
+                w,
+                h,
+                color.mix(fg(), 0.25).fade(level),
+                tl=tl,
+                tr=tr,
+                br=br,
+                bl=bl,
+                len=cap,
+                width=(edge * 1.9).min(4.5),
+            )
+
+## Segmented indicator: `count` short bars, the first `on` of them lit.
+pub fn segments(
+    x: f64,
+    y: f64,
+    count: usize,
+    on: usize,
+    color: Color,
+    w: f64 = 22.0,
+    h: f64 = 5.0,
+    gap: f64 = 6.0,
+    vertical: bool = false,
+) -> Child $ Drawing:
+    group:
+        for i in 0..count:
+            bright := i < on
+            c := if bright: color else: color.fade(0.18)
+            bx := if vertical: x else: x + f64(i) * (w + gap)
+            by := if vertical: y + f64(i) * (w + gap) else: y
+            bw := if vertical: h else: w
+            bh := if vertical: w else: h
+            if bright:
+                rect(bx, by, bw, bh, c).look(glow(5.0, strength=0.6))
+            else:
+                rect(bx, by, bw, bh, c)
+
+## A tiny technical marking in mono capitals.
+pub fn mark(words: string, color: Color = faint(), size: f64 = 12.0) -> Child $ Drawing:
+    text(words.upper(), size=size, weight=500.0, font=MONO, color=color, tracking=2.2)
+
+## A small barcode of seeded bar widths.
+pub fn barcode(x: f64, y: f64, h: f64, color: Color, count: usize = 22) -> Child $ Drawing:
+    group:
+        let bx = x
+        for i in 0..count:
+            bw := 1.0 + f64((i * 7 + 3) % 4)
+            if (i * 5) % 3 != 0:
+                rect(bx, y, bw, h, color)
+            bx = bx + bw + 2.0
+
+## A fine "+" registration mark.
+pub fn plus(cx: f64, cy: f64, r: f64, color: Color) -> Child $ Drawing:
+    group:
+        rect(cx - r, cy - 0.5, 2.0 * r, 1.0, color)
+        rect(cx - 0.5, cy - r, 1.0, 2.0 * r, color)
+
+## Corner brackets: L marks at the four corners of a box, `gap` outside it.
+pub fn brackets(
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    len: f64,
+    color: Color,
+    gap: f64 = 8.0,
+    width: f64 = 1.5,
+) -> Child $ Drawing:
+    l := x - gap
+    t := y - gap
+    r := x + w + gap
+    b := y + h + gap
+    s := line(width)
+    p := solid(color)
+    group:
+        stroke(Outline {}.move_to(l, t + len).line_to(l, t).line_to(l + len, t), s, p)
+        stroke(Outline {}.move_to(r - len, t).line_to(r, t).line_to(r, t + len), s, p)
+        stroke(Outline {}.move_to(r, b - len).line_to(r, b).line_to(r - len, b), s, p)
+        stroke(Outline {}.move_to(l + len, b).line_to(l, b).line_to(l, b - len), s, p)
+
+# ---------------------------------------------------------------- stage
+
+## The stage: navy-black, a teal haze from the upper left, a violet haze
+## low right, a fine two-level grid, and a vignette.
+pub fn stage() -> Child $ Drawing:
+    canvas(W, H):
+        rect(0.0, 0.0, W, H, ink())
+        path(
+            rounded_rect(0.0, 0.0, W, H),
+            radial(260.0, 120.0, 1150.0, [hex("#0F3B46").fade(0.8), hex("#0F3B46").fade(0.0)]),
+        )
+        path(
+            rounded_rect(0.0, 0.0, W, H),
+            radial(1760.0, 1040.0, 950.0, [violet().fade(0.13), violet().fade(0.0)]),
+        )
+        path(
+            rounded_rect(0.0, 0.0, W, H),
+            radial(1500.0, 300.0, 700.0, [navy().fade(0.6), navy().fade(0.0)]),
+        )
+        for gx in 0..81:
+            major := gx % 4 == 0
+            rect(
+                f64(gx) * 24.0,
+                0.0,
+                1.0,
+                H,
+                Color { r: 0.55, g: 0.85, b: 1.0, a: (if major: 0.035 else: 0.014) }
+            )
+        for gy in 0..46:
+            major := gy % 4 == 0
+            rect(
+                0.0,
+                f64(gy) * 24.0,
+                W,
+                1.0,
+                Color { r: 0.55, g: 0.85, b: 1.0, a: (if major: 0.035 else: 0.014) }
+            )
+        path(
+            rounded_rect(0.0, 0.0, W, H),
+            radial(W / 2.0, H / 2.0, 1250.0, [ink().fade(0.0), ink().fade(0.0), ink().fade(0.7)]),
+        )
+
+## The screen's inner shape: the host and full-bleed art are cut to it.
+pub fn inner() -> Outline:
+    o := 16.0
+    Outline {}.move_to(o, 96.0)
+        .line_to(o, 50.0)
+        .line_to(o + 34.0, o)
+        .line_to(600.0, o)
+        .line_to(644.0, 60.0)
+        .line_to(W - o - 40.0, 60.0)
+        .line_to(W - o, 100.0)
+        .line_to(W - o, H - o - 64.0)
+        .line_to(W - o - 64.0, H - o)
+        .line_to(1080.0, H - o)
+        .line_to(1068.0, H - o - 12.0)
+        .line_to(852.0, H - o - 12.0)
+        .line_to(840.0, H - o)
+        .line_to(o + 34.0, H - o)
+        .line_to(o, H - o - 34.0)
+        .close()
+
+## The bezel: an asymmetric chamfered frame with layered hairlines, lit
+## only near its corners; a chapter tab; segmented indicators; a ruler;
+## stripes, notches and small markings along the edges. `episode` is the
+## video's name in the markings, in lower case.
+pub fn screen_frame(
+    number: string,
+    title: string,
+    episode: string,
+    step: usize = 0,
+    steps: usize = 5,
+) -> Child $ Drawing:
+    o := 16.0
+    outer := inner()
+    group:
+        # layered hairlines
+        stroke(outer, line(1.0), solid(sky().fade(0.22)))
+        stroke(
+            Outline {}.move_to(660.0, 68.0)
+                .line_to(W - o - 44.0, 68.0)
+                .line_to(W - o - 8.0, 104.0)
+                .line_to(W - o - 8.0, 420.0),
+            line(1.0),
+            solid(sky().fade(0.09)),
+        )
+        stroke(
+            Outline {}.move_to(o + 8.0, 120.0)
+                .line_to(o + 8.0, H - o - 38.0)
+                .line_to(o + 38.0, H - o - 8.0)
+                .line_to(780.0, H - o - 8.0),
+            line(1.0),
+            solid(sky().fade(0.09)),
+        )
+        # selectively lit corners
+        lit_at(outer, o, o, 560.0, mint())
+        lit_at(outer, W - o, 60.0, 340.0, magenta(), bloom=0.6)
+        lit_at(outer, W - o, H - o, 460.0, magenta())
+        lit_at(outer, o, H - o, 300.0, mint())
+        lit_at(outer, 960.0, H - o, 160.0, violet(), width=1.5, bloom=0.5)
+        # the chapter tab
+        tab := Outline {}.move_to(o, 96.0)
+            .line_to(o, 50.0)
+            .line_to(o + 34.0, o)
+            .line_to(600.0, o)
+            .line_to(644.0, 60.0)
+            .line_to(o, 60.0)
+            .close()
+        path(tab, linear(o, o, 600.0, o, [mint().fade(0.14), mint().fade(0.03)]))
+        number_block := Outline {}.move_to(o, 50.0)
+            .line_to(o + 34.0, o)
+            .line_to(104.0, o)
+            .line_to(104.0, 60.0)
+            .line_to(o, 60.0)
+            .close()
+        path(number_block, solid(mint().fade(0.16)))
+        stroke(
+            Outline {}.move_to(104.0, o + 8.0).line_to(104.0, 52.0),
+            line(1.0),
+            solid(mint().fade(0.5)),
+        )
+        text(number, size=32.0, weight=800.0, font=MONO, color=mint())
+            .look(glow(6.0, strength=0.5))
+            .translate(o + 26.0, o + 4.0)
+        text(title.upper(), size=21.0, weight=500.0, font=MONO, color=fg().fade(0.92), tracking=3.6)
+            .translate(130.0, o + 12.0)
+        hatch(
+            148.0 + f64(title.chars().count()) * 16.2,
+            o + 16.0,
+            5,
+            15.0,
+            mint(),
+            step=10.0,
+            thick=4.0,
+        )
+        stroke(
+            Outline {}.move_to(o + 6.0, 66.0).line_to(630.0, 66.0),
+            line(1.0),
+            solid(mint().fade(0.2)),
+        )
+        # top right: sequence indicator and its marking
+        segments(W - o - 290.0, o + 16.0, steps, step + 1, mint(), w=34.0, h=6.0, gap=8.0)
+        mark("seq ${number}.${step + 1} / ${steps}", color=muted().fade(0.7))
+            .translate(W - o - 290.0, o + 30.0)
+        # the ruler along the top edge
+        for i in 0..41:
+            tx := 960.0 + f64(i) * 12.0
+            th := if i % 10 == 0: 10.0 else: (if i % 5 == 0: 7.0 else: 4.0)
+            rect(tx, 70.0, 1.0, th, mint().fade(if i % 10 == 0: 0.55 else: 0.25))
+            if i % 10 == 0:
+                mark("${i * 10}", color=faint(), size=10.0).translate(tx + 4.0, 80.0)
+        # the left edge: magenta stripes high, segments low
+        for i in 0..5:
+            yy := 170.0 + f64(i) * 24.0
+            path(
+                Outline {}.move_to(o + 3.0, yy + 6.0)
+                    .line_to(o + 9.0, yy)
+                    .line_to(o + 9.0, yy + 14.0)
+                    .line_to(o + 3.0, yy + 20.0)
+                    .close(),
+                solid(magenta().fade(0.9 - 0.15 * f64(i))),
+            )
+        segments(o + 6.0, 470.0, 6, 2, mint(), w=10.0, h=3.0, gap=10.0, vertical=true)
+        # the right edge: notches
+        for i in 0..3:
+            rect(W - o - 4.0, 560.0 + f64(i) * 16.0, 4.0, 8.0, sky().fade(0.45))
+        # bottom: a notch holding a segmented indicator
+        segments(878.0, H - o - 4.0, 6, 6, violet().mix(mint(), 0.35), w=20.0, h=6.0, gap=10.0)
+        # bottom left: markings and a barcode
+        mark(
+            "miku teach tech  //  ${episode}  //  ch.${number}",
+            color=faint().mix(muted(), 0.3),
+            size=11.0,
+        )
+            .translate(70.0, H - o - 30.0)
+        barcode(600.0, H - o - 30.0, 12.0, faint())
+        # bottom right: stripes falling off toward the corner
+        hatch(1560.0, H - o - 20.0, 16, 12.0, magenta(), step=13.0, thick=5.0, fade_right=false)
+        # registration marks
+        plus(120.0, 120.0, 6.0, mint().fade(0.3))
+        plus(W - 120.0, H - 120.0, 6.0, magenta().fade(0.3))
+
+# ---------------------------------------------------------------- type
+
+## The big headline: bold and leaning, with a magenta slash or a mint
+## corner bracket in front of it.
+pub fn title_block(
+    first: string,
+    second: string = "",
+    size: f64 = 84.0,
+    slash: bool = true,
+    bracket: bool = false,
+) -> Child $ Drawing:
+    sh := shadow(Point { x: 0.0, y: 6.0 }, 18.0, Color { r: 0.0, g: 0.0, b: 0.0, a: 0.6 })
+    group:
+        if slash:
+            path(
+                Outline {}.move_to(30.0, 8.0)
+                    .line_to(44.0, 8.0)
+                    .line_to(18.0, size * 1.18)
+                    .line_to(4.0, size * 1.18)
+                    .close(),
+                solid(magenta()),
+            )
+                .look(glow(10.0, strength=0.7))
+        if bracket:
+            stroke(
+                Outline {}.move_to(-6.0, 70.0)
+                    .line_to(-6.0, 0.0)
+                    .line_to(40.0, -46.0)
+                    .line_to(110.0, -46.0),
+                line(3.0),
+                solid(mint()),
+            )
+                .look(glow(8.0, strength=0.6))
+        text(first, size=size, weight=800.0, font=ITALIC, color=fg(), tracking=-1.2)
+            .look(sh)
+            .translate(58.0, 0.0)
+        if second != "":
+            text(second, size=size, weight=800.0, font=ITALIC, color=fg(), tracking=-1.2)
+                .look(sh)
+                .translate(58.0, size * 1.02)
+
+## An underline accent: a glowing bar with small blocks after it.
+pub fn underline(x: f64, y: f64, w: f64, color: Color = mint()) -> Child $ Drawing:
+    group:
+        path(
+            Outline {}.move_to(x + 6.0, y)
+                .line_to(x + w, y)
+                .line_to(x + w - 4.0, y + 5.0)
+                .line_to(x, y + 5.0)
+                .close(),
+            solid(color),
+        )
+            .look(glow(8.0, strength=0.8))
+        rect(x + w + 8.0, y, 14.0, 5.0, color.fade(0.5))
+        rect(x + w + 28.0, y, 6.0, 5.0, color.fade(0.25))
+
+## A subtitle in spaced mono capitals, led by stripes.
+pub fn kicker(words: string, color: Color = muted(), size: f64 = 22.0) -> Child $ Drawing:
+    group:
+        hatch(0.0, 3.0, 4, size * 0.75, mint(), step=11.0, thick=5.0)
+        text(words.upper(), size=size, weight=500.0, font=MONO, color=color, tracking=3.0)
+            .translate(70.0, 0.0)
+
+## A small spaced label in mono capitals.
+pub fn label(words: string, color: Color = muted(), size: f64 = 17.0) -> Child $ Drawing:
+    text(words.upper(), size=size, weight=500.0, font=MONO, color=color, tracking=2.6)
+
+# ---------------------------------------------------------------- panels
+
+## A layered panel: translucent fill, an outer hairline, an inner hairline,
+## edges lit at the top-left (and faintly bottom-right), a notch on the top
+## edge, and an optional header with stripes and a marking.
+pub fn panel(
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    color: Color,
+    title: string = "",
+    c: f64 = 22.0,
+    fill: f64 = 0.06,
+    tag: string = "",
+) -> Child $ Drawing:
+    shape := cut(x, y, w, h, tl=c, br=c)
+    reach := if w < h: w else: h
+    group:
+        path(shape, solid(deep().fade(0.86)))
+            .look(shadow(Point { x: 0.0, y: 20.0 }, 44.0, Color { r: 0.0, g: 0.0, b: 0.0, a: 0.6 }))
+        path(
+            shape,
+            linear(x, y, x + w * 0.3, y + h, [color.fade(fill * 1.8), color.fade(fill * 0.3)]),
+        )
+        stroke(shape, line(1.0), solid(color.fade(0.3)))
+        stroke(
+            cut(x + 6.0, y + 6.0, w - 12.0, h - 12.0, tl=c - 2.5, br=c - 2.5),
+            line(1.0),
+            solid(color.fade(0.09)),
+        )
+        lit_at(shape, x, y, reach * 1.1 + 120.0, color)
+        lit_at(shape, x + w, y + h, reach * 0.5 + 40.0, color.fade(0.7), width=1.5, bloom=0.5)
+        path(shape, radial(x, y, reach * 0.8 + 80.0, [color.fade(fill * 1.6), color.fade(0.0)]))
+        caps(x, y, w, h, color.mix(fg(), 0.25), tl=c, len=18.0)
+        caps(x, y, w, h, color.mix(fg(), 0.25).fade(0.7), br=c, len=14.0)
+        rect(x + w - 150.0, y - 2.0, 54.0, 4.0, color.fade(0.85))
+        rect(x + w - 88.0, y - 2.0, 10.0, 4.0, color.fade(0.4))
+        if title != "":
+            label(title, color=color, size=18.0).translate(x + c + 18.0, y + 18.0)
+            hatch(
+                x + c + 40.0 + f64(title.chars().count()) * 13.4,
+                y + 21.0,
+                3,
+                13.0,
+                color.fade(0.7),
+                step=9.0,
+                thick=4.0,
+            )
+            stroke(
+                Outline {}.move_to(x + 18.0, y + 56.0).line_to(x + w - 18.0, y + 56.0),
+                line(1.0),
+                solid(color.fade(0.18)),
+            )
+            rect(x + 18.0, y + 55.0, 70.0, 2.0, color.fade(0.8))
+        if tag != "":
+            mark(tag, color=color.fade(0.5), size=11.0)
+                .translate(x + w - 30.0 - f64(tag.chars().count()) * 9.4, y + 22.0)
+
+## A panel with a raised tab on its top-left edge that holds its title.
+pub fn tab_panel(
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    title: string,
+    color: Color,
+    tag: string = "",
+) -> Child $ Drawing:
+    th := 40.0
+    tw := f64(title.chars().count()) * 13.6 + 110.0
+    shape := tab_shape(x, y, w, h, tw, th, 0.0)
+    head := Outline {}.move_to(x + 18.0, y)
+        .line_to(x + tw, y)
+        .line_to(x + tw + th, y + th)
+        .line_to(x, y + th)
+        .line_to(x, y + 18.0)
+        .close()
+    group:
+        path(shape, solid(deep().fade(0.85)))
+            .look(shadow(Point { x: 0.0, y: 18.0 }, 40.0, Color { r: 0.0, g: 0.0, b: 0.0, a: 0.5 }))
+        glass(shape, x, y, w, h, color, level=0.8)
+        # the header tab, filled brighter, with a hairline under it
+        path(head, linear(x, y, x + tw + th, y, [color.fade(0.3), color.fade(0.12)]))
+        stroke(
+            Outline {}.move_to(x + 4.0, y + th).line_to(x + tw + th, y + th),
+            line(1.0),
+            solid(color.fade(0.55)),
+        )
+        stroke(tab_shape(x, y, w, h, tw, th, 6.0), line(1.0), solid(color.fade(0.13)))
+        lit_at(shape, x, y, w * 0.5 + 200.0, color)
+        lit_at(shape, x + w, y + h, 300.0, color.fade(0.7), width=1.5, bloom=0.5)
+        stroke(shape, line(1.0), solid(color.fade(0.3)))
+        caps(x, y, w, h, color.mix(fg(), 0.25), tl=18.0, bl=26.0, len=18.0)
+        caps(x, y + th, w, h - th, color.mix(fg(), 0.25).fade(0.8), br=26.0, len=18.0)
+        label(title, color=fg().fade(0.95), size=19.0).translate(x + 40.0, y + 9.0)
+        hatch(x + tw - 50.0, y + 13.0, 3, 14.0, color.fade(0.8), step=9.0, thick=4.0)
+        rect(x + w - 180.0, y + th - 2.0, 60.0, 4.0, color.fade(0.7))
+        rect(x + w - 112.0, y + th - 2.0, 12.0, 4.0, color.fade(0.35))
+        # fine marks along the bottom: stripes falling off, and a segment run
+        hatch(
+            x + w - 170.0,
+            y + h - 26.0,
+            8,
+            11.0,
+            color.fade(0.22),
+            step=10.0,
+            thick=4.0,
+            fade_right=false,
+        )
+        segments(x + 40.0, y + h - 20.0, 6, 2, color.fade(0.8), w=12.0, h=3.0, gap=6.0)
+        if tag != "":
+            mark(tag, color=color.fade(0.55), size=11.0)
+                .translate(x + w - 40.0 - f64(tag.chars().count()) * 9.4, y + th + 12.0)
+
+## A tab panel's outline, inset by `i`.
+fn tab_shape(x: f64, y: f64, w: f64, h: f64, tw: f64, th: f64, i: f64) -> Outline:
+    k := i * 0.41
+    Outline {}.move_to(x + 18.0 + k, y + i)
+        .line_to(x + tw - k, y + i)
+        .line_to(x + tw + th - k, y + th + i)
+        .line_to(x + w - 26.0 - k, y + th + i)
+        .line_to(x + w - i, y + th + 26.0 + k)
+        .line_to(x + w - i, y + h - 26.0 - k)
+        .line_to(x + w - 26.0 - k, y + h - i)
+        .line_to(x + 26.0 + k, y + h - i)
+        .line_to(x + i, y + h - 26.0 - k)
+        .line_to(x + i, y + 18.0 + k)
+        .close()
+
+## A ledger tile: a shape with an inner glow, a bright lit edge, an outside
+## corner accent, faint stripes, an optional icon, and a corner badge with
+## a check when `done`.
+pub fn tile(
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    words: string,
+    icon: string = "",
+    done: bool = true,
+    color: Color = mint(),
+    on: f64 = 1.0,
+    size: f64 = 30.0,
+) -> Child $ Drawing:
+    shown := group:
+        plate(x, y, w, h, color)
+        hatch(
+            x + w - 118.0,
+            y + h - 20.0,
+            6,
+            11.0,
+            color.fade(0.22),
+            step=10.0,
+            thick=4.0,
+            fade_right=false,
+        )
+        accent(x, y, color)
+        let tx = x + 28.0
+        if icon != "":
+            draw_icon(icon, x + 46.0, y + h / 2.0, size * 0.62, color)
+            tx = x + 46.0 + size * 1.35
+        text(words, size=size, weight=500.0, font=MONO, color=fg())
+            .translate(tx, y + h / 2.0 - size * 0.66)
+        if done:
+            badge := Outline {}.move_to(x + w - 46.0, y)
+                .line_to(x + w, y)
+                .line_to(x + w, y + 30.0)
+                .line_to(x + w - 30.0, y + 30.0)
+                .close()
+            path(badge, solid(color)).look(glow(6.0, strength=0.6))
+            check(x + w - 20.0, y + 14.0, 8.0, ink())
+    shown.opacity(on)
+
+## A ghost tile: dashed, for a step that hasn't happened yet.
+pub fn ghost(
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    words: string,
+    color: Color = muted(),
+    on: f64 = 1.0,
+    size: f64 = 28.0,
+) -> Child $ Drawing:
+    g := group:
+        plate(x, y, w, h, color, level=0.45, dash=true, edge=1.5)
+        text(words, size=size, weight=500.0, font=MONO, color=color.fade(0.85))
+            .translate(x + 26.0, y + h / 2.0 - size * 0.66)
+        segments(x + w - 74.0, y + h / 2.0 - 2.0, 3, 0, color, w=14.0, h=4.0, gap=6.0)
+    g.opacity(on)
+
+## The small outside corner bracket that marks a live element.
+pub fn accent(x: f64, y: f64, color: Color, len: f64 = 40.0) -> Child $ Drawing:
+    stroke(
+        Outline {}.move_to(x - 9.0, y + len * 0.75)
+            .line_to(x - 9.0, y + 2.0)
+            .line_to(x + 2.0, y - 9.0)
+            .line_to(x + len, y - 9.0),
+        line(1.5),
+        solid(color.fade(0.6)),
+    )
+
+## A check mark centred at (cx, cy).
+pub fn check(cx: f64, cy: f64, r: f64, color: Color, width: f64 = 3.0) -> Child $ Drawing:
+    stroke(
+        Outline {}.move_to(cx - r, cy)
+            .line_to(cx - r * 0.3, cy + r * 0.7)
+            .line_to(cx + r, cy - r * 0.8),
+        line(width),
+        solid(color),
+    )
+
+## A tag: a short chamfered label tinted by its meaning, with an optional
+## clock icon in front.
+pub fn pill(
+    words: string,
+    x: f64,
+    y: f64,
+    color: Color,
+    mono: bool = true,
+    size: f64 = 20.0,
+    clock: bool = false,
+) -> Child $ Drawing:
+    lead := if clock: size * 1.35 else: 0.0
+    w := pill_width(words, mono=mono, size=size, clock=clock)
+    h := size * 1.9
+    c := (size * 0.38).max(6.0)
+    group:
+        plate(x, y, w, h, color, tl=c, br=c, cap=size * 0.45, edge=1.25)
+        rect(x + size * 0.42, y + h * 0.28, 3.0, h * 0.44, color).look(glow(5.0, strength=0.7))
+        if clock:
+            draw_icon("clock", x + size * 1.05 + size * 0.45, y + h * 0.5, size * 0.5, color)
+        text(
+            words,
+            size=size,
+            weight=500.0,
+            font=(if mono: MONO else: SANS),
+            color=fg().mix(color, 0.3),
+        )
+            .translate(x + size * 1.05 + lead, y + h * 0.5 - size * 0.62)
+
+## The width `pill` takes, for laying pills in a row.
+pub fn pill_width(words: string, mono: bool = true, size: f64 = 20.0, clock: bool = false) -> f64:
+    (
+        f64(words.chars().count()) * size * (if mono: 0.6 else: 0.52)
+        + size * 1.85
+        + (if clock: size * 1.35 else: 0.0)
+    )
+
+## A thin connector with a small arrowhead; `drawn` grows it from the start.
+pub fn arrow(
+    x1: f64,
+    y1: f64,
+    x2: f64,
+    y2: f64,
+    color: Color,
+    drawn: f64 = 1.0,
+    dash: bool = true,
+    width: f64 = 2.0,
+) -> Child $ Drawing:
+    xe := x1 + (x2 - x1) * drawn
+    ye := y1 + (y2 - y1) * drawn
+    style := if dash: dashed(width, 8.0, 7.0) else: line(width)
+    dx := x2 - x1
+    dy := y2 - y1
+    len := (dx * dx + dy * dy).sqrt()
+    ux := dx / len
+    uy := dy / len
+    group:
+        if drawn > 0.01:
+            stroke(Outline {}.move_to(x1, y1).line_to(xe, ye), style, solid(color))
+        if drawn > 0.98:
+            head := Outline {}.move_to(x2 - ux * 14.0 - uy * 8.0, y2 - uy * 14.0 + ux * 8.0)
+                .line_to(x2, y2)
+                .line_to(x2 - ux * 14.0 + uy * 8.0, y2 - uy * 14.0 - ux * 8.0)
+                .close()
+            path(head, solid(color)).look(glow(5.0, strength=0.5))
+
+## Chevrons pointing down: the record being written.
+pub fn chevrons(cx: f64, y: f64, color: Color, count: usize = 2) -> Child $ Drawing:
+    group:
+        for i in 0..count:
+            cy := y + f64(i) * 16.0
+            stroke(
+                Outline {}.move_to(cx - 15.0, cy).line_to(cx, cy + 12.0).line_to(cx + 15.0, cy),
+                line(4.0),
+                solid(color.fade(1.0 - 0.3 * f64(i))),
+            )
+                .look(glow(8.0, strength=0.7))
+
+## A small "›" between ledger tiles.
+pub fn chev(cx: f64, cy: f64, color: Color = mint()) -> Child $ Drawing:
+    stroke(
+        Outline {}.move_to(cx - 5.0, cy - 10.0).line_to(cx + 5.0, cy).line_to(cx - 5.0, cy + 10.0),
+        line(3.0),
+        solid(color),
+    )
+        .look(glow(5.0, strength=0.5))
+
+# ---------------------------------------------------------------- icons
+
+## A line icon centred at (cx, cy), about 2r across: "doc", "card",
+## "truck", "clock", "box", "db", "user", "mail", "play", "x", "code",
+## "bolt", "warn", "gear".
+pub fn draw_icon(name: string, cx: f64, cy: f64, r: f64, color: Color) -> Child $ Drawing:
+    s := line(2.0)
+    p := solid(color)
+    group:
+        if name == "doc":
+            stroke(cut(cx - r * 0.75, cy - r, r * 1.5, r * 2.0, tr=r * 0.5), s, p)
+            for k in 0..3:
+                stroke(
+                    Outline {}.move_to(cx - r * 0.4, cy - r * 0.15 + f64(k) * r * 0.4)
+                        .line_to(cx + r * 0.4, cy - r * 0.15 + f64(k) * r * 0.4),
+                    s,
+                    p,
+                )
+        else if name == "card":
+            stroke(rounded_rect(cx - r, cy - r * 0.7, r * 2.0, r * 1.4, 3.0), s, p)
+            stroke(Outline {}.move_to(cx - r, cy - r * 0.25).line_to(cx + r, cy - r * 0.25), s, p)
+            stroke(
+                Outline {}.move_to(cx - r * 0.6, cy + r * 0.3).line_to(cx - r * 0.1, cy + r * 0.3),
+                s,
+                p,
+            )
+        else if name == "truck":
+            stroke(rounded_rect(cx - r, cy - r * 0.6, r * 1.2, r * 1.1, 2.0), s, p)
+            stroke(
+                Outline {}.move_to(cx + r * 0.2, cy - r * 0.2)
+                    .line_to(cx + r * 0.65, cy - r * 0.2)
+                    .line_to(cx + r, cy + r * 0.15)
+                    .line_to(cx + r, cy + r * 0.5)
+                    .line_to(cx + r * 0.2, cy + r * 0.5),
+                s,
+                p,
+            )
+            stroke(ellipse(cx - r * 0.55, cy + r * 0.65, r * 0.22, r * 0.22), s, p)
+            stroke(ellipse(cx + r * 0.6, cy + r * 0.65, r * 0.22, r * 0.22), s, p)
+        else if name == "clock":
+            stroke(ellipse(cx, cy, r, r), s, p)
+            stroke(
+                Outline {}.move_to(cx, cy - r * 0.55)
+                    .line_to(cx, cy)
+                    .line_to(cx + r * 0.45, cy + r * 0.2),
+                s,
+                p,
+            )
+        else if name == "box":
+            stroke(
+                Outline {}.move_to(cx, cy - r)
+                    .line_to(cx + r * 0.9, cy - r * 0.5)
+                    .line_to(cx + r * 0.9, cy + r * 0.5)
+                    .line_to(cx, cy + r)
+                    .line_to(cx - r * 0.9, cy + r * 0.5)
+                    .line_to(cx - r * 0.9, cy - r * 0.5)
+                    .close(),
+                s,
+                p,
+            )
+            stroke(
+                Outline {}.move_to(cx - r * 0.9, cy - r * 0.5)
+                    .line_to(cx, cy)
+                    .line_to(cx + r * 0.9, cy - r * 0.5),
+                s,
+                p,
+            )
+            stroke(Outline {}.move_to(cx, cy).line_to(cx, cy + r), s, p)
+        else if name == "db":
+            stroke(ellipse(cx, cy - r * 0.6, r * 0.85, r * 0.3), s, p)
+            stroke(
+                Outline {}.move_to(cx - r * 0.85, cy - r * 0.6)
+                    .line_to(cx - r * 0.85, cy + r * 0.6),
+                s,
+                p,
+            )
+            stroke(
+                Outline {}.move_to(cx + r * 0.85, cy - r * 0.6)
+                    .line_to(cx + r * 0.85, cy + r * 0.6),
+                s,
+                p,
+            )
+            stroke(
+                Outline {}.move_to(cx - r * 0.85, cy + r * 0.6)
+                    .quad_to(cx, cy + r * 1.05, cx + r * 0.85, cy + r * 0.6),
+                s,
+                p,
+            )
+            stroke(
+                Outline {}.move_to(cx - r * 0.85, cy).quad_to(cx, cy + r * 0.45, cx + r * 0.85, cy),
+                s,
+                p,
+            )
+        else if name == "user":
+            stroke(ellipse(cx, cy - r * 0.35, r * 0.4, r * 0.4), s, p)
+            stroke(
+                Outline {}.move_to(cx - r * 0.8, cy + r)
+                    .quad_to(cx, cy - r * 0.1, cx + r * 0.8, cy + r),
+                s,
+                p,
+            )
+        else if name == "mail":
+            stroke(rounded_rect(cx - r, cy - r * 0.65, r * 2.0, r * 1.3, 3.0), s, p)
+            stroke(
+                Outline {}.move_to(cx - r, cy - r * 0.6)
+                    .line_to(cx, cy + r * 0.1)
+                    .line_to(cx + r, cy - r * 0.6),
+                s,
+                p,
+            )
+        else if name == "play":
+            path(
+                Outline {}.move_to(cx - r * 0.6, cy - r)
+                    .line_to(cx + r, cy)
+                    .line_to(cx - r * 0.6, cy + r)
+                    .close(),
+                p,
+            )
+        else if name == "x":
+            stroke(Outline {}.move_to(cx - r, cy - r).line_to(cx + r, cy + r), line(3.0), p)
+            stroke(Outline {}.move_to(cx + r, cy - r).line_to(cx - r, cy + r), line(3.0), p)
+        else if name == "code":
+            stroke(
+                Outline {}.move_to(cx - r * 0.35, cy - r * 0.6)
+                    .line_to(cx - r, cy)
+                    .line_to(cx - r * 0.35, cy + r * 0.6),
+                s,
+                p,
+            )
+            stroke(
+                Outline {}.move_to(cx + r * 0.35, cy - r * 0.6)
+                    .line_to(cx + r, cy)
+                    .line_to(cx + r * 0.35, cy + r * 0.6),
+                s,
+                p,
+            )
+            stroke(
+                Outline {}.move_to(cx + r * 0.2, cy - r * 0.8).line_to(cx - r * 0.2, cy + r * 0.8),
+                s,
+                p,
+            )
+        else if name == "bolt":
+            path(
+                Outline {}.move_to(cx + r * 0.2, cy - r)
+                    .line_to(cx - r * 0.6, cy + r * 0.15)
+                    .line_to(cx, cy + r * 0.15)
+                    .line_to(cx - r * 0.2, cy + r)
+                    .line_to(cx + r * 0.6, cy - r * 0.15)
+                    .line_to(cx, cy - r * 0.15)
+                    .close(),
+                p,
+            )
+        else if name == "warn":
+            stroke(
+                Outline {}.move_to(cx, cy - r)
+                    .line_to(cx + r, cy + r * 0.8)
+                    .line_to(cx - r, cy + r * 0.8)
+                    .close(),
+                s,
+                p,
+            )
+            rect(cx - 1.0, cy - r * 0.35, 2.0, r * 0.6, color)
+            rect(cx - 1.0, cy + r * 0.42, 2.0, 2.5, color)
+        else if name == "gear":
+            stroke(ellipse(cx, cy, r * 0.55, r * 0.55), s, p)
+            for k in 0..8:
+                a := f64(k) * 0.7854
+                stroke(
+                    Outline {}.move_to(cx + a.cos() * r * 0.62, cy + a.sin() * r * 0.62)
+                        .line_to(cx + a.cos() * r, cy + a.sin() * r),
+                    line(3.0),
+                    p,
+                )
+
+# ---------------------------------------------------------------- code
+
+## Code colors: violet keywords, mint strings, cool types, soft text.
+pub fn code_palette() -> CodePalette:
+    CodePalette {
+        keyword: hex("#B39CFF"),
+        type_name: hex("#7FD8FF"),
+        call: hex("#EAF2F6"),
+        number: hex("#FFB86B"),
+        text: hex("#7DF2E2"),
+        comment: hex("#5A6B7E"),
+        mark: hex("#8FA0B2"),
+        word: hex("#D5DEE8"),
+    }
+
+pub let CODE_SIZE: f64 = 26.0
+
+## One monospace cell of code at `size`: JetBrains Mono's advance is 0.6
+## em, and nippo sets code lines 1.5 em apart.
+pub fn cell_w(size: f64 = CODE_SIZE) -> f64:
+    size * 0.6
+pub fn cell_h(size: f64 = CODE_SIZE) -> f64:
+    size * 1.5
+
+## Where code starts inside a code panel at (x, y).
+pub fn code_x(x: f64, size: f64 = CODE_SIZE) -> f64:
+    x + 40.0 + size * 2.4
+pub fn code_y(y: f64) -> f64:
+    y + 92.0
+
+## A code panel: a layered panel with an angled header tab (file name or
+## signature), the "illustration" tag, a line-number gutter, faint row
+## rules, a scroll indicator and a footer marking. `under` draws in the
+## code's own coordinates before the source, for highlights; `over` after.
+pub fn code_panel(
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    source: string,
+    file: string = "",
+    size: f64 = CODE_SIZE,
+    file_color: Color = fg(),
+    under: fn() -> void $ Drawing = fn() -> void: pass,
+    over: fn() -> void $ Drawing = fn() -> void: pass
+) -> Child $ Drawing:
+    count := source.split("\n").count()
+    tone := mint().mix(sky(), 0.45)
+    fw := f64(file.chars().count()) * 14.4 + 110.0
+    group:
+        panel(x, y, w, h, tone, c=20.0, fill=0.05)
+        header := Outline {}.move_to(x + 20.0, y)
+            .line_to(x + fw, y)
+            .line_to(x + fw + 26.0, y + 26.0)
+            .line_to(x + fw + 26.0, y + 58.0)
+        path(
+            Outline {}.move_to(x + 20.0, y)
+                .line_to(x + fw, y)
+                .line_to(x + fw + 26.0, y + 26.0)
+                .line_to(x + fw + 26.0, y + 58.0)
+                .line_to(x, y + 58.0)
+                .line_to(x, y + 20.0)
+                .close(),
+            solid(tone.fade(0.06)),
+        )
+        stroke(header, line(1.0), solid(tone.fade(0.35)))
+        path(
+            Outline {}.move_to(x + 28.0, y + 21.0)
+                .line_to(x + 44.0, y + 21.0)
+                .line_to(x + 34.0, y + 37.0)
+                .line_to(x + 18.0, y + 37.0)
+                .close(),
+            solid(violet()),
+        )
+            .look(glow(6.0, strength=0.6))
+        if file != "":
+            text(file, size=24.0, font=MONO, color=file_color).translate(x + 58.0, y + 13.0)
+        pill("illustration — not an SDK", x + w - 330.0, y + 12.0, muted().fade(0.8), size=15.0)
+        stroke(
+            Outline {}.move_to(x + 18.0, y + 58.0).line_to(x + w - 18.0, y + 58.0),
+            line(1.0),
+            solid(tone.fade(0.22)),
+        )
+        for i in 0..count:
+            ry := code_y(y) + f64(i) * cell_h(size)
+            text("${i + 1}", size=size * 0.8, font=MONO, color=faint().mix(muted(), 0.35))
+                .translate(x + 34.0, ry + size * 0.1)
+            rect(
+                code_x(x, size) - 10.0,
+                ry + cell_h(size) - size * 0.22,
+                w - (code_x(x, size) - x) - 40.0,
+                1.0,
+                tone.fade(0.035),
+            )
+        stroke(
+            Outline {}.move_to(code_x(x, size) - 22.0, code_y(y) - 8.0)
+                .line_to(code_x(x, size) - 22.0, code_y(y) + f64(count) * cell_h(size)),
+            line(1.0),
+            solid(tone.fade(0.22)),
+        )
+        rect(x + w - 14.0, y + 80.0, 2.0, h - 140.0, tone.fade(0.08))
+        rect(x + w - 15.0, y + 92.0, 4.0, (h - 140.0) * 0.45, tone.fade(0.5))
+        mark("ts  ·  utf-8  ·  ${count} ln", color=faint(), size=11.0)
+            .translate(x + 34.0, y + h - 28.0)
+        canvas(w, h, under).translate(code_x(x, size), code_y(y))
+        code(source, "ts", CodeStyle::dark(size=size).colored(code_palette()))
+            .translate(code_x(x, size), code_y(y))
+        canvas(w, h, over).translate(code_x(x, size), code_y(y))
+
+## A highlight box around code line `index`, from column `from` for `cols`
+## columns, in code coordinates: a lit outline, a faint fill, and a glowing
+## bar at its left.
+pub fn line_box(
+    index: usize,
+    from: f64,
+    cols: f64,
+    color: Color,
+    amount: f64 = 1.0,
+    size: f64 = CODE_SIZE,
+    fill: f64 = 0.14,
+) -> Child $ Drawing:
+    y := f64(index) * cell_h(size) - size * 0.22
+    bx := from * cell_w(size) - 12.0
+    bw := cols * cell_w(size) + 24.0
+    shape := cut(bx, y, bw, cell_h(size), tl=6.0, br=6.0)
+    shown := group:
+        path(shape, linear(bx, y, bx + bw, y, [color.fade(fill * 1.6), color.fade(fill * 0.6)]))
+        lit(shape, color.fade(0.9), width=1.5, bloom=0.6)
+        rect(bx - 8.0, y + 4.0, 3.0, cell_h(size) - 8.0, color).look(glow(6.0, strength=0.7))
+    shown.opacity(amount)
+
+## A dim veil over code lines `from` to `to` (inclusive), to push them back.
+pub fn line_dim(
+    from: usize,
+    to: usize,
+    cols: f64,
+    amount: f64,
+    size: f64 = CODE_SIZE,
+) -> Child $ Drawing:
+    y := f64(from) * cell_h(size) - size * 0.22
+    rect(
+        -14.0,
+        y,
+        cols * cell_w(size) + 28.0,
+        f64(to - from + 1) * cell_h(size),
+        deep().fade(0.72 * amount),
+    )
+
+# ---------------------------------------------------------------- caption
+
+## The caption bar: a layered chamfered bar with a glowing lead, a "//"
+## mark, and stripes falling off at its right end. `words` is the caption.
+pub fn caption_bar(words: string, width: f64 = 1460.0, shown: f64 = 1.0) -> Child $ Drawing:
+    x := 56.0
+    y := 946.0
+    h := 84.0
+    bar := group:
+        shape := cut(x, y, width, h, tl=24.0, br=24.0)
+        path(shape, linear(x, y, x + width, y, [navy().fade(0.95), deep().fade(0.88)]))
+        stroke(shape, line(1.0), solid(sky().fade(0.3)))
+        stroke(
+            cut(x + 6.0, y + 6.0, width - 12.0, h - 12.0, tl=20.0, br=20.0),
+            line(1.0),
+            solid(sky().fade(0.08)),
+        )
+        lit_at(shape, x, y + h, 420.0, mint(), width=1.5, bloom=0.5)
+        rect(x + 30.0, y + 22.0, 4.0, h - 44.0, mint()).look(glow(6.0, strength=0.8))
+        slashes(x + 52.0, y + 28.0, 2, mint(), h=28.0, step=14.0)
+        text(
+            words,
+            size=32.0,
+            weight=500.0,
+            font=ITALIC,
+            color=fg(),
+            max_width=width - 300.0,
+            max_lines=1,
+        )
+            .translate(x + 112.0, y + 20.0)
+        hatch(
+            x + width - 190.0,
+            y + 30.0,
+            10,
+            24.0,
+            sky().fade(0.5),
+            step=14.0,
+            thick=6.0,
+            fade_right=false,
+        )
+    bar.opacity(shown)

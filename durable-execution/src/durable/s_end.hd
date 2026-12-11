@@ -1,0 +1,1139 @@
+## Scenes for chapters 7–12: captured state, the machinery, the effect
+## gap, durable time, two more choices, and the three questions. Units 47–67.
+
+use dep.nippo.{Child, Color, Drawing, Outline, glow, group, hex, path, rect, stroke, text}
+use dep.channel.kit.{
+    Art,
+    Beat,
+    Card,
+    cards,
+    checklist,
+    chips,
+    cut_mark,
+    fail_tile,
+    flow,
+    heading,
+    host,
+    lane_label,
+    note_box,
+    packet,
+    statement,
+}
+use pkg.durable.kit.{committed_mark, crumble, process_block, service, worker_card}
+use dep.channel.look.{
+    plate,
+    ITALIC,
+    MONO,
+    amber,
+    arrow,
+    chevrons,
+    code_panel,
+    cut,
+    dashed,
+    deep,
+    draw_icon,
+    fg,
+    ghost,
+    hatch,
+    label,
+    line,
+    line_box,
+    lit,
+    mark,
+    mint,
+    muted,
+    panel,
+    pill,
+    red,
+    sky,
+    solid,
+    tab_panel,
+    tile,
+}
+
+pub let PHASES: string = """// phase 1 · needs: order
+const payment = await charge(order)
+// phase 2 · needs: order, payment
+await waitFor("warehouse-ready")
+// phase 3 · needs: order, payment
+await ship(order, payment)"""
+
+pub fn scene(n: i64, b: Beat, art: Art) -> Child $ Drawing:
+    group:
+        if n == 47:
+            s047(b, art)
+        else if n == 48:
+            s048(b)
+        else if n == 49:
+            s049(b)
+        else if n == 50:
+            s050(b)
+        else if n == 51:
+            s051(b, art)
+        else if n == 52:
+            s052(b)
+        else if n == 53:
+            s053(b)
+        else if n == 54:
+            s054(b)
+        else if n == 55:
+            s055(b)
+        else if n == 56:
+            s056(b)
+        else if n == 57:
+            s057(b)
+        else if n == 58:
+            s058(b, art)
+        else if n == 59:
+            s059(b, art)
+        else if n == 60:
+            s060(b)
+        else if n == 61:
+            s061(b, art)
+        else if n == 62:
+            s062(b)
+        else if n == 63:
+            s063(b)
+        else if n == 64:
+            s064(b, art)
+        else if n == 65:
+            s065(b, art)
+        else if n == 66:
+            s066(b)
+        else if n == 67:
+            s067(b, art)
+
+fn violet() -> Color:
+    hex("#8C7CFF")
+
+fn magenta() -> Color:
+    hex("#FF3FA4")
+
+## A lit statement band across the width.
+fn band(
+    x: f64,
+    y: f64,
+    w: f64,
+    words: string,
+    on: f64,
+    size: f64 = 36.0,
+    color: Color = mint(),
+) -> Child $ Drawing:
+    g := group:
+        plate(x, y, w, size * 3.0, color, tl=16.0, br=16.0)
+        text(
+            words,
+            size=size,
+            weight=800.0,
+            font=ITALIC,
+            color=fg(),
+            max_width=w - 80.0,
+            max_lines=1,
+        )
+            .translate(x + 40.0, y + size * 0.9)
+    g.translate(0.0, 16.0 * (1.0 - on)).opacity(on)
+
+# ---------------------------------------------------------------- ch07
+
+## Strategy C: capture the execution.
+fn s047(b: Beat, art: Art) -> Child $ Drawing:
+    snap := b.on("capture", or=0.6)
+    group:
+        host(art.confident, b.at(0.0))
+        heading("Strategy C", size=72.0, kick="the one people often imagine first", shown=b.at(0.0))
+        statement(
+            "Don't rebuild the execution.",
+            size=56.0,
+            y=420.0,
+            x=96.0,
+            width=1260.0,
+            color=muted(),
+            shown=b.on("instead", or=0.4),
+        )
+        statement(
+            "Capture it.",
+            size=72.0,
+            y=520.0,
+            x=96.0,
+            width=1260.0,
+            color=mint().mix(fg(), 0.3),
+            shown=snap,
+        )
+        g := group:
+            for i in 0..4:
+                x := 96.0 + f64(i) * 26.0
+                stroke(
+                    cut(x, 680.0 + f64(i) * 14.0, 520.0, 160.0, tl=14.0, br=14.0),
+                    line(1.0),
+                    solid(violet().fade(0.3 + 0.15 * f64(i))),
+                )
+            mark("frozen · heap · stack · registers", color=violet()).translate(200.0, 800.0)
+        g.opacity(snap)
+
+## A serialized continuation: phases holding only the live values.
+fn s048(b: Beat) -> Child $ Drawing:
+    size := 26.0
+    ph := b.on("phases", or=0.4)
+
+    group:
+        heading(
+            "A serialized continuation",
+            size=62.0,
+            kick="a saved position · plus the live values it needs",
+            shown=b.at(0.0),
+        )
+        code_panel(96.0, 300.0, 1080.0, 360.0, PHASES, file="compiled · conceptually", size=size, under=fn(
+        ) -> void:
+            line_box(0, 0.0, 30.0, violet(), amount=ph, size=size)
+            line_box(2, 0.0, 38.0, violet(), amount=ph, size=size)
+            line_box(4, 0.0, 38.0, violet(), amount=ph, size=size)
+        )
+        g := group:
+            tab_panel(1220.0, 300.0, 606.0, 360.0, "Continuation", violet(), tag="saved")
+            tile(
+                1250.0,
+                380.0,
+                546.0,
+                76.0,
+                "position · phase 2",
+                icon="play",
+                color=violet(),
+                size=22.0,
+            )
+            tile(1250.0, 470.0, 546.0, 76.0, "order", icon="box", color=violet(), size=22.0)
+            tile(
+                1250.0,
+                560.0,
+                546.0,
+                76.0,
+                "payment = payment-7",
+                icon="card",
+                color=violet(),
+                size=22.0,
+            )
+        g.opacity(b.on("saved position", or=0.2))
+        label("ordinary async code doesn't give you that for free", color=amber(), size=18.0)
+            .translate(96.0, 710.0)
+            .opacity(b.on("free", or=0.65))
+        chips(
+            b,
+            [
+                ("a storage format", "storage"),
+                ("stable identities", "stable"),
+                ("rules for open connections", "connections"),
+            ],
+            96.0,
+            760.0,
+            amber(),
+            size=24.0,
+        )
+
+## A process snapshot; and the retry that starts from the top.
+fn s049(b: Beat) -> Child $ Drawing:
+    snap := b.on("checkpoint", or=0.35)
+    rest := b.on("restore", or=0.45)
+    fails := b.on("fails", or=0.65)
+    group:
+        heading(
+            "A process snapshot",
+            size=64.0,
+            kick="e.g. trigger.dev · criu at supported waits",
+            shown=b.at(0.0),
+        )
+        lane_label("planned wait", 96.0, 372.0, violet())
+        process_block(330.0, 350.0, 360.0, 70.0, "task · running", color=violet())
+        g := group:
+            arrow(700.0, 385.0, 860.0, 385.0, violet(), dash=false)
+            tile(
+                870.0,
+                340.0,
+                380.0,
+                90.0,
+                "checkpoint · image",
+                icon="box",
+                color=violet(),
+                size=24.0,
+            )
+        g.opacity(snap)
+        h := group:
+            arrow(1260.0, 385.0, 1400.0, 385.0, violet(), dash=false)
+            process_block(1410.0, 350.0, 400.0, 70.0, "restored · same point", color=mint())
+        h.opacity(rest)
+        lane_label("failure", 96.0, 552.0, red())
+        process_block(330.0, 530.0, 360.0, 70.0, "task · running", color=amber())
+        cut_mark(690.0, 520.0, 90.0, "fails", on=fails)
+        k := group:
+            arrow(720.0, 565.0, 860.0, 565.0, red(), dash=true)
+            process_block(870.0, 530.0, 520.0, 70.0, "retry · run() from the top", color=amber())
+        k.opacity(fails)
+        band(
+            96.0,
+            700.0,
+            1730.0,
+            "Planned suspension and failure recovery take different paths.",
+            b.on("different paths", or=0.85),
+            size=34.0,
+        )
+
+## Hybrids, and what snapshots cost.
+fn s050(b: Beat) -> Child $ Drawing:
+    group:
+        heading("Hybrids exist, too.", size=66.0, shown=b.at(0.0))
+        flow(
+            b,
+            [
+                ("restore a snapshot", "box", "done", "restore"),
+                ("replay what came after", "play", "done", "replay"),
+                ("carry on", "truck", "next", "either"),
+            ],
+            96.0,
+            330.0,
+            1730.0,
+            h=96.0,
+            size=24.0,
+        )
+        band(
+            96.0,
+            480.0,
+            1730.0,
+            "Recovery starts from the last usable saved state, not the crash.",
+            b.on("last usable", or=0.4),
+            size=32.0,
+        )
+        label("snapshots cost", color=amber(), size=18.0)
+            .translate(96.0, 640.0)
+            .opacity(b.on("cost", or=0.6))
+        chips(
+            b,
+            [
+                ("capture time", "capture"),
+                ("storage", "storage"),
+                ("runtime compatibility", "compatibility"),
+            ],
+            96.0,
+            676.0,
+            amber(),
+            size=24.0,
+        )
+        note_box(
+            96.0,
+            770.0,
+            1730.0,
+            ["Restoring a local snapshot can't undo something a remote service already did."],
+            color=red(),
+            on=b.on("undo", or=0.9),
+        )
+
+# ---------------------------------------------------------------- ch08
+
+## The machinery underneath every strategy.
+fn s051(b: Beat, art: Art) -> Child $ Drawing:
+    jobs := [
+        ("accept durably", "accept"),
+        ("hand to a worker", "hand"),
+        ("record progress", "record"),
+        ("wake waiting work", "wake"),
+        ("notice a dead worker", "notice"),
+        ("start another", "start"),
+    ]
+    group:
+        host(art.teacher, b.at(0.0), x=1420.0, y=320.0, width=480.0)
+        heading(
+            "The machinery underneath",
+            size=60.0,
+            kick="a saved record isn't enough by itself",
+            shown=b.at(0.0),
+        )
+        cx := 560.0
+        cy := 560.0
+        for i in 0..6:
+            let (words, cue) = jobs[i]
+            o := b.on(cue, or=0.15 + 0.08 * f64(i))
+            a := f64(i) / 6.0 * 6.2832 - 1.5708
+            x := cx + 340.0 * a.cos() - 150.0
+            y := cy + 180.0 * a.sin() - 34.0
+            tile(x, y, 300.0, 68.0, words, done=false, on=o, size=20.0)
+        g := group:
+            plate(cx - 110.0, cy - 40.0, 220.0, 80.0, mint(), tl=12.0, br=12.0)
+            text("record", size=30.0, weight=800.0, font=ITALIC, color=fg())
+                .translate(cx - 50.0, cy - 20.0)
+        g.opacity(b.at(0.05))
+        chips(
+            b,
+            [
+                ("a separate service", "separate"),
+                ("a library + your database", "library"),
+                ("a sidecar", "sidecar"),
+                ("a managed runtime", "managed"),
+            ],
+            96.0,
+            820.0,
+            sky(),
+            size=20.0,
+            gap=14.0,
+            mono=true,
+        )
+
+## A zombie worker, and ownership tokens.
+fn s052(b: Beat) -> Child $ Drawing:
+    two := b.on("two attempts", or=0.3)
+    tok := b.on("ownership", or=0.5)
+    wire := b.on("wire", or=0.7)
+    group:
+        heading(
+            "Noticing a dead worker",
+            second="is harder than it sounds.",
+            size=58.0,
+            shown=b.at(0.0),
+        )
+        worker_card(
+            96.0,
+            360.0,
+            560.0,
+            220.0,
+            "worker A · looks dead",
+            "",
+            [("clock", "still running …"), ("card", "charge(order)")],
+            2000.0,
+            color=amber(),
+        )
+        worker_card(
+            96.0,
+            620.0,
+            560.0,
+            220.0,
+            "worker B · new attempt",
+            "",
+            [("play", "running"), ("doc", "token = 2")],
+            2000.0,
+            color=mint().mix(fg(), 0.1),
+        )
+            .opacity(two)
+        g := group:
+            tab_panel(760.0, 360.0, 540.0, 480.0, "Record", mint(), tag="owner · token 2")
+            tile(790.0, 450.0, 480.0, 80.0, "accept: token 2", icon="doc", size=22.0)
+            fail_tile(790.0, 560.0, 480.0, 80.0, "reject: token 1 (stale)", tok, size=22.0)
+        g.opacity(tok)
+        arrow(660.0, 470.0, 780.0, 590.0, red().fade(tok), drawn=tok)
+        h := group:
+            panel(1360.0, 360.0, 466.0, 220.0, sky(), title="payment service", tag="ext")
+            label("call already on the wire", color=red(), size=17.0).translate(1390.0, 470.0)
+        h.opacity(wire)
+        packet(660.0, 420.0, 1360.0, 440.0, wire, red())
+        statement(
+            "Conflicting progress and duplicate effects: two separate problems.",
+            size=30.0,
+            y=880.0,
+            x=760.0,
+            width=1066.0,
+            color=amber().mix(fg(), 0.4),
+            shown=b.on("separate", or=0.9),
+        )
+
+# ---------------------------------------------------------------- ch09
+
+## Move the crash one moment earlier.
+fn s053(b: Beat) -> Child $ Drawing:
+    acc := b.on("accepts", or=0.5)
+    dies := b.on("dies", or=0.75, over=2600)
+    group:
+        heading("One moment earlier", size=66.0, kick="back to the opening", shown=b.at(0.0))
+        worker_card(
+            96.0,
+            330.0,
+            620.0,
+            300.0,
+            "worker · pid 4172",
+            "",
+            [("box", "order-42"), ("card", "charge(order) …"), ("doc", "record result")],
+            crumble(96.0, 620.0, dies),
+        )
+        arrow(740.0, 470.0, 1100.0, 470.0, sky().fade(0.8), drawn=acc)
+        service(1120.0, 330.0, 706.0, 300.0, "payment service", "charge accepted · pay_7", acc)
+        ledger_gap(b, 680.0, b.on("before the result", or=0.85))
+
+## The execution ledger with a red "not committed" tile.
+fn ledger_gap(b: Beat, y: f64, gap: f64) -> Child $ Drawing:
+    group:
+        tab_panel(96.0, y, 1730.0, 200.0, "Execution ledger", mint(), tag="order-42")
+        tile(136.0, y + 80.0, 500.0, 90.0, "order-42 · input", icon="doc", size=24.0)
+        fail_tile(680.0, y + 80.0, 600.0, 90.0, "charge · history not committed", gap, size=24.0)
+        ghost(1324.0, y + 80.0, 460.0, 90.0, "next: ship", size=24.0)
+
+## Two markers, and the gap no strategy can look across.
+fn s054(b: Beat) -> Child $ Drawing:
+    m1 := b.on("provider", or=0.3)
+    m2 := b.on("history", or=0.45)
+    gap := b.on("gap", or=0.6)
+    group:
+        heading(
+            "The effect gap",
+            size=70.0,
+            kick="exactly once — once at which boundary?",
+            shown=b.at(0.0),
+        )
+        g := group:
+            panel(96.0, 330.0, 820.0, 260.0, green_(), title="payment service", tag="ext")
+            committed_mark(170.0, 470.0, 30.0, m1)
+            text("provider committed", size=34.0, weight=800.0, font=ITALIC, color=fg())
+                .translate(220.0, 448.0)
+        g.opacity(m1)
+        h := group:
+            panel(1006.0, 330.0, 820.0, 260.0, red(), title="our history", tag="order-42")
+            draw_icon("x", 1080.0, 470.0, 26.0, red())
+            text("not committed", size=34.0, weight=800.0, font=ITALIC, color=fg())
+                .translate(1130.0, 448.0)
+        h.opacity(m2)
+        k := group:
+            for i in 0..9:
+                stroke(
+                    Outline {}.move_to(930.0 + f64(i) * 8.0, 330.0)
+                        .line_to(930.0 + f64(i) * 8.0, 590.0),
+                    dashed(1.0, 4.0, 6.0),
+                    solid(red().fade(0.5)),
+                )
+            label("the gap", color=red(), size=18.0).translate(920.0, 610.0)
+        k.opacity(gap)
+        chips(
+            b,
+            [("replay", "replay"), ("graphs", "graphs"), ("snapshots", "snapshots")],
+            96.0,
+            680.0,
+            muted(),
+            size=24.0,
+            mono=true,
+        )
+        statement(
+            "None can work out what a remote service did from an acknowledgement that never arrived.",
+            size=32.0,
+            y=770.0,
+            x=96.0,
+            width=1730.0,
+            color=amber().mix(fg(), 0.4),
+            shown=b.on("none", or=0.8),
+        )
+
+fn green_() -> Color:
+    hex("#5BE38F")
+
+## The fix: a stable idempotency key.
+fn s055(b: Beat) -> Child $ Drawing:
+    again := b.on("runs again", or=0.15)
+    key := b.on("stable key", or=0.35)
+    retry := b.on("retry carries", or=0.55, over=1200)
+    orig := b.on("original", or=0.75)
+    rec := b.on("recorded", or=0.9)
+    group:
+        heading(
+            "Give it a stable key.",
+            size=66.0,
+            kick="on recovery, the step runs again",
+            shown=b.at(0.0),
+        )
+        g := group:
+            worker_card(
+                96.0,
+                340.0,
+                620.0,
+                260.0,
+                "step · charge (again)",
+                "",
+                [("card", "charge(order, total)"), ("doc", "key = order-42/charge")],
+                2000.0,
+                color=mint().mix(fg(), 0.1),
+            )
+        g.opacity(again)
+        pill("idempotency-key: order-42/charge", 96.0, 640.0, mint(), size=24.0).opacity(key)
+        packet(720.0, 470.0, 1120.0, 470.0, retry, mint())
+        arrow(720.0, 470.0, 1110.0, 470.0, mint().fade(0.7), drawn=retry)
+        h := group:
+            panel(1130.0, 340.0, 696.0, 260.0, sky(), title="payment service", tag="ext")
+            text("key seen before →", size=26.0, font=MONO, color=muted()).translate(1170.0, 420.0)
+            text("return pay_7 · no new charge", size=26.0, font=MONO, color=fg())
+                .translate(1170.0, 470.0)
+                .opacity(orig)
+            committed_mark(1200.0, 550.0, 22.0, orig)
+        h.opacity(retry)
+        k := group:
+            tab_panel(96.0, 720.0, 1730.0, 170.0, "Execution ledger", mint(), tag="order-42")
+            tile(136.0, 790.0, 600.0, 76.0, "charge → pay_7", icon="card", size=24.0, on=rec)
+        k.opacity(rec)
+
+## Three conditions.
+fn s056(b: Beat) -> Child $ Drawing:
+    group:
+        heading("Three conditions", size=70.0, kick="for the key to work", shown=b.at(0.0))
+        checklist(
+            b,
+            [
+                ("Durable before the effect happens", "durable"),
+                ("The same across retries", "same"),
+                ("Enforced by the receiver", "enforce"),
+            ],
+            96.0,
+            340.0,
+            1730.0,
+            row=110.0,
+            size=40.0,
+        )
+        note_box(
+            96.0,
+            720.0,
+            1730.0,
+            ["Generating a key, or checking a local flag, isn't enough on its own."],
+            color=amber(),
+            on=b.on("generating", or=0.85),
+        )
+
+## Different systems, different boundaries.
+fn s057(b: Beat) -> Child $ Drawing:
+    group:
+        heading("Systems choose differently", size=60.0, shown=b.at(0.0))
+        cards(
+            b,
+            [
+                Card {
+                    title: "Retry + dedupe",
+                    body: "Run the unfinished step again; rely on the receiver.",
+                    icon: "gear",
+                    cue: "retry",
+                    tag: "c.01",
+                },
+                Card {
+                    title: "Report unknown",
+                    body: "Refuse an ambiguous repeat; you reconcile.",
+                    icon: "warn",
+                    cue: "refuse",
+                    tag: "c.02",
+                    tone: "amber",
+                },
+                Card {
+                    title: "One transaction",
+                    body: "Your write and the checkpoint commit together.",
+                    icon: "db",
+                    cue: "database",
+                    tag: "c.03",
+                    tone: "sky",
+                },
+                Card {
+                    title: "Carry identity",
+                    body: "Services pass a stable identity across calls.",
+                    icon: "bolt",
+                    cue: "call each",
+                    tag: "c.04",
+                    tone: "violet",
+                },
+            ],
+            96.0,
+            320.0,
+            1730.0,
+            380.0,
+            4,
+            title_size=30.0,
+            body_size=22.0,
+        )
+        band(
+            96.0,
+            750.0,
+            1730.0,
+            "Each is stronger inside its boundary. None covers an arbitrary third-party API.",
+            b.on("none of them", or=0.85),
+            size=30.0,
+        )
+
+## "Exactly once": once at which boundary?
+fn s058(b: Beat, art: Art) -> Child $ Drawing:
+    group:
+        host(art.caution, b.at(0.0))
+        heading("“Exactly once”", size=76.0, kick="once at which boundary?", shown=b.at(0.0))
+        cards(
+            b,
+            [
+                Card { title: "One accepted workflow", icon: "doc", cue: "accepted", tag: "b.01" },
+                Card {
+                    title: "One committed result",
+                    icon: "play",
+                    cue: "committed",
+                    tag: "b.02",
+                    tone: "sky",
+                },
+                Card {
+                    title: "One database write",
+                    icon: "db",
+                    cue: "database",
+                    tag: "b.03",
+                    tone: "violet",
+                },
+                Card {
+                    title: "One payment",
+                    icon: "card",
+                    cue: "payment",
+                    tag: "b.04",
+                    tone: "amber",
+                },
+            ],
+            96.0,
+            330.0,
+            1260.0,
+            400.0,
+            2,
+            title_size=34.0,
+        )
+        label("four different promises", color=magenta(), size=20.0)
+            .translate(96.0, 780.0)
+            .opacity(b.on("four", or=0.85))
+
+# ---------------------------------------------------------------- ch10
+
+## The gentler case: a wait recorded, a worker released.
+fn s059(b: Beat, art: Art) -> Child $ Drawing:
+    rec := b.on("records", or=0.4)
+    rel := b.on("released", or=0.7, over=2600)
+    group:
+        heading(
+            "The gentler case",
+            size=68.0,
+            kick="charged · waiting for the warehouse",
+            shown=b.at(0.0),
+        )
+        worker_card(
+            96.0,
+            330.0,
+            560.0,
+            260.0,
+            "worker",
+            "",
+            [("card", "charged · pay_7"), ("clock", "waiting …")],
+            crumble(96.0, 560.0, rel),
+            color=mint().mix(fg(), 0.15),
+        )
+        g := group:
+            tab_panel(760.0, 330.0, 1066.0, 300.0, "Wait record", mint(), tag="order-42")
+            chips(
+                b,
+                [("an event", "event"), ("a deadline", "deadline"), ("a callback", "callback")],
+                800.0,
+                420.0,
+                mint(),
+                size=24.0,
+            )
+            tile(
+                800.0,
+                510.0,
+                986.0,
+                86.0,
+                "wake on: warehouse-ready",
+                icon="clock",
+                done=false,
+                size=26.0,
+            )
+        g.opacity(rec)
+        statement(
+            "Nothing is running. Nothing has crashed.",
+            size=44.0,
+            y=720.0,
+            x=96.0,
+            width=1730.0,
+            color=mint().mix(fg(), 0.4),
+            shown=b.on("nothing is", or=0.85),
+        )
+        host(art.sleepy, rel, x=1440.0, y=480.0, width=360.0)
+
+## Three days later: a fresh activation carries on.
+fn s060(b: Beat) -> Child $ Drawing:
+    ev := b.on("arrives", or=0.15, over=1000)
+    fresh := b.on("fresh", or=0.3)
+    on := b.on("shipping", or=0.45)
+    group:
+        heading("Three days later", size=68.0, shown=b.at(0.0))
+        pill("warehouse-ready", 96.0, 330.0, sky(), size=24.0).opacity(ev)
+        packet(300.0, 380.0, 760.0, 460.0, ev, sky())
+        tile(760.0, 400.0, 500.0, 100.0, "wake on: warehouse-ready", icon="clock", size=24.0)
+        worker_card(
+            1320.0,
+            330.0,
+            506.0,
+            240.0,
+            "fresh activation",
+            "",
+            [("doc", "rebuild / restore"), ("truck", "→ ship")],
+            2000.0,
+            color=mint().mix(fg(), 0.15),
+        )
+            .opacity(fresh)
+        arrow(1270.0, 450.0, 1310.0, 450.0, mint(), drawn=on)
+        band(
+            96.0,
+            640.0,
+            1730.0,
+            "What survived the wait was an obligation: when this happens, continue.",
+            b.on("obligation", or=0.6),
+            size=32.0,
+        )
+        label("useful even when nothing ever crashes", color=mint(), size=20.0)
+            .translate(96.0, 800.0)
+            .opacity(b.on("useful", or=0.9))
+
+## The payoff: the execution can move, and wait on nothing.
+fn s061(b: Beat, art: Art) -> Child $ Drawing:
+    a := b.on("one machine", or=0.3)
+    z := b.on("nothing running", or=0.42)
+    c := b.on("different one", or=0.52)
+    q := b.on("vercel", or=0.8)
+    group:
+        host(art.proud, b.at(0.0))
+        heading(
+            "The real payoff",
+            size=70.0,
+            kick="the execution doesn't have to come back to the same place",
+            shown=b.at(0.0),
+        )
+        lane_label("execution", 96.0, 372.0, mint())
+        x2 := 300.0 + 1000.0 * (a * 0.3 + z * 0.35 + c * 0.35)
+        rect(300.0, 378.0, x2 - 300.0, 14.0, mint()).look(glow(8.0, strength=0.8))
+        lane_label("machines", 96.0, 492.0, amber())
+        process_block(300.0, 470.0, 300.0, 70.0, "machine A", on=a)
+        g := group:
+            stroke(
+                cut(650.0, 470.0, 300.0, 70.0, tl=10.0, br=10.0),
+                dashed(1.5, 6.0, 5.0),
+                solid(muted()),
+            )
+            text("0 servers", size=24.0, font=MONO, color=muted()).translate(690.0, 492.0)
+        g.opacity(z)
+        process_block(1000.0, 470.0, 300.0, 70.0, "machine B", on=c, color=mint())
+        label("while it waits: a record, not a server awake", color=mint(), size=17.0)
+            .translate(300.0, 580.0)
+            .opacity(z)
+        h := group:
+            panel(96.0, 660.0, 1260.0, 210.0, sky(), c=20.0, fill=0.09, tag="src · vercel docs")
+            text("“", size=120.0, weight=800.0, font=ITALIC, color=sky().fade(0.6))
+                .translate(120.0, 650.0)
+            text(
+                "Your compute can scale to zero and resume",
+                size=36.0,
+                weight=800.0,
+                font=ITALIC,
+                color=fg(),
+            )
+                .translate(210.0, 700.0)
+            text(
+                "from any point in the workflow.",
+                size=36.0,
+                weight=800.0,
+                font=ITALIC,
+                color=fg(),
+            )
+                .translate(210.0, 752.0)
+        h.translate(0.0, 20.0 * (1.0 - q)).opacity(q)
+
+## Different steps on different workers; a deploy passes through.
+fn s062(b: Beat) -> Child $ Drawing:
+    dep := b.on("deploy", or=0.5)
+    pass_ := b.on("passes through", or=0.7, over=1600)
+    group:
+        heading("Different steps,", second="different workers.", size=62.0, shown=b.at(0.0))
+        tile(
+            96.0,
+            380.0,
+            520.0,
+            100.0,
+            "send email",
+            icon="mail",
+            size=26.0,
+            on=b.on("email", or=0.3),
+        )
+        process_block(96.0, 500.0, 520.0, 60.0, "small machine", on=b.on("small", or=0.3))
+        tile(
+            700.0,
+            380.0,
+            520.0,
+            100.0,
+            "heavy job",
+            icon="gear",
+            size=26.0,
+            on=b.on("big", or=0.35),
+        )
+        process_block(700.0, 500.0, 520.0, 60.0, "big machine · 64 GB", on=b.on("big", or=0.35))
+        lane_label("execution", 96.0, 672.0, mint())
+        ex := 300.0 + 1500.0 * pass_
+        rect(300.0, 678.0, ex - 300.0, 14.0, mint()).look(glow(8.0, strength=0.8))
+        g := group:
+            path(
+                Outline {}.move_to(1100.0, 630.0)
+                    .line_to(1114.0, 644.0)
+                    .line_to(1100.0, 658.0)
+                    .line_to(1086.0, 644.0)
+                    .close(),
+                solid(amber()),
+            )
+                .look(glow(6.0, strength=0.6))
+            label("deploy", color=amber(), size=15.0).translate(1070.0, 600.0)
+            stroke(
+                Outline {}.move_to(1100.0, 660.0).line_to(1100.0, 740.0),
+                dashed(1.0, 4.0, 6.0),
+                solid(amber().fade(0.6)),
+            )
+        g.opacity(dep)
+        label("well, mostly — old work meeting new code is next", color=amber(), size=18.0)
+            .translate(300.0, 760.0)
+            .opacity(b.on("mostly", or=0.85))
+
+# ---------------------------------------------------------------- ch11
+
+## Old work meets new code.
+fn s063(b: Beat) -> Child $ Drawing:
+    group:
+        heading("Old work meets", second="new code.", size=64.0, shown=b.at(0.0))
+        g := group:
+            tile(
+                96.0,
+                380.0,
+                560.0,
+                100.0,
+                "started last month · v1",
+                icon="clock",
+                done=false,
+                size=24.0,
+                color=amber(),
+            )
+            arrow(670.0, 430.0, 800.0, 430.0, amber(), dash=false)
+            tile(810.0, 380.0, 460.0, 100.0, "deploy · v2", icon="code", size=24.0, color=sky())
+        g.opacity(b.on("started", or=0.2))
+        cards(
+            b,
+            [
+                Card {
+                    title: "Replay",
+                    body: "Compatible decisions.",
+                    icon: "play",
+                    cue: "replay",
+                    tag: "needs",
+                },
+                Card {
+                    title: "State machines",
+                    body: "Compatible definitions.",
+                    icon: "doc",
+                    cue: "state",
+                    tag: "needs",
+                    tone: "sky",
+                },
+                Card {
+                    title: "Snapshots",
+                    body: "A compatible runtime.",
+                    icon: "box",
+                    cue: "snapshots",
+                    tag: "needs",
+                    tone: "violet",
+                },
+            ],
+            96.0,
+            530.0,
+            1730.0,
+            160.0,
+            3,
+            title_size=30.0,
+            body_size=22.0,
+        )
+        chips(
+            b,
+            [
+                ("pin old deployments", "pinning"),
+                ("versioning", "versioning"),
+                ("replay patches", "patches"),
+                ("migrations", "migrations"),
+            ],
+            96.0,
+            740.0,
+            mint(),
+            size=22.0,
+            mono=true,
+        )
+        label("they move the work around · they don't remove it", color=amber(), size=18.0)
+            .translate(96.0, 830.0)
+            .opacity(b.on("remove", or=0.9))
+
+## What is actually durable? And durable isn't successful.
+fn s064(b: Beat, art: Art) -> Child $ Drawing:
+    group:
+        host(art.deadpan, b.at(0.0), x=1440.0, y=330.0, width=460.0)
+        heading(
+            "What is actually durable?",
+            size=58.0,
+            kick="aws step functions · one language, two types",
+            shown=b.at(0.0),
+        )
+        cards(
+            b,
+            [
+                Card {
+                    title: "Standard",
+                    body: "Saves execution state between steps.",
+                    icon: "db",
+                    cue: "standard",
+                    tag: "durable",
+                },
+                Card {
+                    title: "Express",
+                    body: "Doesn't.",
+                    icon: "bolt",
+                    cue: "express",
+                    tag: "not durable",
+                    tone: "amber",
+                },
+            ],
+            96.0,
+            320.0,
+            1260.0,
+            200.0,
+            2,
+            title_size=32.0,
+        )
+        label("same syntax · different guarantee", color=magenta(), size=18.0)
+            .translate(96.0, 550.0)
+            .opacity(b.on("syntax", or=0.4))
+        statement(
+            "Durable doesn't mean successful.",
+            size=44.0,
+            y=610.0,
+            x=96.0,
+            width=1260.0,
+            color=mint().mix(fg(), 0.4),
+            shown=b.on("successful", or=0.55),
+        )
+        flow(
+            b,
+            [
+                ("charged", "card", "done", "payment"),
+                ("ship failed", "", "fail", "shipping fails"),
+                ("refund · new history", "doc", "next", "refund"),
+            ],
+            96.0,
+            720.0,
+            1260.0,
+            h=90.0,
+            size=22.0,
+        )
+
+# ---------------------------------------------------------------- ch12
+
+## The summary table.
+fn s065(b: Beat, art: Art) -> Child $ Drawing:
+    rows := [
+        ("Explicit state", "the next step", "read it", "explicit"),
+        ("Replay", "results", "run the code again", "replay"),
+        ("Captured state", "an image", "restore it", "captured"),
+    ]
+    group:
+        host(art.checklist, b.at(0.0), x=1440.0, y=320.0, width=480.0)
+        heading("Putting it together", size=66.0, shown=b.at(0.0))
+        label("strategy", color=muted(), size=16.0).translate(136.0, 330.0)
+        label("saves", color=muted(), size=16.0).translate(560.0, 330.0)
+        label("resumes by", color=muted(), size=16.0).translate(900.0, 330.0)
+        for i in 0..3:
+            let (name, saves, resumes, cue) = rows[i]
+            o := b.on(cue, or=0.15 + 0.2 * f64(i))
+            y := 370.0 + f64(i) * 112.0
+            g := group:
+                plate(96.0, y, 1260.0, 92.0, [mint(), sky(), violet()][i], tl=12.0, br=12.0)
+                text(name, size=30.0, weight=800.0, font=ITALIC, color=fg())
+                    .translate(136.0, y + 26.0)
+                text(saves, size=26.0, font=MONO, color=fg()).translate(560.0, y + 30.0)
+                text(resumes, size=26.0, font=MONO, color=fg()).translate(900.0, y + 30.0)
+            g.translate(0.0, 14.0 * (1.0 - o)).opacity(o)
+        band(
+            96.0,
+            730.0,
+            1260.0,
+            "In all three, whatever wasn't recorded may run again.",
+            b.on("in all three", or=0.85),
+            size=32.0,
+            color=amber(),
+        )
+
+## Ten questions for any new framework.
+fn s066(b: Beat) -> Child $ Drawing:
+    qs := [
+        ("What is the durable identity?", "identity"),
+        ("What's recorded, and when committed?", "recorded"),
+        ("Where does a restart begin?", "restart"),
+        ("Which code can run twice?", "twice"),
+        ("Effect succeeded, not recorded?", "succeeded"),
+        ("Are time and races recorded?", "races"),
+        ("What wakes waiting work?", "wakes"),
+        ("Old work meets new code?", "old work"),
+        ("Which failures are outside?", "outside"),
+        ("Cost of step size and history?", "cost"),
+    ]
+    group:
+        heading("Meeting a new framework", size=58.0, kick="ten questions", shown=b.at(0.0))
+        for i in 0..10:
+            let (words, cue) = qs[i]
+            o := b.on(cue, or=0.1 + 0.08 * f64(i), over=400)
+            col := i / 5
+            row := i % 5
+            x := 96.0 + f64(col) * 880.0
+            y := 320.0 + f64(row) * 110.0
+            g := group:
+                plate(x, y, 850.0, 88.0, mint(), tl=10.0, br=10.0, level=0.6)
+                mark(if i < 9: "0${i + 1}" else: "10", color=mint()).translate(x + 24.0, y + 34.0)
+                text(
+                    words,
+                    size=27.0,
+                    weight=700.0,
+                    font=ITALIC,
+                    color=fg(),
+                    max_width=740.0,
+                    max_lines=1,
+                )
+                    .translate(x + 80.0, y + 24.0)
+            g.translate(14.0 * (1.0 - o), 0.0).opacity(0.25 + 0.75 * o)
+
+## The one thing to remember, and the three questions.
+fn s067(b: Beat, art: Art) -> Child $ Drawing:
+    data := b.on("into data", or=0.25)
+    thanks := b.on("thanks", or=0.85)
+    group:
+        host(art.proud, b.at(0.0))
+        heading(
+            "Progress becomes data.",
+            size=70.0,
+            kick="if you only remember one thing",
+            shown=b.at(0.0),
+        )
+        band(
+            96.0,
+            330.0,
+            1260.0,
+            "Durable execution turns the progress of your program into data.",
+            data,
+            size=30.0,
+        )
+        cards(
+            b,
+            [
+                Card { title: "What does it save?", icon: "db", tag: "q.1", cue: "saves" },
+                Card { title: "How does it resume?", icon: "play", tag: "q.2", cue: "resumes" },
+                Card {
+                    title: "What may it repeat?",
+                    icon: "gear",
+                    tag: "q.3",
+                    cue: "repeat",
+                    tone: "amber",
+                },
+            ],
+            96.0,
+            470.0,
+            1260.0,
+            220.0,
+            3,
+            title_size=34.0,
+        )
+        label("those three answers are its data model", color=mint(), size=20.0)
+            .translate(96.0, 730.0)
+            .opacity(b.on("data model", or=0.75))
+        g := group:
+            text("Thanks for watching!", size=56.0, weight=800.0, font=ITALIC, color=fg())
+                .translate(96.0, 790.0)
+            mark("i'm miku · see you in the next one", color=magenta()).translate(100.0, 870.0)
+        g.opacity(thanks)
