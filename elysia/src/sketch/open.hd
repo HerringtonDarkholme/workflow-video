@@ -1,0 +1,192 @@
+## The cold open, the rewind and the close, as silent 8 s sketches.
+
+use dep.nippo.{Child, Color, Drawing, Outline, circle, glow, group, hex, path, rect, stroke, text}
+use super.world.{MONO, SANS, SERIF, Hour, cream, dashed, gold, ink, line, rose, sky_blue, soft, solid, terminal, valley, veil, note}
+use super.kit.{beat, clock, lerp, panel, promises, span, stamp, typed}
+use super.logos.{Logos, badge}
+use super.ring.{anywhere}
+
+## The wordmark's E, light blue like the logo's.
+fn logo_blue() -> Color:
+    hex("#99CCFF")
+
+fn dark() -> Child $ Drawing:
+    rect(0.0, 0.0, 1920.0, 1080.0, hex("#0D0F17"))
+
+# ---------------------------------------------------------------- c1
+
+## The rumour chart: grey bars rise, then Elysia's fires off the top. Each
+## bar is named by its official logo.
+pub fn rumour_chart(l: *Logos, base: f64, elysia: f64, grey_t: List[f64]) -> Child $ Drawing:
+    names := ["Go", "Java", "Rust", "Express", "Elysia"]
+    marks := [l.go, l.java, l.rust, l.express, l.elysia]
+    heights := [430.0 * grey_t[0], 380.0 * grey_t[1], 520.0 * grey_t[2], 160.0 * grey_t[3], elysia]
+    group:
+        stroke(Outline {}.move_to(270.0, base).line_to(1440.0, base), line(2.0), solid(soft().fade(0.6)))
+        for i in 0..5:
+            bx := 300.0 + f64(i) * 230.0
+            h := heights[i]
+            rect(bx, base - h, 150.0, h, if i < 4: soft().fade(0.5) else: gold(), radius=8.0)
+            badge(marks[i], bx + 27.0, base + 14.0, names[i], lit=if i == 4: 1.0 else: 0.0)
+
+fn c1(l: *Logos) -> Child $ Drawing:
+    grey := [span(150, 700), span(450, 1000), span(750, 1300), span(1050, 1600)]
+    quiver := (clock() * 0.06).sin() * 5.0 * span(2000, 2300)
+    elysia := lerp(8.0 + quiver, 1300.0, beat(2))
+    jolt := span(5000, 5080) * (1.0 - span(5080, 5600))
+    group:
+        shown := group:
+            dark()
+            rumour_chart(l, 820.0, elysia, grey.clone())
+            stamp("citation needed?", 1130.0, 250.0, beat(3))
+        shown.translate(jolt * 22.0, jolt * -14.0)
+        note("C1", "The rumour")
+
+# ---------------------------------------------------------------- c2
+
+fn tab_card(x: f64, y: f64, angle: f64, title: string, inner: fn() -> void $ Drawing) -> Child $ Drawing:
+    shown := group:
+        rect(x + 10.0, y + 16.0, 860.0, 520.0, Color::black().fade(0.4), radius=14.0)
+        rect(x, y, 860.0, 520.0, hex("#FBF7F0"), radius=14.0)
+        rect(x, y, 860.0, 44.0, hex("#E6DFD2"), radius=14.0)
+        text(title, size=20.0, font=MONO, color=ink()).translate(x + 24.0, y + 10.0)
+        group(inner).translate(x, y + 44.0)
+    shown.rotate(angle)
+
+fn c2() -> Child $ Drawing:
+    group:
+        dark()
+        tab_card(180.0 + (1.0 - beat(0)) * 1600.0, 140.0, -0.05, "npmjs.com/package/elysia", fn():
+            text("Elysia", size=170.0, font=SERIF, color=rose()).translate(170.0, 110.0)
+            text("♡  ✿  ♡", size=50.0, font=SANS, color=rose()).translate(330.0, 340.0)
+        )
+        tab_card(560.0 + (1.0 - beat(1)) * 1600.0, 200.0, 0.04, "elysiajs.com", fn():
+            mini := group:
+                valley(.Dawn).scale(0.448).translate(-530.0, -298.0)
+            mini.clip(860.0, 476.0)
+            text("Elysia", size=130.0, font=SERIF, color=Color::white()).translate(230.0, 110.0)
+        )
+        tab_card(260.0 + (1.0 - beat(2)) * 1600.0, 380.0, -0.02, "the mascot", fn():
+            ear := Outline {}.move_to(330.0, 300.0).line_to(390.0, 90.0).line_to(460.0, 290.0).close()
+            path(ear, solid(hex("#3A3550")))
+            tail := Outline {}.move_to(520.0, 400.0).cubic_to(680.0, 360.0, 740.0, 170.0, 630.0, 110.0).cubic_to(680.0, 230.0, 600.0, 330.0, 490.0, 360.0).close()
+            path(tail, solid(hex("#3A3550")))
+            text("silhouette only", size=22.0, font=SANS, color=ink().fade(0.5)).translate(40.0, 420.0)
+        )
+        tab_card(820.0 + (1.0 - beat(3)) * 1600.0, 420.0, 0.03, "elysiajs.com/docs", fn():
+            for i in 0..6:
+                rect(40.0, 40.0 + f64(i) * 56.0, 480.0 - f64(i % 3) * 90.0, 20.0, soft(), radius=10.0)
+            circle(690.0, 130.0, 70.0, rose().fade(0.5))
+            text("★", size=70.0, font=SANS, color=gold()).translate(664.0, 90.0)
+            circle(650.0, 320.0, 50.0, sky_blue().fade(0.5))
+        )
+        note("C2", "The doubt")
+
+# ---------------------------------------------------------------- c3 and c4
+
+fn c3() -> Child $ Drawing:
+    rest := 1.0 - 0.55 * beat(2)
+    group:
+        dark()
+        text("Is Elysia a serious web framework,", size=78.0, font=SERIF, color=cream()).translate(300.0, 380.0).opacity(beat(0) * rest)
+        text("or a", size=78.0, font=SERIF, color=cream()).translate(560.0, 500.0).opacity(beat(1) * rest)
+        weeb := text("WEEB", size=92.0, weight=900.0, font=SANS, color=cream().mix(gold(), beat(2))).look(glow(24.0 * beat(2), strength=0.6))
+        weeb.scale(lerp(1.0, 1.2, beat(2))).translate(700.0, 490.0).opacity(beat(1))
+        text("framework?", size=78.0, font=SERIF, color=cream()).translate(1020.0, 500.0).opacity(beat(1) * rest)
+        note("C3", "The question")
+
+## The turn: the second E of "WEEB" wobbles, lifts out, and "WEB" closes up
+## behind it. The E then flies down, grows and tilts into the E of the
+## Elysia wordmark, and the rest of the wordmark unrolls out of it.
+fn weeb_turn(l: *Logos, y: f64, tip: f64, lift: f64, land: f64) -> Child $ Drawing:
+    wobble := (clock() * 0.025).sin() * 0.12 * span(200, 1400) * (1.0 - lift)
+    gap := lift
+    size := 150.0
+    group:
+        text("W", size=size, weight=900.0, font=SANS, color=cream()).translate(600.0 + 50.0 * gap, y)
+        text("E", size=size, weight=900.0, font=SANS, color=cream()).translate(745.0 + 50.0 * gap, y)
+        text("B", size=size, weight=900.0, font=SANS, color=cream()).translate(945.0 - 50.0 * gap, y)
+        # the loose E: up and out, then down into the wordmark
+        ex := lerp(lerp(845.0, 1180.0, lift), 520.0, land)
+        ey := lerp(y - 0.0 * tip, y - 140.0, lift) + lerp(0.0, 460.0 - (y - 140.0), land)
+        es := lerp(size, 300.0, land)
+        rot := wobble + 0.25 * tip * (1.0 - lift) + lerp(0.0, -0.15, land)
+        handoff := span(5000, 5500)
+        loose := text("E", size=es, weight=900.0, font=SANS, color=cream().mix(gold(), tip).mix(logo_blue(), land))
+        loose.rotate(rot, about=.None).translate(ex, ey).look(glow(16.0, strength=0.6)).opacity(1.0 - handoff)
+        # the wordmark, unrolled from its E
+        wm := group:
+            l.wordmark.draw(width=900.0)
+        wm.clip(lerp(190.0, 900.0, span(5100, 6000)), 506.0).translate(470.0, 380.0).opacity(handoff)
+
+fn c4(l: *Logos) -> Child $ Drawing:
+    curtain := beat(3)
+    group:
+        valley(.Dawn).opacity(curtain)
+        rect(-curtain * 980.0, 0.0, 980.0, 1080.0, hex("#0D0F17"))
+        rect(940.0 + curtain * 980.0, 0.0, 980.0, 1080.0, hex("#0D0F17"))
+        weeb_turn(l, 140.0, beat(0), beat(1), beat(2))
+        text("a good", size=60.0, font=SERIF, color=cream()).translate(330.0, 200.0).opacity(beat(3))
+        text("framework", size=60.0, font=SERIF, color=cream()).translate(1140.0, 200.0).opacity(beat(3))
+        note("C4", "The turn")
+
+# ---------------------------------------------------------------- c5 and rewind
+
+fn c5(l: *Logos) -> Child $ Drawing:
+    group:
+        valley(.Dawn)
+        l.wordmark.draw(width=640.0).translate(640.0, 60.0)
+        promises(640.0, [0.0, 0.0, 0.0], tags=[beat(1), beat(2), beat(3)])
+        note("C5", "The answer")
+
+fn rewind() -> Child $ Drawing:
+    s := lerp(1.0, 1.3, beat(0))
+    tree := """store/
+├─ package.json
+├─ tsconfig.json
+└─ src/
+   └─ index.ts"""
+    open_t := beat(2)
+    blink := if (clock() / 450.0).floor() % 2.0 == 0.0: 1.0 else: 0.0
+    group:
+        valley(.Dawn).scale(s).translate(0.0, -(s - 1.0) * 600.0)
+        veil(0.25 * beat(1))
+        setup := group:
+            terminal(1240.0, 130.0, 600.0, 90.0, [("$ bun create elysia store", cream())])
+            rows := [for l in typed(tree, span(2600, 3600)).split("\n") => l]
+            for i in 0..rows.len():
+                text(rows[i], size=24.0, font=MONO, color=cream()).translate(1270.0, 250.0 + f64(i) * 38.0)
+            rect(1262.0, 400.0, 220.0, 38.0, gold().fade(0.25 * span(4000, 4300)), radius=6.0)
+        setup.opacity(beat(1))
+        panel(lerp(1262.0, 460.0, open_t), lerp(404.0, 360.0, open_t), lerp(220.0, 900.0, open_t), lerp(36.0, 340.0, open_t), "", file="src/index.ts").opacity(open_t)
+        rect(500.0, 420.0, 4.0, 34.0, cream().fade(blink * span(5200, 5400)))
+        note("R", "Rewind")
+
+# ---------------------------------------------------------------- close
+
+fn close(l: *Logos) -> Child $ Drawing:
+    q := 1.0 - span(4000, 4600)
+    group:
+        valley(.Dawn)
+        veil(0.55 * q)
+        card := group:
+            text("Is Elysia a serious web framework,", size=64.0, font=SERIF, color=cream()).translate(420.0, 160.0)
+            text("or a", size=64.0, font=SERIF, color=cream()).translate(600.0, 260.0)
+            text("W", size=64.0, weight=900.0, font=SANS, color=cream()).translate(740.0 + 21.0 * beat(1), 262.0)
+            text("E", size=64.0, weight=900.0, font=SANS, color=cream()).translate(802.0 + 21.0 * beat(1), 262.0)
+            text("E", size=64.0, weight=900.0, font=SANS, color=gold().mix(logo_blue(), beat(1))).translate(845.0, 262.0 + 90.0 * beat(1)).opacity(1.0 - beat(1))
+            text("B", size=64.0, weight=900.0, font=SANS, color=cream()).translate(888.0 - 21.0 * beat(1), 262.0)
+            text("framework?", size=64.0, font=SERIF, color=cream()).translate(990.0, 260.0)
+        card.opacity(q)
+        l.wordmark.draw(width=560.0).translate(680.0, 70.0).opacity(beat(2))
+        promises(620.0, [beat(2), beat(2), beat(2)], stars=[false, true, true]).opacity(beat(2))
+        text("* thrown errors and network failures aren't typed", size=22.0, font=SANS, color=ink()).translate(660.0, 830.0).opacity(beat(2))
+        text("* not faster than Rust", size=22.0, font=SANS, color=ink()).translate(660.0, 866.0).opacity(beat(2))
+        text("Elysia 2.0.0-rc.9 · Bun 1.4.5 · December 2026", size=24.0, weight=600.0, font=SANS, color=ink()).translate(700.0, 916.0).opacity(beat(3))
+        note("End", "Close")
+
+pub fn all(l: *Logos) -> List[fn() -> Child $ Drawing]:
+    [fn(): c1(l), c2, c3, fn(): c4(l), fn(): c5(l), rewind, fn(): anywhere(l)]
+
+pub fn last(l: *Logos) -> List[fn() -> Child $ Drawing]:
+    [fn(): close(l)]

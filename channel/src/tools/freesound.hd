@@ -52,6 +52,12 @@ pub fn unescape(text: string) -> string:
     out.join("")
 
 ## The CC0 sounds on a search page, in its order.
+## `a`'s value for `key`, or `fallback` when it has none.
+fn field(a: &Map[string, string], key: string, fallback: string) -> string:
+    match a.get(&key):
+        .Some(v) => v.clone()
+        .None => fallback
+
 pub fn sounds(page: string) -> List[Sound]:
     attribute := Regex::new(r"data-([a-z0-9-]+)=\"([^\"]*)\"").expect("a valid pattern")
     let mut out: List[Sound] = []
@@ -62,16 +68,16 @@ pub fn sounds(page: string) -> List[Sound]:
         for m in attribute.captures_all(prefix(block, 3000)):
             a[m.get(1).expect("name").text] = m.get(2).expect("value").text
         cc0 := prefix(block, 12000).contains("Creative Commons 0")
-        if !a.contains_key("sound-id") || !a.contains_key("mp3") || !cc0:
+        if !a.contains_key(&"sound-id") || !a.contains_key(&"mp3") || !cc0:
             continue
         out.push(
             Sound {
-                id: a["sound-id"],
-                user: a["username"],
-                title: unescape(a.get("title").unwrap_or("")),
-                seconds: a.get("duration").unwrap_or("0").parse::[f64]().unwrap_or(0.0),
-                downloads: a.get("num-downloads").unwrap_or("0").parse::[i64]().unwrap_or(0),
-                mp3: a["mp3"].replace("-lq.mp3", "-hq.mp3"),
+                id: field(&a, "sound-id", ""),
+                user: field(&a, "username", ""),
+                title: unescape(field(&a, "title", "")),
+                seconds: field(&a, "duration", "0").parse::[f64]().unwrap_or(0.0),
+                downloads: field(&a, "num-downloads", "0").parse::[i64]().unwrap_or(0),
+                mp3: field(&a, "mp3", "").replace("-lq.mp3", "-hq.mp3"),
             },
         )
     out

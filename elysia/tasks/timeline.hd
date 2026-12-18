@@ -1,0 +1,11 @@
+## Print each unit's start and length in the film, from the recordings.
+##
+##     hd run timeline
+
+use pkg.tools
+
+timeline := tools.read_timeline!().expect("the manuscript and its recordings")
+for chapter in &timeline.chapters:
+    for unit in &chapter.units:
+        println("${unit.id} ${chapter.id} start ${unit.start:8.2} len ${unit.record.seconds:6.2}")
+println("total ${timeline.length():.2}")

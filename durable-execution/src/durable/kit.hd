@@ -200,8 +200,8 @@ pub fn shard(
         .line_to(x, y + h)
         .close()
     g := group:
-        path(shape, solid(color.fade(if dim: 0.06 else: 0.16)))
-        lit(shape, c, width=2.0, bloom=(if dim: 0.3 else: 0.8))
+        path(shape.clone(), solid(color.fade(if dim: 0.06 else: 0.16)))
+        lit(shape.clone(), c, width=2.0, bloom=(if dim: 0.3 else: 0.8))
         let tx = x + 34.0
         if icon != "":
             draw_icon(icon, x + 50.0, y + h / 2.0, 16.0, c)

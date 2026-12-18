@@ -1,0 +1,1225 @@
+## Act 3, Fast: back to the rumour, the three reasons Elysia is fast (Bun;
+## it reads your handler and writes a function for each route; each of
+## those functions sees one shape), when that function is built, the honest
+## chart, and the costs.
+##
+## Shared elements (anchors), in film order:
+##
+## | anchor | from → to |
+## | --- | --- |
+## | "title" | every scene, in place |
+## | "chart" | 3.1's rumour chart → 3.2a's Bun-vs-Node chart |
+## | "reasons" | the three numbered reasons, top right: 3.2a → 3.2 → 3.3 → 3.3a → 3.3 |
+## | "code" | 3.2's handler card → route B's head in 3.3 |
+## | "switches" | 3.2's switch row → route B's switches in 3.3 |
+## | "stack" | route A's function in 3.3 ↔ the small function in 3.3a |
+## | "stamp" | 3.3's `new Function` stamp → the first lane of 3.4 |
+## | "promises" | the blossom branch in 3.6, for the close |
+
+use dep.nippo.{Child, Color, Drawing, Outline, Point, Still, blur, circle, ellipse, glow, group, hex, linear, path, rect, rounded_rect, stroke, text}
+use super.look.{
+    Icon,
+    M,
+    MONO,
+    SANS,
+    SERIF,
+    arrow,
+    badge,
+    blue,
+    blue_soft,
+    body,
+    card,
+    chip,
+    chip_c,
+    chip_h,
+    chip_w,
+    clamp01,
+    cream,
+    cream_edge,
+    dashed,
+    ease,
+    gold,
+    gold_soft,
+    hair,
+    heading,
+    icon_at,
+    ink,
+    lerp,
+    lilac,
+    line,
+    mint,
+    mint_soft,
+    mono_w,
+    muted,
+    out,
+    pill,
+    pill_w,
+    red,
+    red_soft,
+    rose,
+    sans_w,
+    settle,
+    shadow,
+    solid,
+    src,
+    text_at,
+    text_c,
+    width_of,
+}
+use super.kit.{promises, switches, terminal, tile}
+use super.parts.Parts
+use super.sc.{Area, Scene, Sc, area}
+use super.act1a.{swap, title_area}
+
+pub let KICK: string = "PROMISE THREE · FAST"
+
+# ---------------------------------------------------------------- small helpers
+
+fn pt(x: f64, y: f64) -> Point:
+    Point { x, y }
+
+fn frac(x: f64) -> f64:
+    x - x.floor()
+
+fn title(sc: &Sc, words: string) -> Child $ Drawing:
+    sc.el("title", title_area(), heading(words, kicker=KICK).opacity(swap(sc)))
+
+## A heading whose title changes on beat `n`, cross-fading in place.
+fn title2(sc: &Sc, a: string, b: string, n: i64) -> Child $ Drawing:
+    k := sc.b(n, len=500.0)
+    shown := group:
+        heading("", kicker=KICK)
+        heading(a).opacity(1.0 - k)
+        heading(b).opacity(k)
+    sc.el("title", title_area(), shown.opacity(swap(sc)))
+
+## A logo `size` wide, centred on (cx, cy).
+fn logo_in(logo: *Still, cx: f64, cy: f64, size: f64) -> Child $ Drawing:
+    logo.draw(width=size).translate(cx - size / 2.0, cy - size / 2.0)
+
+## Nothing, for a branch that draws nothing.
+fn none() -> Child $ Drawing:
+    rect(0.0, 0.0, 0.0, 0.0, Color::white().fade(0.0))
+
+## A small white tile, raised: a soft gradient, an inner highlight, a rim
+## that turns gold by `lit`, and a shadow.
+fn tile_box(x: f64, y: f64, size: f64, lit: f64 = 0.0) -> Child $ Drawing:
+    r := size * 0.22
+    group:
+        shadow(x, y, size, size, r=r, amount=0.55)
+        path(rounded_rect(x, y, size, size, radius=r), linear(0.0, y, 0.0, y + size, [Color::white(), hex("#F5F3FA")]))
+        stroke(rounded_rect(x + 1.5, y + 1.5, size - 3.0, size - 3.0, radius=r - 1.5), line(1.0), solid(Color::white().fade(0.9)))
+        stroke(rounded_rect(x, y, size, size, radius=r), line(1.2 + 1.8 * lit), solid(hair().mix(gold(), lit)))
+
+## A logo on a small white tile, as a chart names a technology.
+fn tile_logo(logo: *Still, x: f64, y: f64, size: f64, lit: f64 = 0.0) -> Child $ Drawing:
+    group:
+        tile_box(x, y, size, lit=lit)
+        logo_in(logo, x + size / 2.0, y + size / 2.0, size * 0.64)
+
+## A recessed track, the docs' kind: darker at the top, a soft inner
+## shadow, a faint rim. `fill` tints it.
+fn well(x: f64, y: f64, w: f64, h: f64, r: f64 = 12.0, fill: Color = hex("#F1EEF7"), rim: Color = hair(), rim_w: f64 = 1.0) -> Child $ Drawing:
+    o := rounded_rect(x, y, w, h, radius=r)
+    group:
+        path(o.clone(), linear(0.0, y, 0.0, y + h, [fill.mix(hex("#2A2140"), 0.035), fill.mix(Color::white(), 0.45)]))
+        stroke(rounded_rect(x + 1.0, y + 1.5, w - 2.0, h - 2.0, radius=r - 1.0), line(2.2), solid(hex("#2A2140").fade(0.06))).look(blur(1.6)).clip_path(o.clone())
+        stroke(o.clone(), line(rim_w), solid(rim))
+
+## A bar's outline with its top corners rounded and its foot square.
+fn top_round(x: f64, y: f64, w: f64, h: f64, r: f64) -> Outline:
+    k := r.min(w / 2.0).min(h)
+    Outline {}.move_to(x, y + h).line_to(x, y + k).quad_to(x, y, x + k, y).line_to(x + w - k, y).quad_to(x + w, y, x + w, y + k).line_to(x + w, y + h).close()
+
+## A chart bar, lit like the props: a gradient from a lighter top to
+## `color`, a white inner edge, a tinted rim and a soft shadow. A standing
+## bar (`tall`) rounds its top; a lying one rounds both ends.
+fn sbar(x: f64, y: f64, w: f64, h: f64, color: Color, rim: Color, rim_w: f64 = 1.3, r: f64 = 12.0, tall: bool = true) -> Child $ Drawing:
+    if w < 1.0 || h < 1.0:
+        none()
+    else:
+        k := r.min(w / 2.0).min(h / 2.0)
+        o := if tall: top_round(x, y, w, h, r) else: rounded_rect(x, y, w, h, radius=k)
+        inner := if tall: top_round(x + 1.5, y + 1.5, w - 3.0, h - 1.5, r - 1.5) else: rounded_rect(x + 1.5, y + 1.5, w - 3.0, h - 3.0, radius=(k - 1.5).max(0.0))
+        group:
+            path(o.clone(), solid(hex("#4B3F7A").fade(0.16))).translate(0.0, 4.0).look(blur(7.0))
+            path(o.clone(), linear(0.0, y, 0.0, y + h.min(220.0), [color.mix(Color::white(), 0.34), color]))
+            stroke(inner.clone(), line(1.3), solid(Color::white().fade(0.55)))
+            stroke(o.clone(), line(rim_w), solid(rim))
+
+## A raised block, as on a diagram: a tinted gradient, an inner highlight,
+## a rim and a soft shadow.
+fn block(x: f64, y: f64, w: f64, h: f64, tint: Color, rim: Color, r: f64 = 14.0) -> Child $ Drawing:
+    group:
+        shadow(x, y, w, h, r=r, amount=0.7)
+        path(rounded_rect(x, y, w, h, radius=r), linear(0.0, y, 0.0, y + h, [Color::white().mix(tint, 0.10), Color::white().mix(tint, 0.30)]))
+        stroke(rounded_rect(x + 1.5, y + 1.5, w - 3.0, h - 3.0, radius=r - 1.5), line(1.2), solid(Color::white().fade(0.85)))
+        stroke(rounded_rect(x, y, w, h, radius=r), line(1.6), solid(rim))
+
+## A request, as a small parcel centred on (cx, cy): cream, taped, with a
+## shadow.
+fn parcel(cx: f64, cy: f64, w: f64, h: f64, amount: f64 = 1.0) -> Child $ Drawing:
+    x := cx - w / 2.0
+    y := cy - h / 2.0
+    shown := group:
+        rect(x, y + 2.5, w, h, hex("#4B3F7A").fade(0.2), radius=6.0).look(blur(3.0))
+        path(rounded_rect(x, y, w, h, radius=6.0), linear(0.0, y, 0.0, y + h, [Color::white().mix(cream(), 0.5), cream().mix(cream_edge(), 0.25)]))
+        rect(cx - 2.5, y, 5.0, h, gold().fade(0.32))
+        stroke(rounded_rect(x, y, w, h, radius=6.0), line(1.3), solid(cream_edge().mix(gold(), 0.35)))
+    shown.opacity(amount)
+
+## A dot on a time axis: a gradient bead with a white rim and a shadow.
+fn node(cx: f64, cy: f64, r: f64, color: Color) -> Child $ Drawing:
+    group:
+        circle(cx, cy + 2.0, r, hex("#4B3F7A").fade(0.18)).look(blur(3.0))
+        path(ellipse(cx, cy, r, r), linear(0.0, cy - r, 0.0, cy + r, [color.mix(Color::white(), 0.4), color]))
+        stroke(ellipse(cx, cy, r, r), line(2.0), solid(Color::white().fade(0.9)))
+
+## The rumour's rose stamp, slamming down by `t`.
+fn rumour_stamp(cx: f64, cy: f64, t: f64) -> Child $ Drawing:
+    w := 430.0
+    shown := group:
+        rect(cx - w / 2.0, cy - 36.0, w, 80.0, hex("#4B3F7A").fade(0.10), radius=10.0).look(blur(8.0))
+        path(rounded_rect(cx - w / 2.0, cy - 40.0, w, 80.0, radius=10.0), linear(0.0, cy - 40.0, 0.0, cy + 40.0, [Color::white().fade(0.92), hex("#FFF1F5").fade(0.92)]))
+        stroke(rounded_rect(cx - w / 2.0, cy - 40.0, w, 80.0, radius=10.0), line(4.0), solid(rose()))
+        stroke(rounded_rect(cx - w / 2.0 + 7.0, cy - 33.0, w - 14.0, 66.0, radius=6.0), line(1.2), solid(rose().fade(0.5)))
+        text_c("citation needed?", cx, cy, size=38.0, weight=800.0, color=rose())
+    k := lerp(1.8, 1.0, settle(t))
+    shown.rotate(-0.07, about=.Some(pt(cx, cy))).scale(k, about=.Some(pt(cx, cy))).opacity(clamp01(t * 4.0))
+
+## The `new Function` stamp, `w` wide, centred on (cx, cy), raised by
+## `lift`. Its words show only where they're big enough to read.
+fn stamp(p: *Parts, cx: f64, cy: f64, w: f64, lift: f64 = 0.0) -> Child $ Drawing:
+    size := w * 0.09
+    group:
+        p.stamp_new.at(cx, cy - lift, w)
+        text_c("new Function", cx, cy - lift + w * 0.18 + 0.69 * size, size=size, weight=600.0, font=SERIF, color=hex("#8A5A12")).opacity(clamp01((w - 130.0) / 30.0))
+
+fn stamp_area(cx: f64, cy: f64, w: f64) -> Area:
+    h := w * 596.0 / 785.0
+    area(cx - w / 2.0, cy - h / 2.0, w, h)
+
+## A gold ring spreading from where something landed, over `k` (0 → 1).
+fn burst(cx: f64, cy: f64, r: f64, k: f64) -> Child $ Drawing:
+    if k <= 0.0 || k >= 1.0:
+        group:
+            rect(0.0, 0.0, 0.0, 0.0, Color::white().fade(0.0))
+    else:
+        stroke(ellipse(cx, cy, r * (0.3 + out(k)), r * (0.3 + out(k))), line(3.0 * (1.0 - k)), solid(gold().fade(0.8 * (1.0 - k))))
+
+## A gear's silhouette in one colour.
+fn cog(cx: f64, cy: f64, r: f64, color: Color) -> Child $ Drawing:
+    group:
+        for i in 0..8:
+            rect(cx - r * 0.2, cy - r * 1.3, r * 0.4, r * 0.6, color, radius=2.0).rotate(f64(i) * 0.7854, about=.Some(pt(cx, cy)))
+        circle(cx, cy, r, color)
+
+## A gear's lit face: its teeth, a lighter disc and a hub.
+fn gear_face(cx: f64, cy: f64, r: f64, color: Color) -> Child $ Drawing:
+    group:
+        cog(cx, cy, r, color.mix(ink(), 0.2))
+        path(ellipse(cx, cy, r * 0.86, r * 0.86), linear(0.0, cy - r, 0.0, cy + r, [color.mix(Color::white(), 0.35), color]))
+        circle(cx, cy, r * 0.42, Color::white())
+        stroke(ellipse(cx, cy, r * 0.42, r * 0.42), line(1.5), solid(color.mix(ink(), 0.3)))
+
+## A small gear, turned by `turn`, with a shadow.
+fn gear(cx: f64, cy: f64, r: f64, turn: f64, color: Color) -> Child $ Drawing:
+    group:
+        cog(cx, cy + 2.0, r, hex("#4B3F7A").fade(0.2)).look(blur(3.0)).rotate(turn, about=.Some(pt(cx, cy + 2.0)))
+        gear_face(cx, cy, r, color).rotate(turn, about=.Some(pt(cx, cy)))
+
+## A value as a shape: 0 square, 1 circle, 2 triangle, 3 diamond, lit
+## with a gradient, a rim and a shadow.
+fn token(kind: i64, cx: f64, cy: f64, s: f64, color: Color, amount: f64 = 1.0) -> Child $ Drawing:
+    h := s / 2.0
+    o := match kind:
+        1 => ellipse(cx, cy, h, h)
+        2 => Outline {}.move_to(cx, cy - h).line_to(cx + h, cy + h * 0.8).line_to(cx - h, cy + h * 0.8).close()
+        3 => Outline {}.move_to(cx, cy - h * 1.1).line_to(cx + h * 1.1, cy).line_to(cx, cy + h * 1.1).line_to(cx - h * 1.1, cy).close()
+        _ => rounded_rect(cx - h, cy - h, s, s, radius=s * 0.22)
+    shown := group:
+        path(o.clone(), solid(hex("#4B3F7A").fade(0.2))).translate(0.0, 3.0).look(blur(3.5))
+        path(o.clone(), linear(0.0, cy - h, 0.0, cy + h, [color.mix(Color::white(), 0.38), color]))
+        stroke(o.clone(), line(1.2), solid(color.mix(ink(), 0.25).fade(0.45)))
+    shown.opacity(amount)
+
+## A soft rounded note in a colour: a pill with a fill tinted to match.
+fn note(words: string, x: f64, y: f64, color: Color, size: f64 = 26.0, amount: f64 = 1.0, font: string = SANS) -> Child $ Drawing:
+    pill(words, x, y, color=color.mix(ink(), 0.25), fill=Color::white().mix(color, 0.12), size=size, font=font).opacity(amount)
+
+# ---------------------------------------------------------------- the three reasons
+
+fn reason_names() -> List[string]:
+    ["Bun", "reads your code", "same shape"]
+
+fn reason_ws() -> List[f64]:
+    [for n in reason_names() => sans_w(n, 24.0) + 76.0]
+
+fn reasons_x0() -> f64:
+    let mut total = 24.0
+    for w in reason_ws():
+        total = total + w
+    1810.0 - total
+
+fn reasons_area() -> Area:
+    area(reasons_x0(), 36.0, 1810.0 - reasons_x0(), chip_h(26.0))
+
+## The three reasons, numbered chips at the top right: those done in mint,
+## the current one lit gold by `lit`, the rest waiting.
+fn reasons(sc: &Sc, active: i64, lit: f64, amount: f64 = 1.0) -> Child $ Drawing:
+    names := reason_names()
+    ws := reason_ws()
+    h := chip_h(26.0)
+    cy := 36.0 + h / 2.0
+    shown := group:
+        let mut x = reasons_x0()
+        for i in 0..3:
+            w := ws[i]
+            on := if i64(i) == active: lit else: 0.0
+            done := i64(i) < active
+            wait := if i64(i) > active: 0.45 else: 1.0
+            tone := if done: mint() else: muted().mix(gold(), on)
+            one := group:
+                rect(x, 36.0, w, h, gold().fade(0.3 * on), radius=h / 2.0).look(blur(10.0))
+                chip(x, 36.0, "", color=tone, size=26.0, w=w)
+                stroke(rounded_rect(x, 36.0, w, h, radius=h / 2.0), line(1.6), solid(gold().fade(on)))
+                badge(x + 25.0, cy, "${i + 1}", color=tone, r=18.0)
+                text_at(names[i], x + 52.0, cy, size=24.0, weight=600.0, color=muted().mix(ink(), if done: 0.4 else: on))
+            one.opacity(wait * clamp01(amount * 3.0 - f64(i)))
+            x = x + w + 12.0
+    sc.el("reasons", reasons_area(), shown)
+
+# ---------------------------------------------------------------- 3.1 Back to the rumour
+
+fn chart31_area() -> Area:
+    area(M, 180.0, 1100.0, 540.0)
+
+## The rumour as the homepage told it: grey bars for Go, Java and Rust,
+## and Elysia's gold bar sitting at zero, then racing off the chart.
+fn rumour_chart(sc: Sc) -> Child $ Drawing:
+    t := sc.t()
+    rows := [(sc.l.go, "Go", 0.62), (sc.l.java, "Java", 0.55), (sc.l.rust, "Rust", 0.80)]
+    x0 := 290.0
+    full := 860.0
+    quiver := 0.012 * (t / 55.0).sin() * sc.b(1, len=300.0) * (1.0 - sc.b(1, d=850.0, len=200.0))
+    run := lerp(0.035, 1.12, ease((sc.since(1) - 900.0) / 700.0))
+    v := (if sc.on(1): run else: 0.035) + quiver
+    group:
+        card(M, 180.0, 1100.0, 540.0)
+        text_at("requests per second", 150.0, 222.0, size=26.0, weight=600.0, color=muted())
+        for i in 0..4:
+            y := 262.0 + f64(i) * 108.0
+            cy := y + 38.0
+            well(x0, y, full, 76.0, r=18.0)
+            if i < 3:
+                let (logo, name, val) = rows[i].clone()
+                grow := sc.b(1, d=f64(i) * 160.0, len=650.0)
+                tile_logo(logo, 170.0, y + 4.0, 68.0).opacity(clamp01(grow * 2.0))
+                sbar(x0, y, full * val * grow, 76.0, hex("#CFC8E2"), hex("#BDB4D6"), r=18.0, tall=false)
+                text_at(name, x0 + 26.0, cy, size=30.0, weight=600.0, color=body().mix(ink(), 0.4)).opacity(grow)
+            else:
+                bar := full * v
+                tile_logo(sc.l.elysia, 170.0, y + 4.0, 68.0, lit=1.0)
+                sbar(x0, y, bar, 76.0, gold(), gold().mix(ink(), 0.12), r=18.0, tall=false).look(glow(16.0, strength=0.5))
+                text_at("Elysia", x0 + 26.0, cy, size=30.0, weight=700.0, color=ink())
+                if run > 0.5:
+                    for k in 0..4:
+                        f := frac(t / 380.0 + f64(k) * 0.25)
+                        rect(x0 + bar + 14.0 + f * 90.0, y + 16.0 + f64(k) * 14.0, 36.0 - f64(k) * 6.0, 5.0, gold().fade(0.8 * (1.0 - f)), radius=2.5)
+
+## The fine print, read line by line under a magnifier.
+fn fine_print(sc: Sc) -> Child $ Drawing:
+    x := 1290.0
+    y := 180.0
+    lines := ["TechEmpower Round 23", "JSON serialization test", "February 2025"]
+    shown := sc.b(3, len=600.0)
+    down := sc.b(5, len=500.0) + sc.b(6, len=500.0)
+    e := sc.b(3, d=150.0, len=900.0)
+    bob := 4.0 * (sc.t() / 420.0).sin()
+    tx := x + 458.0
+    ty := y + 106.0 + 78.0 * down
+    mx := lerp(1990.0, tx, e)
+    my := lerp(760.0, ty, e) + bob
+    group:
+        whole := group:
+            card(x, y, 520.0, 330.0)
+            text("THE FINE PRINT", size=24.0, weight=700.0, font=SANS, color=muted(), tracking=2.0).translate(x + 34.0, y + 24.0)
+            for i in 0..3:
+                row := y + 86.0 + f64(i) * 78.0
+                big := sc.b(4 + i64(i), len=450.0)
+                text_at(lines[i], x + 34.0, row + 18.0, size=13.0, weight=500.0, color=muted()).opacity(1.0 - big)
+                text_at(lines[i], x + 34.0, row + 18.0, size=34.0, weight=600.0, color=ink()).opacity(big)
+        whole.translate(0.0, 20.0 * (1.0 - shown)).opacity(shown)
+        # a magnifier: a glass lens in a gold ring, on a turned handle
+        lens := group:
+            circle(mx, my + 4.0, 44.0, hex("#4B3F7A").fade(0.16)).look(blur(6.0))
+            lens_handle(mx, my)
+            path(ellipse(mx, my, 40.0, 40.0), linear(mx - 40.0, my - 40.0, mx + 40.0, my + 40.0, [Color::white().fade(0.55), hex("#F3EEFF").fade(0.25), Color::white().fade(0.4)]))
+            stroke(ellipse(mx, my, 40.0, 40.0), line(7.0), linear(0.0, my - 40.0, 0.0, my + 40.0, [gold().mix(Color::white(), 0.35), gold().mix(ink(), 0.15)]))
+            stroke(ellipse(mx, my, 36.0, 36.0), line(1.0), solid(Color::white().fade(0.8)))
+            stroke(Outline {}.move_to(mx - 27.0, my - 4.0).quad_to(mx - 25.0, my - 25.0, mx - 4.0, my - 27.0), line(3.5), solid(Color::white().fade(0.9)))
+        lens.opacity(e)
+
+## A magnifier's handle, out from the lens at (mx, my) at 45 degrees.
+fn lens_handle(mx: f64, my: f64) -> Child $ Drawing:
+    handle := group:
+        rect(mx + 40.0, my - 5.0, 56.0, 18.0, hex("#4B3F7A").fade(0.2), radius=9.0).look(blur(4.0))
+        rect(mx + 36.0, my - 5.0, 14.0, 10.0, gold().mix(ink(), 0.2), radius=3.0)
+        path(rounded_rect(mx + 48.0, my - 9.0, 50.0, 18.0, radius=9.0), linear(0.0, my - 9.0, 0.0, my + 9.0, [gold().mix(Color::white(), 0.35), gold().mix(ink(), 0.18)]))
+        stroke(rounded_rect(mx + 49.5, my - 7.5, 47.0, 15.0, radius=7.5), line(1.0), solid(Color::white().fade(0.5)))
+    handle.rotate(0.785, about=.Some(pt(mx, my)))
+
+## The time axis: the chart's date sits before Elysia 2.
+fn dates(sc: &Sc, y: f64) -> Child $ Drawing:
+    a := sc.b(7, len=600.0)
+    b := sc.b(7, d=500.0, len=600.0)
+    reach := sc.b(7, d=300.0, len=1000.0)
+    xa := 420.0
+    xb := 1420.0
+    group:
+        stroke(Outline {}.move_to(160.0, y).line_to(160.0 + 1600.0 * a, y), line(2.0), solid(hair().mix(muted(), 0.25)))
+        node(xa, y, 10.0, lilac()).opacity(a)
+        text_c("Feb 2025 · the chart", xa, y + 40.0, size=28.0, weight=600.0, color=body()).opacity(a)
+        stroke(Outline {}.move_to(xa + 16.0, y - 18.0).quad_to((xa + xb) / 2.0, y - 90.0, xb - 18.0, y - 18.0).trimmed(reach), dashed(2.0), solid(gold()))
+        text_c("before Elysia 2 even existed", (xa + xb) / 2.0, y - 84.0, size=28.0, weight=500.0, color=body()).opacity(b)
+        node(xb, y, 13.0, gold()).look(glow(14.0, strength=0.7)).opacity(b)
+        text_c("Elysia 2", xb, y + 40.0, size=30.0, weight=700.0, color=gold().mix(ink(), 0.35)).opacity(b)
+
+## Beats (el-025, after the "Fast" opener): 0 "let's talk" the card; 1
+## "benchmark" the bars race; 2 "homepage" the stamp slams; 3 "fine"
+## the fine print and a magnifier; 4 "TechEmpower", 5 "JSON", 6
+## "February" each line read; 7 "before" the time axis; 8 "first" the
+## question.
+pub fn rumour() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        jolt := sc.lin(2, d=120.0, len=70.0) * (1.0 - sc.lin(2, d=190.0, len=420.0))
+        dim := 1.0 - 0.55 * sc.b(8)
+        ask := sc.b(8, d=200.0, len=800.0)
+        group:
+            title(&sc, "Back to the rumour")
+            chart := group:
+                rumour_chart(sc.clone())
+                rumour_stamp(985.0, 228.0, sc.lin(2, d=-80.0, len=320.0))
+            sc.el("chart", chart31_area(), chart.translate(16.0 * jolt, -10.0 * jolt).opacity(sc.b(0, len=500.0) * dim))
+            fine_print(sc.clone()).opacity(dim)
+            dates(&sc, 800.0).opacity(dim)
+            text("Why is it fast at all?", size=58.0, weight=500.0, font=SERIF, color=ink()).translate(700.0, 885.0 + 20.0 * (1.0 - ask)).opacity(ask)
+    Scene { name: "3.1 Back to the rumour", anchors: [("title", title_area()), ("chart", chart31_area())], draw }
+
+# ---------------------------------------------------------------- 3.2a Reason one: Bun
+
+fn chart32_area() -> Area:
+    area(M, 230.0, 840.0, 500.0)
+
+## Elysia's own benchmark: the same Elysia on Node and on Bun (Elysia 2
+## beta, docs/research/background.md, [R11]).
+fn bun_chart(sc: Sc) -> Child $ Drawing:
+    x := M
+    y := 230.0
+    rows := sc.b(2, len=600.0)
+    full := 560.0
+    gn := sc.b(2, d=250.0, len=700.0)
+    gb := sc.b(2, d=500.0, len=1200.0)
+    node_w := full * 93845.0 / 210411.0
+    r1 := y + 150.0
+    r2 := y + 270.0
+    twice := sc.b(3, len=700.0)
+    group:
+        card(x, y, 840.0, 500.0)
+        text("Elysia's own benchmark", size=32.0, weight=600.0, font=SANS, color=ink()).translate(x + 40.0, y + 34.0).opacity(rows)
+        text("requests per second · the same Elysia 2 beta", size=24.0, weight=500.0, font=SANS, color=body()).translate(x + 40.0, y + 80.0).opacity(rows)
+        tile_logo(sc.l.node, x + 40.0, r1, 72.0).opacity(rows)
+        well(x + 140.0, r1 + 8.0, full, 56.0, r=16.0).opacity(rows)
+        sbar(x + 140.0, r1 + 8.0, node_w * gn, 56.0, hex("#A9DDBB"), hex("#8CCBA3"), r=16.0, tall=false)
+        text_at("on Node", x + 162.0, r1 + 36.0, size=28.0, weight=600.0, color=ink().mix(hex("#1E7F5C"), 0.5)).opacity(gn)
+        text_at("93,845", x + 140.0 + node_w + 18.0, r1 + 36.0, size=28.0, weight=600.0, font=MONO, color=body()).opacity(sc.b(2, d=900.0))
+        # the Bun row's tile; its logo flies in from the middle
+        tile_box(x + 40.0, r2, 72.0, lit=0.6).opacity(rows)
+        well(x + 140.0, r2 + 8.0, full, 56.0, r=16.0).opacity(rows)
+        sbar(x + 140.0, r2 + 8.0, full * gb, 56.0, gold(), gold().mix(ink(), 0.12), r=16.0, tall=false).look(glow(12.0 * gb, strength=0.5))
+        text_at("on Bun", x + 162.0, r2 + 36.0, size=28.0, weight=700.0, color=ink()).opacity(gb)
+        text_at("210,411", x + 140.0 + full - mono_w("210,411", 28.0), r2 - 16.0, size=28.0, weight=700.0, font=MONO, color=gold().mix(ink(), 0.4)).opacity(sc.b(2, d=1500.0))
+        # over twice: a bracket from Node's end to Bun's
+        stroke(Outline {}.move_to(x + 140.0 + node_w, r1 + 70.0).line_to(x + 140.0 + node_w + (full - node_w) * twice, r1 + 70.0), line(2.5), solid(gold()))
+        stroke(Outline {}.move_to(x + 140.0 + node_w, r1 + 62.0).line_to(x + 140.0 + node_w, r1 + 78.0), line(2.5), solid(gold().fade(twice)))
+        chip(x + 140.0 + full - chip_w("2.2× on Bun", size=28.0), r2 + 84.0, "2.2× on Bun", color=gold().mix(ink(), 0.25), size=28.0, amount=sc.b(3, d=400.0))
+        text("SaltyAom/bun-http-framework-benchmark", size=24.0, weight=500.0, font=SANS, color=muted()).translate(x + 40.0, y + 448.0).opacity(rows)
+
+## Per request: routing and your handler are both JavaScript, until Bun's
+## native router takes the routing.
+fn per_request(sc: Sc) -> Child $ Drawing:
+    x := 1010.0
+    y := 230.0
+    t := sc.t()
+    a := sc.b(4, len=600.0)
+    nat := sc.b(5, len=900.0)
+    less := sc.b(6, len=600.0)
+    py := y + 180.0
+    bw := 300.0
+    rx := x + 150.0
+    ry := lerp(py, py + 140.0, nat)
+    hx := lerp(x + 430.0, x + 150.0, nat)
+    js_end := lerp(x + 430.0 + bw, x + 150.0 + bw, nat)
+    js := hex("#F7DF1E")
+    bun_rim := hex("#C9A27A")
+    js_chip := fn(bx: f64, by: f64, a: f64) -> Child $ Drawing:
+        chip_c(bx + bw - 22.0 - chip_w("JS", size=24.0, font=MONO, weight=800.0) / 2.0, by + 50.0, "JS", color=gold().mix(ink(), 0.3), size=24.0, font=MONO, weight=800.0, amount=a)
+    shown := group:
+        card(x, y, 800.0, 500.0)
+        text_at("Per request", x + 40.0, y + 54.0, size=32.0, weight=600.0, color=ink())
+        # how much JavaScript runs: a bracket over the JS blocks
+        stroke(Outline {}.move_to(x + 150.0, py - 30.0).line_to(js_end, py - 30.0), line(3.0), solid(js.mix(gold(), 0.6)))
+        stroke(Outline {}.move_to(x + 150.0, py - 38.0).line_to(x + 150.0, py - 22.0), line(3.0), solid(js.mix(gold(), 0.6)))
+        stroke(Outline {}.move_to(js_end, py - 38.0).line_to(js_end, py - 22.0), line(3.0), solid(js.mix(gold(), 0.6)))
+        text_at("JavaScript", x + 150.0, py - 58.0, size=26.0, weight=700.0, color=gold().mix(ink(), 0.35))
+        # the request's line
+        stroke(Outline {}.move_to(x + 40.0, py + 50.0).line_to(x + 770.0, py + 50.0), dashed(1.6), solid(hair().mix(muted(), 0.3)))
+        # requests through it
+        for k in 0..3:
+            f := frac(t / 2600.0 + f64(k) / 3.0)
+            dx := x + 40.0 + 730.0 * f
+            parcel(dx, py + 50.0, 32.0, 24.0, amount=clamp01(f * 8.0) * clamp01((1.0 - f) * 8.0))
+        # routing: JS, then Bun's native router below the line
+        stroke(Outline {}.move_to(rx + bw / 2.0, py + 50.0).line_to(rx + bw / 2.0, ry), dashed(1.6), solid(bun_rim.fade(nat)))
+        block(rx, ry, bw, 100.0, js.mix(gold_soft(), 0.4).mix(cream_edge(), nat), gold().mix(bun_rim, nat))
+        text_at("routing", rx + 24.0, ry + 50.0, size=28.0, weight=600.0, color=ink()).opacity(1.0 - nat)
+        js_chip(rx, ry, 1.0 - nat)
+        logo_in(sc.l.bun, rx + 46.0, ry + 50.0, 52.0).opacity(nat)
+        text_at("Bun's native", rx + 86.0, ry + 34.0, size=25.0, weight=700.0, color=ink()).opacity(nat)
+        text_at("router", rx + 86.0, ry + 68.0, size=25.0, weight=700.0, color=ink()).opacity(nat)
+        # your handler
+        block(hx, py, bw, 100.0, js.mix(gold_soft(), 0.4), gold())
+        text_at("your handler", hx + 24.0, py + 50.0, size=28.0, weight=600.0, color=ink())
+        js_chip(hx, py, 1.0)
+        # a lookup to the native router, over and over
+        if nat > 0.5:
+            f := frac(t / 900.0)
+            node(rx + bw / 2.0, lerp(py + 50.0, ry - 4.0, 1.0 - (2.0 * f - 1.0).abs()), 6.0, bun_rim)
+        chip(x + 150.0, y + 436.0, "less JavaScript per request", color=mint().mix(ink(), 0.25), size=28.0, icon=.Check, amount=less)
+    shown.translate(0.0, 20.0 * (1.0 - a)).opacity(a)
+
+## Beats (el-026): 0 "three reasons" the reasons; 1 "one" Bun arrives; 2
+## "benchmark" the chart; 3 "twice"; 4 "routing" per request; 5 "native"
+## routing moves to Bun's router; 6 "less".
+pub fn bun() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        t := sc.t()
+        pop := settle(sc.lin(1, len=650.0))
+        fly := sc.b(2, len=900.0)
+        bx := lerp(M + 420.0, M + 76.0, fly)
+        by := lerp(500.0, 536.0, fly)
+        bs := lerp(230.0, 48.0, fly) * pop
+        dash := sc.b(1, len=500.0) * (1.0 - fly)
+        group:
+            title2(&sc, "Three reasons it's fast", "Reason one: Bun", 1)
+            reasons(&sc, 0, sc.b(1, len=500.0), amount=sc.lin(0, len=900.0))
+            sc.el("chart", chart32_area(), bun_chart(sc.clone()))
+            for k in 0..5:
+                f := frac(t / 500.0 + f64(k) * 0.2)
+                rect(bx - bs * 0.75 - 40.0 - f * 120.0, by - 60.0 + f64(k) * 30.0, 70.0, 5.0, gold().fade(0.6 * dash * (1.0 - f)), radius=2.0)
+            logo_in(sc.l.bun, bx, by, bs).opacity(clamp01(sc.lin(1, len=200.0)))
+            per_request(sc.clone())
+    Scene { name: "3.2a Reason one: Bun", anchors: [("title", title_area()), ("reasons", reasons_area()), ("chart", chart32_area())], draw }
+
+# ---------------------------------------------------------------- 3.2 Elysia reads your code
+
+pub let CODE_A: string = "({ query }) => search(query.q)"
+pub let CODE_B: string = "({ body }) => save(body)"
+
+## A handler on a card `w` wide at (x, y), everything in proportion to a
+## 1000-wide card with 48 px code (the longest handler just fits): the same
+## card at any width, so it morphs in proportion. Each source is (code,
+## opacity, rise); each mark (column, length, amount).
+fn head(x: f64, y: f64, w: f64, sources: List[(string, f64, f64)], marks: List[(i64, i64, f64)]) -> Child $ Drawing:
+    k := w / 1000.0
+    size := 48.0 * k
+    cx0 := x + 46.0 * k
+    cy0 := y + 58.0 * k
+    group:
+        card(x, y, w, 170.0 * k, r=18.0 * k.max(0.6))
+        for (col, len, amt) in marks.clone():
+            if amt > 0.0:
+                rect(cx0 + f64(col) * size * 0.6 - 6.0 * k, cy0 - 6.0 * k, f64(len) * size * 0.6 + 12.0 * k, size * 1.32, gold().fade(0.28 * amt), radius=8.0 * k)
+        for (source, op, rise) in sources.clone():
+            if op > 0.0:
+                src(cx0, cy0 + rise * k, source, size=size).opacity(op)
+
+fn head32_area() -> Area:
+    area(M, 200.0, 1000.0, 170.0)
+
+## The switch row at scale `s` (1.5 in 3.2, 1.0 in 3.3), 160 apart before
+## scaling, so it morphs between them in proportion and its labels stay
+## readable at 1.0.
+fn switch_row(x: f64, y: f64, s: f64, ons: List[f64], amount: f64 = 1.0) -> Child $ Drawing:
+    switches(0.0, 0.0, ons, gap=160.0, amount=amount).scale(s, about=.Some(pt(0.0, 0.0))).translate(x, y)
+
+fn switch_w(s: f64) -> f64:
+    s * 732.0
+
+## The centre of switch `i` of a row at (x, y), scale `s`.
+fn switch_c(x: f64, y: f64, s: f64, i: i64) -> (f64, f64):
+    (x + s * (f64(i) * 160.0 + 46.0), y + s * 23.0)
+
+fn sw32_x() -> f64:
+    (1920.0 - switch_w(1.5)) / 2.0
+
+fn sw32_area() -> Area:
+    area(sw32_x(), 560.0, switch_w(1.5), 126.0)
+
+## A scan line sweeping the code, `f` 0 → 1 across it (hidden outside).
+fn scan(x0: f64, x1: f64, y: f64, h: f64, f: f64) -> Child $ Drawing:
+    on := if f > 0.0 && f < 1.0: 1.0 else: 0.0
+    x := lerp(x0, x1, f)
+    group:
+        rect(x0, y, (x - x0).max(0.0), h, gold().fade(0.07 * on), radius=6.0)
+        rect(x - 2.0, y - 10.0, 4.0, h + 20.0, gold().fade(on)).look(glow(18.0, strength=0.9))
+
+## How brightly the scan lights a token at columns [c, c + len) of `n`.
+fn flash(f: f64, c: i64, len: i64, n: i64) -> f64:
+    mid := (f64(c) + f64(len) / 2.0) / f64(n)
+    if f <= 0.0 || f >= 1.0: 0.0 else: clamp01(1.0 - (f - mid).abs() / 0.09)
+
+## Beats (el-026): 0 "two" the handler; 1 "reads"; 2 "doesn't" (execute
+## it); 3 "text" the scan; 4 "parts" the switches; 5 "query" the token
+## lights and wires down; 6 "switch" it flips; 7 "body" body's stays off;
+## 8 "handler" a body handler instead; 9 "flips" body flips on.
+pub fn reads() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        t := sc.t()
+        swap := sc.b(8, len=700.0)
+        sweep := sc.lin(3, d=100.0, len=1500.0)
+        sweep2 := sc.lin(8, d=500.0, len=1000.0)
+        query_on := sc.b(6, len=400.0) * (1.0 - swap)
+        body_on := sc.b(9, d=150.0, len=400.0)
+        qmark := (sc.b(5, len=400.0) + flash(sweep, 3, 5, 31)).min(1.0) * (1.0 - swap)
+        bmark := (sc.b(9, len=400.0) + flash(sweep2, 3, 4, 24)).min(1.0)
+        size := 48.0
+        cx0 := M + 46.0
+        sx := sw32_x()
+        let (qx, qy) = switch_c(sx, 560.0, 1.5, 0)
+        let (bx, by) = switch_c(sx, 560.0, 1.5, 2)
+        qtok := cx0 + 5.5 * size * 0.6
+        nudge := 7.0 * (t / 45.0).sin() * (1.0 - sc.lin(7, len=700.0)) * (if sc.on(7): 1.0 else: 0.0)
+        code_in := sc.b(0, len=600.0)
+        group:
+            title(&sc, "Reason two: it reads your handler")
+            reasons(&sc, 1, sc.b(0, len=600.0))
+            sc.el("code", head32_area(), head(M, 200.0, 1000.0, [(CODE_A, (1.0 - swap) * code_in, -40.0 * swap + 20.0 * (1.0 - code_in)), (CODE_B, swap, 40.0 * (1.0 - swap))], [(3, 5, qmark), (3, 4, bmark)]))
+            scan(cx0 - 10.0, cx0 + 31.0 * size * 0.6 + 10.0, 240.0, 90.0, sweep)
+            scan(cx0 - 10.0, cx0 + 24.0 * size * 0.6 + 10.0, 240.0, 90.0, sweep2)
+            # reads it, doesn't run it: two chips of one width, centred on the card
+            rw := chip_w("reads it", size=30.0, icon=.Check).max(chip_w("runs it", size=30.0, icon=.Play))
+            chip(1190.0, 285.0 - chip_h(30.0) - 8.0, "reads it", color=mint().mix(ink(), 0.2), size=30.0, icon=.Check, amount=sc.b(1) * (1.0 - swap * 0.6), w=rw)
+            chip(1190.0, 285.0 + 8.0, "runs it", color=muted().mix(ink(), 0.2), size=30.0, icon=.Play, strike=sc.b(2, d=300.0, len=400.0), amount=sc.b(2) * (1.0 - swap * 0.6), w=rw)
+            # the switches, and the wires that set them
+            sc.el("switches", sw32_area(), switch_row(sx, 560.0, 1.5, [query_on, 0.0, body_on, 0.0, 0.0], amount=sc.b(4, len=800.0)).translate(0.0, 0.0))
+            stroke(Outline {}.move_to(qtok, 330.0).quad_to(qtok, 470.0, qx, qy - 40.0).trimmed(sc.b(5, len=600.0)), line(2.5), solid(gold().fade(1.0 - swap)))
+            stroke(Outline {}.move_to(cx0 + 5.0 * size * 0.6, 330.0).quad_to(cx0 + 5.0 * size * 0.6, 470.0, bx, by - 40.0).trimmed(sc.b(9, len=500.0)), line(2.5), solid(gold()))
+            chip_c(bx + nudge, 488.0, "nothing reads it", color=muted().mix(ink(), 0.25), size=28.0, amount=sc.b(7) * (1.0 - swap))
+    Scene { name: "3.2 Elysia reads your code", anchors: [("title", title_area()), ("reasons", reasons_area()), ("code", head32_area()), ("switches", sw32_area())], draw }
+
+# ---------------------------------------------------------------- 3.3 A function for each route
+
+let A_X: f64 = 110.0
+let B_X: f64 = 1000.0
+let COL_W: f64 = 810.0
+let STACK_Y: f64 = 490.0
+let ROW: f64 = 82.0
+let TILE: f64 = 32.0
+let HEAD_Y: f64 = 180.0
+let SW_Y: f64 = 340.0
+
+## A stack of tiles: each row is (code, room it takes, how far it has
+## dropped in, whether it's a step Elysia added for this route).
+fn stack(x: f64, y: f64, w: f64, rows: List[(string, f64, f64, bool)]) -> Child $ Drawing:
+    group:
+        let mut at = y
+        for r in rows.clone():
+            let (words, room, shown, work) = r
+            if shown > 0.0:
+                tile(x, at, words, w=w, amount=shown, color=if work: gold().fade(0.75) else: hair(), size=TILE)
+            at = at + ROW * room
+
+## A gold wire straight down from a switch to the top of its step, drawn
+## to share `t` (the tiles above it cover it).
+fn drop(x: f64, y0: f64, y1: f64, t: f64) -> Child $ Drawing:
+    group:
+        stroke(Outline {}.move_to(x, y0).line_to(x, lerp(y0, y1, t)), line(2.0), solid(gold().fade(0.85)))
+        if t >= 0.99:
+            circle(x, y1, 4.5, gold())
+
+## Route A's function, from 3.3's beats (complete when they've all played).
+fn rows_a(sc: &Sc) -> List[(string, f64, f64, bool)]:
+    hover := sc.b(3, len=500.0) * (1.0 - sc.b(4, len=700.0))
+    parse := sc.b(6, len=600.0)
+    check := sc.b(7, len=600.0)
+    [
+        ("function route(c) {", 1.0, sc.b(1, len=500.0), false),
+        ("  c.query = parseQuery(c.url)", 1.0, sc.b(1, d=150.0, len=500.0), true),
+        ("  c.body = await parseBody(c.request)", (0.9 * hover).max(parse), parse, true),
+        ("  check(schema, c.body)", check, check, true),
+        ("  return handler(c)", 1.0, sc.b(1, d=300.0, len=500.0), false),
+        ("}", 1.0, sc.b(1, d=450.0, len=500.0), false),
+    ]
+
+fn stack_a_area() -> Area:
+    area(A_X, STACK_Y, COL_W, 6.0 * ROW - 10.0)
+
+fn head33_area() -> Area:
+    area(B_X, HEAD_Y, COL_W, 170.0 * COL_W / 1000.0)
+
+fn sw33_area() -> Area:
+    area(B_X + 16.0, SW_Y, switch_w(1.0), 84.0)
+
+fn stamp33_area() -> Area:
+    let (x, y, w) = stamp33()
+    stamp_area(x, y, w)
+
+fn stamp33() -> (f64, f64, f64):
+    (A_X + COL_W - 80.0, STACK_Y - 6.0, 170.0)
+
+## Beats (el-027): 0 "then" both routes' heads; 1 "function" the stacks
+## drop in; 2 "only" wires from each switch that's on to its step; 3 "no"
+## a body-parse step hovers over route A; 4 "skips" it goes; 5 "add" a body
+## schema, and body's switch flips; 6 "parsing" the step comes back; 7
+## "validator" a check; then, after 3.3a: 8 "builds" the `new Function`
+## stamps; 9 "2023".
+pub fn writes() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        second := sc.at(0) < -1000.0
+        heads := sc.b(0, len=600.0)
+        hover := sc.b(3, len=500.0) * (1.0 - sc.b(4, len=700.0))
+        drift := sc.b(4, len=700.0)
+        gap_y := STACK_Y + 2.0 * ROW
+        schema := sc.b(5, len=500.0)
+        let (ax, ay) = switch_c(A_X + 16.0, SW_Y, 1.0, 0)
+        let (abx, aby) = switch_c(A_X + 16.0, SW_Y, 1.0, 2)
+        let (bbx, bby) = switch_c(B_X + 16.0, SW_Y, 1.0, 2)
+        wires := sc.b(2, len=600.0)
+        land := sc.lin(8, len=480.0)
+        land_b := sc.lin(8, d=160.0, len=480.0)
+        let (scx, scy, sw) = stamp33()
+        stamped := sc.b(8, d=450.0, len=400.0)
+        group:
+            title(&sc, "A function for each route")
+            reasons(&sc, if second: 2 else: 1, 1.0)
+            # route A: the query handler
+            shown_a := group:
+                head(A_X, HEAD_Y, COL_W, [(CODE_A, 1.0, 0.0)], [])
+                switch_row(A_X + 16.0, SW_Y, 1.0, [1.0, 0.0, sc.b(5, d=300.0, len=400.0), 0.0, 0.0])
+            shown_a.translate(0.0, 16.0 * (1.0 - heads)).opacity(heads)
+            note("+ body schema", A_X + 120.0, SW_Y + 92.0, gold(), size=26.0, amount=schema)
+            # route B: the body handler, from 3.2
+            sc.el("code", head33_area(), head(B_X, HEAD_Y, COL_W, [(CODE_B, 1.0, 0.0)], []))
+            sc.el("switches", sw33_area(), switch_row(B_X + 16.0, SW_Y, 1.0, [0.0, 0.0, 1.0, 0.0, 0.0]))
+            # only the steps each needs: a wire from each switch that's on
+            drop(ax, SW_Y + 86.0, STACK_Y + ROW, wires)
+            drop(bbx, SW_Y + 86.0, STACK_Y + ROW, wires)
+            drop(abx, SW_Y + 86.0, STACK_Y + 2.0 * ROW, sc.b(6, len=600.0))
+            sc.el("stack", stack_a_area(), stack(A_X, STACK_Y, COL_W, rows_a(&sc)))
+            stack(B_X, STACK_Y, COL_W, [
+                ("function route(c) {", 1.0, sc.b(1, d=100.0, len=500.0), false),
+                ("  c.body = await parseBody(c.request)", 1.0, sc.b(1, d=250.0, len=500.0), true),
+                ("  return handler(c)", 1.0, sc.b(1, d=400.0, len=500.0), false),
+                ("}", 1.0, sc.b(1, d=550.0, len=500.0), false),
+            ])
+            # no body read: the step hovers, then goes
+            if hover > 0.0:
+                ghost := group:
+                    path(rounded_rect(A_X, gap_y, COL_W, TILE * 2.3, radius=10.0), linear(0.0, gap_y, 0.0, gap_y + TILE * 2.3, [Color::white().fade(0.75), hex("#F4F2F9").fade(0.75)]))
+                    stroke(rounded_rect(A_X, gap_y, COL_W, TILE * 2.3, radius=10.0), dashed(1.5), solid(muted()))
+                    text_at("  c.body = await parseBody(c.request)", A_X + 22.0, gap_y + TILE * 1.15, size=TILE, weight=500.0, font=MONO, color=muted())
+                ghost.translate(90.0 * drift, -24.0 * drift).opacity(0.8 * hover)
+            note("body parsing: skipped", A_X + 420.0, SW_Y + 92.0, muted(), size=26.0, amount=sc.b(4, d=200.0, len=400.0) * (1.0 - sc.b(5, len=400.0)))
+            # the stamps: each stack becomes one real function
+            stroke(rounded_rect(A_X - 8.0, STACK_Y - 8.0, COL_W + 16.0, 6.0 * ROW + 9.0, radius=14.0), line(2.5), solid(gold().fade(0.8 * stamped)))
+            stroke(rounded_rect(B_X - 8.0, STACK_Y - 8.0, COL_W + 16.0, 4.0 * ROW + 9.0, radius=14.0), line(2.5), solid(gold().fade(0.8 * sc.b(8, d=600.0, len=400.0))))
+            burst(scx, scy + 40.0, 160.0, sc.lin(8, d=420.0, len=700.0))
+            burst(B_X + COL_W - 80.0, scy + 40.0, 160.0, sc.lin(8, d=580.0, len=700.0))
+            if sc.on(8):
+                sc.el("stamp", stamp_area(scx, scy, sw), stamp(sc.p, scx, scy, sw, lift=170.0 * (1.0 - settle(land))).opacity(clamp01(land * 4.0)))
+                stamp(sc.p, B_X + COL_W - 80.0, scy, sw, lift=170.0 * (1.0 - settle(land_b))).opacity(clamp01(land_b * 4.0))
+            note("built with new Function", B_X, STACK_Y + 4.0 * ROW + 36.0, gold(), size=30.0, amount=sc.b(8, d=500.0, len=500.0), font=MONO)
+            note("since Elysia 0.4 · March 2023", B_X, STACK_Y + 4.0 * ROW + 112.0, gold(), size=28.0, amount=sc.b(9, len=500.0))
+    Scene { name: "3.3 A function for each route", anchors: [("title", title_area()), ("reasons", reasons_area()), ("code", head33_area()), ("switches", sw33_area()), ("stack", stack_a_area()), ("stamp", stamp33_area())], draw }
+
+# ---------------------------------------------------------------- 3.3a Same shape, faster
+
+let MINI_X: f64 = 400.0
+let MINI_W: f64 = 400.0
+let ENG_X: f64 = 860.0
+let ENG_W: f64 = 540.0
+let LANE_A: f64 = 360.0
+let LANE_B: f64 = 870.0
+
+## Route A's own small function, as one card on lane A (the stack of 3.3,
+## folded to its first line).
+fn mini_area() -> Area:
+    area(MINI_X, LANE_A - 50.0, MINI_W, 100.0)
+
+fn mini_card(amount: f64) -> Child $ Drawing:
+    shown := group:
+        card(MINI_X, LANE_A - 50.0, MINI_W, 100.0)
+        text_c("function route(c) {…}", MINI_X + MINI_W / 2.0, LANE_A, size=28.0, weight=500.0, font=MONO, color=ink())
+    shown.opacity(amount)
+
+## One general handler, serving every route, on lane B.
+fn general_card(amount: f64) -> Child $ Drawing:
+    y := LANE_B - 100.0
+    lines := ["function handle(c) {", "  if (c.body) …", "  if (c.query) …", "  if (c.cookie) …"]
+    shown := group:
+        card(MINI_X, y, MINI_W, 200.0)
+        for i in 0..4:
+            text_at(lines[i], MINI_X + 26.0, y + 40.0 + f64(i) * 40.0, size=28.0, weight=500.0, font=MONO, color=ink())
+    shown.opacity(amount)
+
+## A stream of values along a lane at `y`, `n` of them, `speed` in px per
+## ms, from x0 to x1: one shape, or every shape.
+fn stream(t: f64, y: f64, x0: f64, x1: f64, n: i64, speed: f64, mixed: bool, jitter: f64 = 0.0) -> Child $ Drawing:
+    colors := [mint(), blue(), rose(), gold()]
+    span := x1 - x0
+    group:
+        for k in 0..n:
+            f := frac(t * speed / span + f64(k) / f64(n))
+            x := x0 + span * f + jitter * (t / 70.0 + f64(k) * 1.9).sin()
+            fade := clamp01(f * 10.0) * clamp01((1.0 - f) * 10.0)
+            kind := if mixed: k % 4 else: 0
+            token(kind, x, y, 34.0, if mixed: colors[usize(k % 4)] else: mint(), amount=0.9 * fade)
+
+## The JS engine on a card: a gear, its name, and what it holds.
+fn engine(sc: Sc, x: f64, y: f64, spin: f64, fast: bool, amount: f64) -> Child $ Drawing:
+    machine := sc.b(4, len=700.0)
+    shown := group:
+        card(x, y, ENG_W, 212.0)
+        gear(x + 50.0, y + 46.0, 18.0, spin, if fast: gold() else: muted())
+        text_at("JS engine", x + 88.0, y + 46.0, size=30.0, weight=600.0, color=ink())
+        # the code it runs, in a recessed strip
+        well(x + 24.0, y + 80.0, ENG_W - 48.0, 54.0, r=12.0, fill=if fast: hex("#FBF5E8") else: hex("#F1EEF7"))
+        if fast:
+            moving := group:
+                text_at("route(c) { … }", x + 42.0, y + 107.0 - 22.0 * machine, size=30.0, weight=500.0, font=MONO, color=body()).opacity(1.0 - machine)
+                text_at("48 8b 47 08 85 c0 74 1a c3", x + 42.0, y + 107.0 + 22.0 * (1.0 - machine), size=30.0, weight=600.0, font=MONO, color=gold().mix(ink(), 0.3)).opacity(machine)
+            moving.clip_path(rounded_rect(x + 24.0, y + 80.0, ENG_W - 48.0, 54.0, radius=12.0))
+            chip(x + 24.0, y + 152.0, "machine code", color=gold().mix(ink(), 0.3), size=24.0, icon=.Check, amount=machine)
+        else:
+            flicker := 0.55 + 0.45 * (sc.t() / 160.0).sin().abs()
+            text_at("48 8b ?? ?? 85 c0 ?? ??", x + 42.0, y + 107.0, size=30.0, weight=600.0, font=MONO, color=muted()).opacity(flicker)
+            chip(x + 24.0, y + 152.0, "checking each shape…", color=red().mix(muted(), 0.3), size=24.0, icon=.Dot)
+    shown.opacity(amount)
+
+## Speed lines leaving a lane: many and quick, or few and slow.
+fn speed_lines(t: f64, x: f64, y: f64, fast: bool, amount: f64) -> Child $ Drawing:
+    n := if fast: 6 else: 3
+    period := if fast: 420.0 else: 1500.0
+    group:
+        for k in 0..n:
+            f := frac(t / period + f64(k) / f64(n))
+            rect(x + 300.0 * f, y - 40.0 + f64(k) * (80.0 / f64(n)), (if fast: 90.0 else: 40.0), 5.0, (if fast: mint() else: muted()).fade(0.8 * amount * (1.0 - f)), radius=2.0)
+
+## "monomorphic", and what it means.
+fn word(amount: f64) -> Child $ Drawing:
+    shown := group:
+        token(0, 760.0, 572.0, 36.0, mint())
+        text_at("monomorphic", 802.0, 572.0, size=60.0, weight=500.0, font=SERIF, color=ink())
+        text_c("a function that only ever sees one kind of input", 960.0, 642.0, size=30.0, weight=500.0, color=body())
+    shown.translate(0.0, 16.0 * (1.0 - amount)).opacity(amount)
+
+## Beats (el-027): 0 "three"; 1 "small" its own small function; 2 "every"
+## requests stream through, all one shape; 3 "engine"; 4 "machine" code
+## becomes machine code; 5 "alike" the fast path; 6 "monomorphic"; 7
+## "general" one handler, many shapes; 8 "slower".
+pub fn shape() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        t := sc.t()
+        ya := LANE_A
+        yb := LANE_B
+        lane_b := sc.b(7, len=700.0)
+        mono := sc.b(6, d=100.0, len=800.0)
+        group:
+            title(&sc, "Reason three: same shape, faster")
+            reasons(&sc, 2, sc.b(0, len=600.0))
+            # lane A: one route's own function
+            stream(t, ya, 110.0, 1400.0, 12, 0.34, false).opacity(sc.b(2, len=600.0))
+            sc.el("stack", mini_area(), mini_card(1.0))
+            note("route A's own function", MINI_X, ya - 112.0, gold(), size=26.0, amount=sc.b(1))
+            engine(sc.clone(), ENG_X, ya - 100.0, t / 180.0, true, sc.b(3, len=600.0))
+            arrow(MINI_X + MINI_W + 12.0, ya, ENG_X - 12.0, ya, gold(), t=sc.b(3, len=500.0), width=2.5)
+            speed_lines(t, ENG_X + ENG_W + 20.0, ya, true, sc.b(5, len=600.0))
+            note("same shape every time", 110.0, ya + 56.0, mint(), size=26.0, amount=sc.b(5, len=500.0))
+            note("fast path", ENG_X + ENG_W + 40.0, ya - 110.0, mint(), size=30.0, amount=sc.b(5, d=300.0, len=500.0))
+            # the word for it
+            word(mono * (1.0 - 0.4 * lane_b))
+            # lane B: one general handler, every shape
+            stream(t, yb, 110.0, 1400.0, 9, 0.13, true, jitter=6.0).opacity(lane_b)
+            general_card(lane_b)
+            note("one general handler", MINI_X, yb - 156.0, rose(), size=26.0, amount=lane_b)
+            note("many shapes", 110.0, yb + 56.0, rose(), size=26.0, amount=sc.b(7, d=300.0, len=500.0))
+            engine(sc.clone(), ENG_X, yb - 100.0, t / 900.0, false, lane_b)
+            arrow(MINI_X + MINI_W + 12.0, yb, ENG_X - 12.0, yb, muted(), t=lane_b, width=2.5)
+            speed_lines(t, ENG_X + ENG_W + 20.0, yb, false, lane_b)
+            note("slower", ENG_X + ENG_W + 40.0, yb - 110.0, red(), size=30.0, amount=sc.b(8, len=500.0))
+    Scene { name: "3.3a Same shape, faster", anchors: [("title", title_area()), ("reasons", reasons_area()), ("stack", mini_area())], draw }
+
+# ---------------------------------------------------------------- 3.4 When the function is built
+
+fn phase_xs() -> List[f64]:
+    [520.0, 790.0, 1060.0, 1380.0]
+
+fn phase_ws() -> List[f64]:
+    [250.0, 250.0, 300.0, 420.0]
+
+let LANE_H: f64 = 96.0
+
+fn lane_y(i: i64) -> f64:
+    300.0 + f64(i) * 170.0
+
+## The centre of phase `j`'s box in lane `i`.
+fn phase_c(i: i64, j: i64) -> (f64, f64):
+    xs := phase_xs()
+    ws := phase_ws()
+    (xs[usize(j)] + ws[usize(j)] / 2.0, lane_y(i) + LANE_H / 2.0)
+
+fn stamp34(i: i64, j: i64) -> (f64, f64):
+    xs := phase_xs()
+    ws := phase_ws()
+    (xs[usize(j)] + ws[usize(j)] - 58.0, lane_y(i) + 22.0)
+
+## One lane: its name, then build, start, first request and later, with
+## the phase where the function is built (`at`) tinted gold by `lit`, and
+## the first request tinted rose by `pays`.
+fn lane(i: i64, name: string, at: i64, lit: f64, pays: f64, amount: f64, mono: bool) -> Child $ Drawing:
+    xs := phase_xs()
+    ws := phase_ws()
+    y := lane_y(i)
+    shown := group:
+        text_at(name, M, y + LANE_H / 2.0, size=30.0, weight=600.0, font=if mono: MONO else: SANS, color=ink())
+        for j in 0..4:
+            work := if i64(j) == at: lit else: 0.0
+            hurt := if j == 2: pays else: 0.0
+            fill := hex("#F1EEF7").mix(gold_soft(), work).mix(red_soft(), hurt)
+            rim := hair().mix(gold(), work).mix(red(), hurt * 0.7)
+            rect(xs[j], y, ws[j] - 12.0, LANE_H, gold().fade(0.25 * work), radius=12.0).look(blur(12.0))
+            well(xs[j], y, ws[j] - 12.0, LANE_H, r=12.0, fill=fill, rim=rim, rim_w=1.2 + work)
+    shown.translate(30.0 * (1.0 - amount), 0.0).opacity(amount)
+
+## Requests through a lane's request phases, once it's ready.
+fn traffic(t: f64, i: i64, amount: f64) -> Child $ Drawing:
+    y := lane_y(i) + LANE_H / 2.0
+    group:
+        for k in 0..3:
+            f := frac(t / 2400.0 + f64(k) / 3.0)
+            x := 1070.0 + 700.0 * f
+            parcel(x, y, 36.0, 26.0, amount=clamp01(f * 8.0) * clamp01((1.0 - f) * 8.0) * amount)
+
+## Where a chip sits in the gap under lane `i`, centred in it.
+fn under(i: i64) -> f64:
+    lane_y(i) + LANE_H + (170.0 - LANE_H - chip_h(24.0)) / 2.0
+
+## A measurement chip, still to be filled in: a chip with a dashed rim.
+fn measured(x: f64, y: f64, words: string, amount: f64) -> Child $ Drawing:
+    chip(x, y, words, color=gold().mix(ink(), 0.35), size=24.0, font=MONO, weight=700.0, amount=amount)
+
+## Beats (el-028): 0 "by default" the axis and lane 1; 1 "first" its
+## stamp lands on the first request; 2 "pays" that request waits; 3
+## "precompile" lane 2; 4 "startup" its stamp; 5 "ahead" lane 3; 6
+## "build" its stamp; 7 "Cloudflare" Workers can't build at request time;
+## 8 "timed" the measurements.
+pub fn when() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        t := sc.t()
+        names := ["build", "start", "first request", "later"]
+        xs := phase_xs()
+        ws := phase_ws()
+        axis := sc.b(0, len=800.0)
+        let (s1x, s1y) = stamp34(0, 2)
+        let (s2x, s2y) = stamp34(1, 1)
+        let (s3x, s3y) = stamp34(2, 0)
+        let (fx, fy) = phase_c(0, 2)
+        cf := sc.b(7, len=600.0)
+        # the first request in lane 1 waits under the stamp, then goes
+        hold := sc.since(2)
+        go := clamp01((hold - 1900.0) / 700.0)
+        first_x := if hold < 600.0: lerp(1070.0, fx, ease(hold / 600.0)) else: lerp(fx, 1790.0, ease(go))
+        group:
+            title(&sc, "When the function is built")
+            # the axis
+            for j in 0..4:
+                text_c(names[j], xs[j] + (ws[j] - 12.0) / 2.0, 218.0, size=28.0, weight=600.0, color=body()).opacity(clamp01(axis * 4.0 - f64(j)))
+            arrow(520.0, 252.0, 520.0 + 1280.0 * axis, 252.0, hair().mix(muted(), 0.4), t=1.0, width=2.0)
+            lane(0, "default", 2, sc.b(1, d=300.0, len=500.0), sc.b(2, len=500.0) * (1.0 - go), sc.b(0, d=200.0), false).opacity(1.0 - 0.45 * cf)
+            lane(1, "precompile: true", 1, sc.b(4, d=300.0, len=500.0), 0.0, sc.b(3), true)
+            lane(2, "AOT plugin", 0, sc.b(6, d=300.0, len=500.0), 0.0, sc.b(5), false)
+            # the first request pays
+            if sc.on(2) && go < 1.0:
+                parcel(first_x, fy, 36.0, 26.0)
+                stroke(ellipse(first_x, fy, 30.0, 30.0).trimmed(0.7), line(3.5), solid(red().fade(1.0 - go))).rotate(t / 180.0, about=.Some(pt(first_x, fy)))
+            chip(1060.0, under(0), "first request waits", color=red(), size=24.0, icon=.Dot, amount=sc.b(2, d=300.0, len=400.0) * (1.0 - go))
+            traffic(t, 0, go)
+            traffic(t, 1, sc.b(4, d=700.0))
+            traffic(t, 2, sc.b(6, d=700.0))
+            # the stamps: lane 1's came from 3.3
+            sc.el("stamp", stamp_area(s1x, s1y, 110.0), stamp(sc.p, s1x, s1y, 110.0, lift=70.0 * (1.0 - settle(sc.lin(1, len=450.0)))))
+            stamp(sc.p, s2x, s2y, 110.0, lift=150.0 * (1.0 - settle(sc.lin(4, len=450.0)))).opacity(clamp01(sc.lin(4, len=450.0) * 4.0))
+            stamp(sc.p, s3x, s3y, 110.0, lift=150.0 * (1.0 - settle(sc.lin(6, len=450.0)))).opacity(clamp01(sc.lin(6, len=450.0) * 4.0))
+            burst(s1x, s1y + 20.0, 90.0, sc.lin(1, d=380.0, len=600.0))
+            burst(s2x, s2y + 20.0, 90.0, sc.lin(4, d=380.0, len=600.0))
+            burst(s3x, s3y + 20.0, 90.0, sc.lin(6, d=380.0, len=600.0))
+            # Cloudflare Workers: no new Function while handling a request
+            workers := group:
+                tile_logo(sc.l.ring[3], M, 818.0, 64.0)
+                text_at("Cloudflare Workers: no new Function while handling a request", M + 88.0, 850.0, size=28.0, weight=600.0, color=ink())
+            workers.translate(0.0, 16.0 * (1.0 - cf)).opacity(cf)
+            # the stamp in lane 1 can't run there: a red cross badge lands on it
+            no := settle(sc.lin(7, d=150.0, len=450.0))
+            icon_at(.Cross, s1x, s1y + 6.0, 30.0, red()).scale(lerp(1.6, 1.0, no), about=.Some(pt(s1x, s1y + 6.0))).opacity(clamp01(no * 3.0))
+            lane_end := xs[3] + ws[3] - 12.0
+            ok_w := chip_w("on Workers", size=24.0, icon=.Check)
+            chip(lane_end - ok_w, under(0), "on Workers", color=mint().mix(ink(), 0.2), size=24.0, icon=.Check, amount=sc.b(7, d=300.0, len=500.0))
+            chip(lane_end - ok_w, under(1), "on Workers", color=mint().mix(ink(), 0.2), size=24.0, icon=.Check, amount=sc.b(7, d=450.0, len=500.0))
+            # what we measured: medians of 30 cold runs of the store app, Elysia
+            # 2.0.0-rc.9 on Bun 1.4.5 (scripts/bench, docs/research/measurements.md)
+            measured(1060.0, under(0), "first request: +6 ms", sc.b(8, len=500.0))
+            measured(790.0, under(1), "startup: +8 ms", sc.b(8, d=150.0, len=500.0))
+            measured(520.0, under(2), "build: +37 ms", sc.b(8, d=300.0, len=500.0))
+            text_at("median of 30 runs · Bun 1.4.5 · MacBook Pro, M3 Max", lane_end - width_of("median of 30 runs · Bun 1.4.5 · MacBook Pro, M3 Max", 24.0, weight=500.0), 936.0, size=24.0, weight=500.0, color=body()).opacity(sc.b(8, d=400.0, len=500.0))
+    Scene { name: "3.4 When the function is built", anchors: [("title", title_area()), ("stamp", stamp_area(1302.0, 322.0, 110.0))], draw }
+
+# ---------------------------------------------------------------- 3.5 The honest answer
+
+let BASE: f64 = 660.0
+let PX_M: f64 = 160.0
+let BAR_W: f64 = 120.0
+
+fn bar_x(i: i64) -> f64:
+    170.0 + f64(i) * 164.0
+
+## Each runtime's colour, for its plate.
+fn runtime_color(rt: string) -> Color:
+    if rt == "Rust":
+        hex("#9A4A24")
+    else if rt == "Bun":
+        hex("#8A6A3A")
+    else if rt == "Go":
+        hex("#1C7A93")
+    else if rt == "Node":
+        hex("#1E7F5C")
+    else:
+        hex("#A65A12")
+
+## Where a bar's value sits, centred over it.
+fn value_cy(h: f64) -> f64:
+    BASE - h - 22.0
+
+## One bar of the chart, with its value over it and its logo, name and
+## runtime plate centred under it.
+fn bar(i: i64, h: f64, fill: Color, rim: Color, rim_w: f64, value: string, value_color: Color, value_amount: f64, logo: *Still, lit: f64, name: string, grow: f64, runtime: string, plate: f64, plate_lit: f64) -> Child $ Drawing:
+    x := bar_x(i)
+    cx := x + BAR_W / 2.0
+    pc := runtime_color(runtime)
+    py := BASE + 128.0
+    ph := chip_h(24.0)
+    group:
+        sbar(x, BASE - h, BAR_W, h, fill, rim, rim_w=rim_w, r=16.0)
+        text_c(value, cx, value_cy(h), size=26.0, weight=700.0, font=MONO, color=value_color).opacity(value_amount)
+        tile_logo(logo, cx - 32.0, BASE + 14.0, 64.0, lit=lit).opacity(grow)
+        text_c(name, cx, BASE + 104.0, size=26.0, weight=600.0, color=ink()).opacity(grow)
+        rect(x + 6.0, py, BAR_W - 12.0, ph, pc.fade(0.35 * plate_lit * plate), radius=ph / 2.0).look(blur(10.0))
+        chip(x + 6.0, py, runtime, color=pc, size=24.0, weight=700.0, amount=plate, w=BAR_W - 12.0)
+        stroke(rounded_rect(x + 6.0, py, BAR_W - 12.0, ph, radius=ph / 2.0), line(2.4), solid(pc.fade(plate_lit * plate)))
+
+## How far ahead Elysia is, as a chip over bar `i` (of value `val`).
+fn ahead(i: i64, val: f64, words: string, color: Color, amount: f64) -> Child $ Drawing:
+    chip_c(bar_x(i) + BAR_W / 2.0, value_cy(val * PX_M) - 48.0, words, color=color.mix(ink(), 0.25), size=28.0, amount=amount)
+
+## Beats (el-029): 0 "now" the rumour's bar and stamp; 1 "actual" the real
+## chart, the stamp peels; 2 "Axum" on top; 3 "second" Elysia; 4 "beat" the
+## Go and Java frameworks; 5 "Rocket"; 6 "half" true; 7 "headline" Express
+## and Fastify; 8 "Node" the runtimes; 9 "gap"; 10 "predates" the dates; 11
+## "release" the quote. The chart keeps the seven frameworks the narration
+## names, from the ten Elysia's homepage charts (Hono, Fiber and Gin left
+## out), in the same order.
+pub fn honest() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        names := ["Axum", "Elysia", "Echo", "Fastify", "Rocket", "Spring", "Express"]
+        logos := [sc.l.rust, sc.l.elysia, sc.l.go, sc.l.fastify, sc.l.rust, sc.l.java, sc.l.express]
+        vals := [2.71, 1.84, 0.86, 0.84, 0.54, 0.33, 0.22]
+        labels := ["2.71M", "1.84M", "0.86M", "0.84M", "0.54M", "0.33M", "0.22M"]
+        runtimes := ["Rust", "Bun", "Go", "Node", "Rust", "Java", "Node"]
+        real := sc.b(1, d=200.0, len=1300.0)
+        peel := sc.b(1, len=900.0)
+        axum := sc.b(2, len=500.0)
+        second := sc.b(3, len=500.0)
+        beaten := sc.b(4, len=600.0)
+        rocket := sc.b(5, len=600.0)
+        headline := sc.b(7, len=600.0)
+        plates := sc.b(8, len=700.0)
+        gap := sc.b(9, len=600.0)
+        ey := BASE - lerp(450.0, vals[1] * PX_M, real)
+        march := frac(sc.t() / 900.0) * 15.0
+        group:
+            title(&sc, "The honest answer")
+            card(M, 180.0, 1250.0, 790.0)
+            text("TechEmpower Round 23 · JSON serialization · requests per second", size=24.0, weight=600.0, font=SANS, color=body()).translate(150.0, 912.0).opacity(peel)
+            stroke(Outline {}.move_to(150.0, BASE).line_to(1320.0, BASE), line(1.5), solid(hair()))
+            # Elysia's height, carried across the chart
+            stroke(Outline {}.move_to(150.0 - march, ey).line_to(1320.0, ey), dashed(2.0, on=8.0, off=7.0), solid(gold().fade(0.8 * second)))
+            for i in 0..7:
+                grow := if i == 1: 1.0 else: sc.b(1, d=150.0 + f64(i) * 110.0, len=700.0)
+                h := if i == 1: BASE - ey else: vals[i] * PX_M * grow
+                go_java := i == 2 || i == 5
+                headl := i == 3 || i == 6
+                grey := hex("#D6D0E6")
+                fill := if i == 1:
+                    gold()
+                else if i == 0:
+                    grey.mix(hex("#F2BACB"), axum)
+                else if i == 4:
+                    grey.mix(hex("#A9DDBB"), rocket)
+                else if go_java:
+                    grey.mix(hex("#A9DDBB"), beaten)
+                else:
+                    grey
+                edge := hex("#C2BAD8")
+                rim := if i == 1: gold().mix(ink(), 0.12) else if i == 0: edge.mix(rose(), axum) else if i == 4: edge.mix(mint(), rocket) else if go_java: edge.mix(mint(), beaten) else if headl: edge.mix(gold(), headline) else: edge
+                bar(i64(i), h, fill, rim, 1.4 + (if i == 4: rocket else: 0.0), labels[i], if i == 1: gold().mix(ink(), 0.4) else: body(), if i == 1: second else: sc.b(1, d=700.0 + f64(i) * 110.0), logos[i], if i == 1: 1.0 else: 0.0, names[i], grow, runtimes[i], clamp01(plates * 3.0 - f64(i) * 0.25), if i == 1: gap else: 0.0)
+            # how far ahead, where the script says it
+            ahead(4, 0.54, "3.4×", mint(), sc.b(5, d=300.0, len=500.0))
+            ahead(3, 0.84, "2.2×", gold(), headline)
+            ahead(6, 0.22, "8.2×", gold(), sc.b(7, d=250.0, len=600.0))
+            # the rumour's stamp peels off
+            rumour_stamp(lerp(560.0, 900.0, peel), lerp(300.0, 60.0, peel), 1.0).rotate(0.5 * peel, about=.Some(pt(560.0, 300.0))).opacity(1.0 - peel)
+            # the right column
+            note("“beats Rust”: half true", 1410.0, 186.0, rose(), size=28.0, amount=sc.b(6, len=500.0))
+            gap_words := group:
+                text_at("part of that gap is Bun,", 1414.0, 284.0, size=28.0, weight=500.0, color=ink())
+                text_at("not Elysia", 1414.0, 322.0, size=28.0, weight=500.0, color=ink())
+            gap_words.opacity(gap)
+            right_dates(sc.b(10, len=600.0))
+            quote(sc.b(11, len=700.0))
+    Scene { name: "3.5 The honest answer", anchors: [("title", title_area())], draw }
+
+## The chart's date, before Elysia 2.
+fn right_dates(amount: f64) -> Child $ Drawing:
+    y := 400.0
+    xa := 1414.0 + sans_w("Feb 2025", 26.0) / 2.0
+    xb := 1816.0 - sans_w("Elysia 2", 26.0, weight=700.0) / 2.0
+    shown := group:
+        stroke(Outline {}.move_to(1414.0, y).line_to(1816.0, y), line(2.0), solid(hair().mix(muted(), 0.25)))
+        stroke(Outline {}.move_to(xa + 16.0, y).line_to(xb - 18.0, y), line(2.0), solid(gold().fade(0.5)))
+        node(xa, y, 10.0, lilac())
+        text_c("Feb 2025", xa, y + 36.0, size=26.0, weight=600.0, color=body())
+        text_c("this chart", xa, y + 68.0, size=24.0, weight=500.0, color=muted())
+        node(xb, y, 13.0, gold()).look(glow(12.0, strength=0.7))
+        text_c("Elysia 2", xb, y + 36.0, size=26.0, weight=700.0, color=gold().mix(ink(), 0.35))
+    shown.opacity(amount)
+
+## The release notes' line.
+fn quote(amount: f64) -> Child $ Drawing:
+    y := 510.0
+    shown := group:
+        shadow(1410.0, y, 410.0, 380.0, r=16.0)
+        path(rounded_rect(1410.0, y, 410.0, 380.0, radius=16.0), linear(0.0, y, 0.0, y + 380.0, [hex("#FFFBF2"), hex("#FFF4DE")]))
+        stroke(rounded_rect(1414.0, y + 4.0, 402.0, 372.0, radius=12.0), line(1.0), solid(Color::white().fade(0.9)))
+        stroke(rounded_rect(1410.0, y, 410.0, 380.0, radius=16.0), line(1.5), solid(cream_edge()))
+        rect(1410.0, y + 28.0, 4.0, 324.0, gold().fade(0.7), radius=2.0)
+        text("“", size=70.0, weight=500.0, font=SERIF, color=gold()).translate(1434.0, y + 6.0)
+        text("not better performance, but much lower memory usage and startup times", size=32.0, weight=500.0, font=SERIF, color=ink(), max_width=350.0).translate(1440.0, y + 72.0)
+        stroke(Outline {}.move_to(1440.0, y + 316.0).line_to(1480.0, y + 316.0), line(2.0), solid(gold().fade(0.6)))
+        text_at("Elysia 2 release notes", 1440.0, y + 344.0, size=24.0, weight=600.0, color=body())
+    shown.translate(0.0, 40.0 * (1.0 - amount)).opacity(amount)
+
+# ---------------------------------------------------------------- 3.6 Fast, with costs
+
+## A laptop fan: blades turning in a recessed round housing.
+fn fan(cx: f64, cy: f64, r: f64, turn: f64, color: Color) -> Child $ Drawing:
+    rr := r * 1.25
+    group:
+        circle(cx, cy + 2.0, rr, hex("#4B3F7A").fade(0.12)).look(blur(4.0))
+        path(ellipse(cx, cy, rr, rr), linear(0.0, cy - rr, 0.0, cy + rr, [hex("#ECE9F3"), hex("#F8F7FB")]))
+        stroke(ellipse(cx, cy, rr, rr), line(1.3), solid(hair().mix(color, 0.3)))
+        blades := group:
+            for i in 0..3:
+                path(ellipse(cx, cy - r * 0.5, r * 0.26, r * 0.52), linear(cx - r * 0.26, 0.0, cx + r * 0.26, 0.0, [color.mix(Color::white(), 0.3), color])).rotate(f64(i) * 2.094, about=.Some(pt(cx, cy)))
+            circle(cx, cy, r * 0.2, Color::white())
+            stroke(ellipse(cx, cy, r * 0.2, r * 0.2), line(1.2), solid(color))
+        blades.rotate(turn, about=.Some(pt(cx, cy)))
+
+let BR_X: f64 = 820.0
+let BR_Y: f64 = 610.0
+let BR_K: f64 = 0.94
+
+fn promises_area() -> Area:
+    area(BR_X, BR_Y, 1150.0 * BR_K, 1150.0 * BR_K * 316.0 / 1282.0)
+
+## Beats (el-030): 0 "and all that magic"; 1 "throws" a stack trace; 2
+## "generated" it points into the generated function; 3 "actual" not your
+## file; 4 "type" type inference piles into the editor; 5 "slow" the check
+## slows; 6 "fan"; 7 "fast" the verdict and the branch; 8 "Rocket" yes; 9
+## "Axum" no; 10 "promise" bud 3 blooms, with an asterisk.
+pub fn costs() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        t := sc.t()
+        trace := [("Error: out of stock", red()), ("    at route (eval:14:9)", rose()), ("    at handle (elysia)", muted())]
+        shown_lines := [for i in 0..3 => if sc.on(1) && sc.since(1) > f64(i) * 260.0: trace[i] else: ("", muted())]
+        types := sc.b(4, len=600.0)
+        piles := 4.0 + 10.0 * clamp01(sc.since(4) / 4500.0)
+        slow := sc.since(5).max(0.0)
+        spin := 0.009 * t - 0.0072 * slow
+        fan_turn := 0.03 * t + 0.11 * sc.since(6).max(0.0)
+        rest := 1.0 - 0.7 * sc.b(7, len=700.0)
+        verdict := sc.b(7, len=600.0)
+        group:
+            title(&sc, "Fast, with costs")
+            left := group:
+                terminal(M, 190.0, 700.0, 200.0, shown_lines.clone(), size=30.0).opacity(sc.b(1, len=400.0))
+                arrow(720.0, 300.0, 892.0, 252.0, gold(), t=sc.b(2, len=600.0), width=2.5)
+                gen := group:
+                    card(900.0, 214.0, 520.0, 90.0)
+                    src(926.0, 236.0, "function route(c) {…}", size=34.0)
+                    chip(1420.0 - chip_w("generated", size=24.0, icon=.Dot), 214.0 - chip_h(24.0) / 2.0, "generated", color=gold().mix(ink(), 0.3), size=24.0, icon=.Dot)
+                gen.opacity(sc.b(2, d=300.0, len=500.0))
+                yours := group:
+                    path(rounded_rect(900.0, 330.0, 420.0, 80.0, radius=14.0), linear(0.0, 330.0, 0.0, 410.0, [Color::white().fade(0.85), hex("#F4F2F9").fade(0.85)]))
+                    stroke(rounded_rect(900.0, 330.0, 420.0, 80.0, radius=14.0), dashed(1.6), solid(muted()))
+                    text_at("cart.ts (yours)", 926.0, 370.0, size=32.0, weight=500.0, font=MONO, color=body())
+                yours.opacity(sc.b(3, len=500.0))
+                stroke(Outline {}.move_to(720.0, 318.0).quad_to(800.0, 360.0, 856.0, 364.0).trimmed(sc.b(3, d=200.0, len=500.0)), dashed(2.0), solid(red().fade(0.7)))
+                miss := settle(sc.lin(3, d=650.0, len=400.0))
+                icon_at(.Cross, 874.0, 366.0, 14.0, red()).scale(lerp(1.6, 1.0, miss), about=.Some(pt(874.0, 366.0))).opacity(clamp01(miss * 3.0))
+                # the editor, under all that type inference
+                ed := group:
+                    card(M, 450.0, 700.0, 400.0)
+                    circle(M + 26.0, 474.0, 6.0, hex("#F3B6C8"))
+                    circle(M + 46.0, 474.0, 6.0, hex("#F5DDA6"))
+                    circle(M + 66.0, 474.0, 6.0, hex("#BCE8D4"))
+                    text_at("editor", M + 90.0, 474.0, size=24.0, weight=600.0, font=MONO, color=muted())
+                    stroke(Outline {}.move_to(M + 1.0, 500.0).line_to(M + 699.0, 500.0), line(1.0), solid(hair()))
+                    for r in 0..5:
+                        y := 530.0 + f64(r) * 40.0
+                        rect(M + 30.0 + f64(r % 2) * 30.0, y, 160.0 + f64((r * 73) % 5) * 60.0, 14.0, lilac().fade(0.45), radius=7.0)
+                        rect(M + 230.0 + f64((r * 37) % 3) * 70.0, y, 90.0 + f64(r % 3) * 30.0, 14.0, (if r % 2 == 0: rose() else: blue()).fade(0.35), radius=7.0)
+                    checking := sc.b(5, len=400.0)
+                    stroke(ellipse(M + 60.0, 790.0, 20.0, 20.0), line(5.0), solid(blue().fade(0.15 * checking)))
+                    stroke(ellipse(M + 60.0, 790.0, 20.0, 20.0).trimmed(0.7), line(5.0), solid(blue())).rotate(spin, about=.Some(pt(M + 60.0, 790.0))).opacity(checking)
+                    text_at("Checking types", M + 96.0, 790.0, size=28.0, weight=500.0, color=ink()).opacity(checking)
+                    for d in 0..3:
+                        circle(M + 96.0 + sans_w("Checking types", 28.0, weight=500.0) + 10.0 + f64(d) * 12.0, 798.0, 3.0, ink().fade(checking * (if frac(t / 1200.0) * 3.0 > f64(d): 1.0 else: 0.15)))
+                    fan(M + 652.0, 474.0, 17.0, fan_turn, muted())
+                ed.opacity(types)
+                for w in 0..14:
+                    if f64(w) < piles:
+                        wy := 470.0 + f64(w) * 29.0
+                        ty := 560.0 + f64(w % 5) * 40.0
+                        o := Outline {}.move_to(1010.0, wy).quad_to(910.0, wy, 815.0, ty)
+                        stroke(o.trimmed(clamp01(piles - f64(w))), dashed(1.6), solid(blue().fade(0.55 * types)))
+                        f := frac(t / 1300.0 + f64(w) * 0.17)
+                        circle(lerp(1010.0, 815.0, f), lerp(wy, ty, f * f), 4.0, blue().fade(0.8 * types))
+                note("your laptop fan: has opinions", M + 290.0, 868.0, muted(), size=26.0, amount=sc.b(6, d=200.0, len=500.0))
+            left.opacity(rest)
+            # the verdict
+            text("Fast? Yes.", size=60.0, weight=500.0, font=SERIF, color=ink()).translate(1460.0, 180.0 + 16.0 * (1.0 - verdict)).opacity(verdict)
+            vw := chip_w("Rocket: beaten", size=30.0, icon=.Check).max(chip_w("Axum: not beaten", size=30.0, icon=.Cross))
+            chip(1460.0, 284.0, "Rocket: beaten", color=mint().mix(ink(), 0.2), size=30.0, icon=.Check, amount=sc.b(8, len=500.0), w=vw)
+            chip(1460.0, 284.0 + chip_h(30.0) + 14.0, "Axum: not beaten", color=red(), size=30.0, icon=.Cross, amount=sc.b(9, len=500.0), w=vw)
+            sc.el("promises", promises_area(), promises(sc.p, BR_X, BR_Y, [1.0, 1.0, sc.b(10, len=1400.0)], stars=[false, true, true], k=BR_K, amount=verdict))
+    Scene { name: "3.6 Fast, with costs", anchors: [("title", title_area()), ("promises", promises_area())], draw }

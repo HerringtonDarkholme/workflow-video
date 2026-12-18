@@ -195,13 +195,13 @@ pub struct Sketch:
 impl Sketch:
     ## A filled part.
     pub fn fill(&mut self, shape: Outline, paint: Paint, m: Mat) -> void:
-        self.albedo.push(Node::path(shape, paint))
-        self.relief.push(Node::path(shape, .Solid(relief(m))))
+        self.albedo.push(Node::path(shape.clone(), paint))
+        self.relief.push(Node::path(shape.clone(), .Solid(relief(m))))
 
     ## A stroked part: a wire, a handle, a rod.
     pub fn line(&mut self, shape: Outline, style: StrokeStyle, color: Color, m: Mat) -> void:
-        self.albedo.push(Node::stroke(shape, style, .Solid(color)))
-        self.relief.push(Node::stroke(shape, style, .Solid(relief(m))))
+        self.albedo.push(Node::stroke(shape.clone(), style.clone(), .Solid(color)))
+        self.relief.push(Node::stroke(shape.clone(), style.clone(), .Solid(relief(m))))
 
     ## Marks printed on a surface: color only.
     pub fn print(&mut self, shape: Outline, color: Color) -> void:

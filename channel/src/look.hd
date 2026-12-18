@@ -179,8 +179,8 @@ pub fn hatch(
 ## A lit edge: a soft glow under a crisp line.
 pub fn lit(outline: Outline, color: Color, width: f64 = 1.5, bloom: f64 = 0.7) -> Child $ Drawing:
     group:
-        stroke(outline, line(width + 2.0), solid(color.fade(0.5))).look(glow(10.0, strength=bloom))
-        stroke(outline, line(width), solid(color))
+        stroke(outline.clone(), line(width + 2.0), solid(color.fade(0.5))).look(glow(10.0, strength=bloom))
+        stroke(outline.clone(), line(width), solid(color))
 
 ## An edge lit only near (cx, cy): bright at that corner, falling off over
 ## `r`, with a glow under it.
@@ -194,9 +194,9 @@ pub fn lit_at(
     bloom: f64 = 0.8,
 ) -> Child $ Drawing:
     group:
-        stroke(outline, line(width + 3.0), falloff(cx, cy, r, color.fade(0.6)))
+        stroke(outline.clone(), line(width + 3.0), falloff(cx, cy, r, color.fade(0.6)))
             .look(glow(12.0, strength=bloom))
-        stroke(outline, line(width), falloff(cx, cy, r, color))
+        stroke(outline.clone(), line(width), falloff(cx, cy, r, color))
 
 ## Bright solid caps on a box's cut corners: a short thick stroke along
 ## each chamfer and a little way along both edges, glowing. The detail
@@ -223,8 +223,8 @@ pub fn caps(
                     .line_to(x, y + tl)
                     .line_to(x + tl, y)
                     .line_to(x + tl + len, y),
-                s,
-                p,
+                s.clone(),
+                p.clone(),
             )
                 .look(glow(7.0, strength=0.8))
         if tr > 0.0:
@@ -233,8 +233,8 @@ pub fn caps(
                     .line_to(x + w - tr, y)
                     .line_to(x + w, y + tr)
                     .line_to(x + w, y + tr + len),
-                s,
-                p,
+                s.clone(),
+                p.clone(),
             )
                 .look(glow(7.0, strength=0.8))
         if br > 0.0:
@@ -243,8 +243,8 @@ pub fn caps(
                     .line_to(x + w, y + h - br)
                     .line_to(x + w - br, y + h)
                     .line_to(x + w - br - len, y + h),
-                s,
-                p,
+                s.clone(),
+                p.clone(),
             )
                 .look(glow(7.0, strength=0.8))
         if bl > 0.0:
@@ -253,8 +253,8 @@ pub fn caps(
                     .line_to(x + bl, y + h)
                     .line_to(x, y + h - bl)
                     .line_to(x, y + h - bl - len),
-                s,
-                p,
+                s.clone(),
+                p.clone(),
             )
                 .look(glow(7.0, strength=0.8))
 
@@ -271,12 +271,12 @@ pub fn glass(
 ) -> Child $ Drawing:
     reach := if w > h: w else: h
     group:
-        path(shape, solid(deep().fade(0.88)))
-        path(shape, linear(x, y, x, y + h, [color.fade(0.2 * level), color.fade(0.06 * level)]))
-        path(shape, radial(x, y, reach * 0.8 + 60.0, [color.fade(0.16 * level), color.fade(0.0)]))
-        edge := stroke(shape, line(if h < 80.0: 10.0 else: 18.0), solid(color.fade(0.16 * level)))
+        path(shape.clone(), solid(deep().fade(0.88)))
+        path(shape.clone(), linear(x, y, x, y + h, [color.fade(0.2 * level), color.fade(0.06 * level)]))
+        path(shape.clone(), radial(x, y, reach * 0.8 + 60.0, [color.fade(0.16 * level), color.fade(0.0)]))
+        edge := stroke(shape.clone(), line(if h < 80.0: 10.0 else: 18.0), solid(color.fade(0.16 * level)))
             .look(glow(12.0, strength=0.6))
-        edge.clip_path(shape)
+        edge.clip_path(shape.clone())
 
 ## The shared material every element is drawn in, after the worker card on
 ## the style board: glass, a lit edge (dashed when the thing hasn't happened
@@ -300,12 +300,12 @@ pub fn plate(
     shape := cut(x, y, w, h, tl=tl, tr=tr, br=br, bl=bl)
     i := 5.0
     group:
-        glass(shape, x, y, w, h, color, level=level)
+        glass(shape.clone(), x, y, w, h, color, level=level)
         if dash:
-            stroke(shape, dashed(edge, 8.0, 6.0), solid(color.fade(0.9 * level)))
+            stroke(shape.clone(), dashed(edge, 8.0, 6.0), solid(color.fade(0.9 * level)))
                 .look(glow(8.0, strength=0.6 * level))
         else:
-            lit(shape, color.fade(0.4 + 0.55 * level), width=edge, bloom=0.8 * level)
+            lit(shape.clone(), color.fade(0.4 + 0.55 * level), width=edge, bloom=0.8 * level)
         if h > 40.0:
             stroke(
                 cut(
@@ -399,10 +399,10 @@ pub fn brackets(
     s := line(width)
     p := solid(color)
     group:
-        stroke(Outline {}.move_to(l, t + len).line_to(l, t).line_to(l + len, t), s, p)
-        stroke(Outline {}.move_to(r - len, t).line_to(r, t).line_to(r, t + len), s, p)
-        stroke(Outline {}.move_to(r, b - len).line_to(r, b).line_to(r - len, b), s, p)
-        stroke(Outline {}.move_to(l + len, b).line_to(l, b).line_to(l, b - len), s, p)
+        stroke(Outline {}.move_to(l, t + len).line_to(l, t).line_to(l + len, t), s.clone(), p.clone())
+        stroke(Outline {}.move_to(r - len, t).line_to(r, t).line_to(r, t + len), s.clone(), p.clone())
+        stroke(Outline {}.move_to(r, b - len).line_to(r, b).line_to(r - len, b), s.clone(), p.clone())
+        stroke(Outline {}.move_to(l + len, b).line_to(l, b).line_to(l, b - len), s.clone(), p.clone())
 
 # ---------------------------------------------------------------- stage
 
@@ -481,7 +481,7 @@ pub fn screen_frame(
     outer := inner()
     group:
         # layered hairlines
-        stroke(outer, line(1.0), solid(sky().fade(0.22)))
+        stroke(outer.clone(), line(1.0), solid(sky().fade(0.22)))
         stroke(
             Outline {}.move_to(660.0, 68.0)
                 .line_to(W - o - 44.0, 68.0)
@@ -499,11 +499,11 @@ pub fn screen_frame(
             solid(sky().fade(0.09)),
         )
         # selectively lit corners
-        lit_at(outer, o, o, 560.0, mint())
-        lit_at(outer, W - o, 60.0, 340.0, magenta(), bloom=0.6)
-        lit_at(outer, W - o, H - o, 460.0, magenta())
-        lit_at(outer, o, H - o, 300.0, mint())
-        lit_at(outer, 960.0, H - o, 160.0, violet(), width=1.5, bloom=0.5)
+        lit_at(outer.clone(), o, o, 560.0, mint())
+        lit_at(outer.clone(), W - o, 60.0, 340.0, magenta(), bloom=0.6)
+        lit_at(outer.clone(), W - o, H - o, 460.0, magenta())
+        lit_at(outer.clone(), o, H - o, 300.0, mint())
+        lit_at(outer.clone(), 960.0, H - o, 160.0, violet(), width=1.5, bloom=0.5)
         # the chapter tab
         tab := Outline {}.move_to(o, 96.0)
             .line_to(o, 50.0)
@@ -672,21 +672,21 @@ pub fn panel(
     shape := cut(x, y, w, h, tl=c, br=c)
     reach := if w < h: w else: h
     group:
-        path(shape, solid(deep().fade(0.86)))
+        path(shape.clone(), solid(deep().fade(0.86)))
             .look(shadow(Point { x: 0.0, y: 20.0 }, 44.0, Color { r: 0.0, g: 0.0, b: 0.0, a: 0.6 }))
         path(
-            shape,
+            shape.clone(),
             linear(x, y, x + w * 0.3, y + h, [color.fade(fill * 1.8), color.fade(fill * 0.3)]),
         )
-        stroke(shape, line(1.0), solid(color.fade(0.3)))
+        stroke(shape.clone(), line(1.0), solid(color.fade(0.3)))
         stroke(
             cut(x + 6.0, y + 6.0, w - 12.0, h - 12.0, tl=c - 2.5, br=c - 2.5),
             line(1.0),
             solid(color.fade(0.09)),
         )
-        lit_at(shape, x, y, reach * 1.1 + 120.0, color)
-        lit_at(shape, x + w, y + h, reach * 0.5 + 40.0, color.fade(0.7), width=1.5, bloom=0.5)
-        path(shape, radial(x, y, reach * 0.8 + 80.0, [color.fade(fill * 1.6), color.fade(0.0)]))
+        lit_at(shape.clone(), x, y, reach * 1.1 + 120.0, color)
+        lit_at(shape.clone(), x + w, y + h, reach * 0.5 + 40.0, color.fade(0.7), width=1.5, bloom=0.5)
+        path(shape.clone(), radial(x, y, reach * 0.8 + 80.0, [color.fade(fill * 1.6), color.fade(0.0)]))
         caps(x, y, w, h, color.mix(fg(), 0.25), tl=c, len=18.0)
         caps(x, y, w, h, color.mix(fg(), 0.25).fade(0.7), br=c, len=14.0)
         rect(x + w - 150.0, y - 2.0, 54.0, 4.0, color.fade(0.85))
@@ -732,20 +732,20 @@ pub fn tab_panel(
         .line_to(x, y + 18.0)
         .close()
     group:
-        path(shape, solid(deep().fade(0.85)))
+        path(shape.clone(), solid(deep().fade(0.85)))
             .look(shadow(Point { x: 0.0, y: 18.0 }, 40.0, Color { r: 0.0, g: 0.0, b: 0.0, a: 0.5 }))
-        glass(shape, x, y, w, h, color, level=0.8)
+        glass(shape.clone(), x, y, w, h, color, level=0.8)
         # the header tab, filled brighter, with a hairline under it
-        path(head, linear(x, y, x + tw + th, y, [color.fade(0.3), color.fade(0.12)]))
+        path(head.clone(), linear(x, y, x + tw + th, y, [color.fade(0.3), color.fade(0.12)]))
         stroke(
             Outline {}.move_to(x + 4.0, y + th).line_to(x + tw + th, y + th),
             line(1.0),
             solid(color.fade(0.55)),
         )
         stroke(tab_shape(x, y, w, h, tw, th, 6.0), line(1.0), solid(color.fade(0.13)))
-        lit_at(shape, x, y, w * 0.5 + 200.0, color)
-        lit_at(shape, x + w, y + h, 300.0, color.fade(0.7), width=1.5, bloom=0.5)
-        stroke(shape, line(1.0), solid(color.fade(0.3)))
+        lit_at(shape.clone(), x, y, w * 0.5 + 200.0, color)
+        lit_at(shape.clone(), x + w, y + h, 300.0, color.fade(0.7), width=1.5, bloom=0.5)
+        stroke(shape.clone(), line(1.0), solid(color.fade(0.3)))
         caps(x, y, w, h, color.mix(fg(), 0.25), tl=18.0, bl=26.0, len=18.0)
         caps(x, y + th, w, h - th, color.mix(fg(), 0.25).fade(0.8), br=26.0, len=18.0)
         label(title, color=fg().fade(0.95), size=19.0).translate(x + 40.0, y + 9.0)
@@ -924,7 +924,7 @@ pub fn arrow(
     uy := dy / len
     group:
         if drawn > 0.01:
-            stroke(Outline {}.move_to(x1, y1).line_to(xe, ye), style, solid(color))
+            stroke(Outline {}.move_to(x1, y1).line_to(xe, ye), style.clone(), solid(color))
         if drawn > 0.98:
             head := Outline {}.move_to(x2 - ux * 14.0 - uy * 8.0, y2 - uy * 14.0 + ux * 8.0)
                 .line_to(x2, y2)
@@ -963,43 +963,43 @@ pub fn draw_icon(name: string, cx: f64, cy: f64, r: f64, color: Color) -> Child 
     p := solid(color)
     group:
         if name == "doc":
-            stroke(cut(cx - r * 0.75, cy - r, r * 1.5, r * 2.0, tr=r * 0.5), s, p)
+            stroke(cut(cx - r * 0.75, cy - r, r * 1.5, r * 2.0, tr=r * 0.5), s.clone(), p.clone())
             for k in 0..3:
                 stroke(
                     Outline {}.move_to(cx - r * 0.4, cy - r * 0.15 + f64(k) * r * 0.4)
                         .line_to(cx + r * 0.4, cy - r * 0.15 + f64(k) * r * 0.4),
-                    s,
-                    p,
+                    s.clone(),
+                    p.clone(),
                 )
         else if name == "card":
-            stroke(rounded_rect(cx - r, cy - r * 0.7, r * 2.0, r * 1.4, 3.0), s, p)
-            stroke(Outline {}.move_to(cx - r, cy - r * 0.25).line_to(cx + r, cy - r * 0.25), s, p)
+            stroke(rounded_rect(cx - r, cy - r * 0.7, r * 2.0, r * 1.4, 3.0), s.clone(), p.clone())
+            stroke(Outline {}.move_to(cx - r, cy - r * 0.25).line_to(cx + r, cy - r * 0.25), s.clone(), p.clone())
             stroke(
                 Outline {}.move_to(cx - r * 0.6, cy + r * 0.3).line_to(cx - r * 0.1, cy + r * 0.3),
-                s,
-                p,
+                s.clone(),
+                p.clone(),
             )
         else if name == "truck":
-            stroke(rounded_rect(cx - r, cy - r * 0.6, r * 1.2, r * 1.1, 2.0), s, p)
+            stroke(rounded_rect(cx - r, cy - r * 0.6, r * 1.2, r * 1.1, 2.0), s.clone(), p.clone())
             stroke(
                 Outline {}.move_to(cx + r * 0.2, cy - r * 0.2)
                     .line_to(cx + r * 0.65, cy - r * 0.2)
                     .line_to(cx + r, cy + r * 0.15)
                     .line_to(cx + r, cy + r * 0.5)
                     .line_to(cx + r * 0.2, cy + r * 0.5),
-                s,
-                p,
+                s.clone(),
+                p.clone(),
             )
-            stroke(ellipse(cx - r * 0.55, cy + r * 0.65, r * 0.22, r * 0.22), s, p)
-            stroke(ellipse(cx + r * 0.6, cy + r * 0.65, r * 0.22, r * 0.22), s, p)
+            stroke(ellipse(cx - r * 0.55, cy + r * 0.65, r * 0.22, r * 0.22), s.clone(), p.clone())
+            stroke(ellipse(cx + r * 0.6, cy + r * 0.65, r * 0.22, r * 0.22), s.clone(), p.clone())
         else if name == "clock":
-            stroke(ellipse(cx, cy, r, r), s, p)
+            stroke(ellipse(cx, cy, r, r), s.clone(), p.clone())
             stroke(
                 Outline {}.move_to(cx, cy - r * 0.55)
                     .line_to(cx, cy)
                     .line_to(cx + r * 0.45, cy + r * 0.2),
-                s,
-                p,
+                s.clone(),
+                p.clone(),
             )
         else if name == "box":
             stroke(
@@ -1010,58 +1010,58 @@ pub fn draw_icon(name: string, cx: f64, cy: f64, r: f64, color: Color) -> Child 
                     .line_to(cx - r * 0.9, cy + r * 0.5)
                     .line_to(cx - r * 0.9, cy - r * 0.5)
                     .close(),
-                s,
-                p,
+                s.clone(),
+                p.clone(),
             )
             stroke(
                 Outline {}.move_to(cx - r * 0.9, cy - r * 0.5)
                     .line_to(cx, cy)
                     .line_to(cx + r * 0.9, cy - r * 0.5),
-                s,
-                p,
+                s.clone(),
+                p.clone(),
             )
-            stroke(Outline {}.move_to(cx, cy).line_to(cx, cy + r), s, p)
+            stroke(Outline {}.move_to(cx, cy).line_to(cx, cy + r), s.clone(), p.clone())
         else if name == "db":
-            stroke(ellipse(cx, cy - r * 0.6, r * 0.85, r * 0.3), s, p)
+            stroke(ellipse(cx, cy - r * 0.6, r * 0.85, r * 0.3), s.clone(), p.clone())
             stroke(
                 Outline {}.move_to(cx - r * 0.85, cy - r * 0.6)
                     .line_to(cx - r * 0.85, cy + r * 0.6),
-                s,
-                p,
+                s.clone(),
+                p.clone(),
             )
             stroke(
                 Outline {}.move_to(cx + r * 0.85, cy - r * 0.6)
                     .line_to(cx + r * 0.85, cy + r * 0.6),
-                s,
-                p,
+                s.clone(),
+                p.clone(),
             )
             stroke(
                 Outline {}.move_to(cx - r * 0.85, cy + r * 0.6)
                     .quad_to(cx, cy + r * 1.05, cx + r * 0.85, cy + r * 0.6),
-                s,
-                p,
+                s.clone(),
+                p.clone(),
             )
             stroke(
                 Outline {}.move_to(cx - r * 0.85, cy).quad_to(cx, cy + r * 0.45, cx + r * 0.85, cy),
-                s,
-                p,
+                s.clone(),
+                p.clone(),
             )
         else if name == "user":
-            stroke(ellipse(cx, cy - r * 0.35, r * 0.4, r * 0.4), s, p)
+            stroke(ellipse(cx, cy - r * 0.35, r * 0.4, r * 0.4), s.clone(), p.clone())
             stroke(
                 Outline {}.move_to(cx - r * 0.8, cy + r)
                     .quad_to(cx, cy - r * 0.1, cx + r * 0.8, cy + r),
-                s,
-                p,
+                s.clone(),
+                p.clone(),
             )
         else if name == "mail":
-            stroke(rounded_rect(cx - r, cy - r * 0.65, r * 2.0, r * 1.3, 3.0), s, p)
+            stroke(rounded_rect(cx - r, cy - r * 0.65, r * 2.0, r * 1.3, 3.0), s.clone(), p.clone())
             stroke(
                 Outline {}.move_to(cx - r, cy - r * 0.6)
                     .line_to(cx, cy + r * 0.1)
                     .line_to(cx + r, cy - r * 0.6),
-                s,
-                p,
+                s.clone(),
+                p.clone(),
             )
         else if name == "play":
             path(
@@ -1069,30 +1069,30 @@ pub fn draw_icon(name: string, cx: f64, cy: f64, r: f64, color: Color) -> Child 
                     .line_to(cx + r, cy)
                     .line_to(cx - r * 0.6, cy + r)
                     .close(),
-                p,
+                p.clone(),
             )
         else if name == "x":
-            stroke(Outline {}.move_to(cx - r, cy - r).line_to(cx + r, cy + r), line(3.0), p)
-            stroke(Outline {}.move_to(cx + r, cy - r).line_to(cx - r, cy + r), line(3.0), p)
+            stroke(Outline {}.move_to(cx - r, cy - r).line_to(cx + r, cy + r), line(3.0), p.clone())
+            stroke(Outline {}.move_to(cx + r, cy - r).line_to(cx - r, cy + r), line(3.0), p.clone())
         else if name == "code":
             stroke(
                 Outline {}.move_to(cx - r * 0.35, cy - r * 0.6)
                     .line_to(cx - r, cy)
                     .line_to(cx - r * 0.35, cy + r * 0.6),
-                s,
-                p,
+                s.clone(),
+                p.clone(),
             )
             stroke(
                 Outline {}.move_to(cx + r * 0.35, cy - r * 0.6)
                     .line_to(cx + r, cy)
                     .line_to(cx + r * 0.35, cy + r * 0.6),
-                s,
-                p,
+                s.clone(),
+                p.clone(),
             )
             stroke(
                 Outline {}.move_to(cx + r * 0.2, cy - r * 0.8).line_to(cx - r * 0.2, cy + r * 0.8),
-                s,
-                p,
+                s.clone(),
+                p.clone(),
             )
         else if name == "bolt":
             path(
@@ -1103,7 +1103,7 @@ pub fn draw_icon(name: string, cx: f64, cy: f64, r: f64, color: Color) -> Child 
                     .line_to(cx + r * 0.6, cy - r * 0.15)
                     .line_to(cx, cy - r * 0.15)
                     .close(),
-                p,
+                p.clone(),
             )
         else if name == "warn":
             stroke(
@@ -1111,20 +1111,20 @@ pub fn draw_icon(name: string, cx: f64, cy: f64, r: f64, color: Color) -> Child 
                     .line_to(cx + r, cy + r * 0.8)
                     .line_to(cx - r, cy + r * 0.8)
                     .close(),
-                s,
-                p,
+                s.clone(),
+                p.clone(),
             )
             rect(cx - 1.0, cy - r * 0.35, 2.0, r * 0.6, color)
             rect(cx - 1.0, cy + r * 0.42, 2.0, 2.5, color)
         else if name == "gear":
-            stroke(ellipse(cx, cy, r * 0.55, r * 0.55), s, p)
+            stroke(ellipse(cx, cy, r * 0.55, r * 0.55), s.clone(), p.clone())
             for k in 0..8:
                 a := f64(k) * 0.7854
                 stroke(
                     Outline {}.move_to(cx + a.cos() * r * 0.62, cy + a.sin() * r * 0.62)
                         .line_to(cx + a.cos() * r, cy + a.sin() * r),
                     line(3.0),
-                    p,
+                    p.clone(),
                 )
 
 # ---------------------------------------------------------------- code
@@ -1253,8 +1253,8 @@ pub fn line_box(
     bw := cols * cell_w(size) + 24.0
     shape := cut(bx, y, bw, cell_h(size), tl=6.0, br=6.0)
     shown := group:
-        path(shape, linear(bx, y, bx + bw, y, [color.fade(fill * 1.6), color.fade(fill * 0.6)]))
-        lit(shape, color.fade(0.9), width=1.5, bloom=0.6)
+        path(shape.clone(), linear(bx, y, bx + bw, y, [color.fade(fill * 1.6), color.fade(fill * 0.6)]))
+        lit(shape.clone(), color.fade(0.9), width=1.5, bloom=0.6)
         rect(bx - 8.0, y + 4.0, 3.0, cell_h(size) - 8.0, color).look(glow(6.0, strength=0.7))
     shown.opacity(amount)
 
@@ -1285,8 +1285,8 @@ pub fn caption_bar(words: string, width: f64 = 1460.0, shown: f64 = 1.0) -> Chil
     h := 84.0
     bar := group:
         shape := cut(x, y, width, h, tl=24.0, br=24.0)
-        path(shape, linear(x, y, x + width, y, [navy().fade(0.95), deep().fade(0.88)]))
-        stroke(shape, line(1.0), solid(sky().fade(0.3)))
+        path(shape.clone(), linear(x, y, x + width, y, [navy().fade(0.95), deep().fade(0.88)]))
+        stroke(shape.clone(), line(1.0), solid(sky().fade(0.3)))
         stroke(
             cut(x + 6.0, y + 6.0, width - 12.0, h - 12.0, tl=20.0, br=20.0),
             line(1.0),

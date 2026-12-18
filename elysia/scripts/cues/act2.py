@@ -1,0 +1,23 @@
+"""Cue words of act2: unit -> [(cue word, nth, scene, beat)]; see scripts/shots.py."""
+S = {
+    "el-018": [("", 0, 40, 0),
+               ("quick", 0, 32, 0), ("compiler", 0, 32, 1), ("wrong", 0, 32, 2), ("before", 0, 32, 3),
+               ("end", 2, 32, 4), ("request", 0, 32, 5), ("handler", 0, 32, 6), ("front", 0, 32, 7),
+               ("mismatches", 0, 32, 8), ("production", 0, 32, 9),
+               ("schema", 0, 17, 0), ("object", 0, 17, 1), ("string", 1, 17, 2), ("number", 0, 17, 3),
+               ("zero", 0, 17, 4), ("once", 0, 17, 5), ("milks", 0, 17, 6), ("four", 0, 17, 7)],
+    "el-019": [("", 0, 18, 0), ("sends", 0, 18, 1), ("free", 0, 18, 2), ("never", 0, 18, 3), ("four", 0, 18, 4),
+               ("problem", 0, 18, 5), ("slash", 0, 18, 6), ("actual", 0, 18, 7), ("goes", 0, 18, 8)],
+    "el-020": [("", 0, 19, 0), ("schema", 0, 19, 1), ("hover", 0, 19, 2), ("typo", 0, 19, 3),
+               ("typescript", 0, 19, 4), ("never", 0, 19, 5)],
+    "el-021": [("", 0, 20, 0), ("client", 0, 20, 1), ("imports", 0, 20, 2), ("none", 0, 20, 3),
+               ("codegen", 0, 20, 4), ("sync", 0, 20, 5), ("api", 0, 20, 6), ("every", 0, 20, 7),
+               ("rename", 0, 20, 8), ("breaks", 0, 20, 9), ("production", 0, 20, 10)],
+    "el-022": [("", 0, 21, 0), ("auth", 0, 21, 1), ("nine", 0, 21, 2), ("validation", 0, 21, 3),
+               ("flow", 0, 21, 4), ("switch", 0, 21, 5), ("narrows", 0, 21, 6)],
+    "el-023": [("", 0, 22, 0), ("openapi", 0, 22, 1), ("routes", 0, 22, 2), ("openapi", 1, 22, 3),
+               ("types", 0, 22, 4), ("stale", 0, 22, 5)],
+    "el-024": [("", 0, 23, 0), ("throw", 0, 23, 1), ("client", 0, 23, 2), ("network", 0, 23, 3),
+               ("five", 0, 23, 4), ("default", 0, 23, 5), ("everything", 0, 23, 6), ("promise", 0, 23, 7),
+               ("kept", 0, 23, 8), ("asterisk", 1, 23, 9)],
+}

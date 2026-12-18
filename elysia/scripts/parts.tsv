@@ -1,0 +1,26 @@
+archway|1024x1536|01-first-route|a small white marble garden archway with an open doorway in the middle, softly lilac-white stone, simple classical mouldings
+ticket|1536x1024|02-context|a blank cream paper ticket, landscape about 3:1, with a perforated tear edge on the right and a fine thin rose border line inside the edge, slightly tilted, plain and empty
+card-7|1024x1024|02-context|a small blank square cream paper card with a faint dashed inner border, plain and empty
+slip-query|1536x1024|02-context|a small blank cream paper slip, landscape about 2:1, with a faint dashed border, plain and empty
+card-headers|1536x1024|02-context|a small cream paper card, landscape about 3:2, with three faint grey ruled lines, like a filled form with no text
+tag-cookie|1536x1024|02-context|a small blank cream paper luggage tag, landscape, with a punched hole on the left, plain and empty
+envelope|1536x1024|02-context|a small closed cream paper envelope seen from the back with its flap, plain, no stamp
+tray|1536x1024|02-context|a long shallow frosted white tray seen slightly from above, with five equal empty compartments in a row and two smaller compartments at the right end, soft lilac-white, wide about 4:1
+wrench|1024x1024|02-context|a small satin gold wrench, upright, slightly tilted
+stamp-status|1024x1024|02-context|a small satin gold rubber stamp with a round knob handle and a rectangular base, upright
+hook|1024x1536|01-first-route|a single slender satin gold hook, J-shaped, with a small ring at the top, no chain and no thread
+balustrade|1536x1024|03-plugin|a low round white marble balustrade ring seen from slightly above, an empty circular enclosure with small balusters and two thin laurel sprigs on its front rail
+medallion|1024x1024|04-macro|a round satin gold medallion seal with a raised rim and a thin laurel wreath around the edge, the centre blank and smooth
+barrier-post|1024x1536|04-macro|a short satin gold barrier post, a vertical cylinder with a rounded cap and a small round hinge near the top, no arm
+barrier-arm|1536x1024|04-macro|a long thin horizontal barrier arm with gold and white diagonal stripes, a round hinge eye at the left end
+mould|1536x1024|05-schema|a rounded rectangular white marble plate seen from slightly above, with one round recessed slot on the left and one square recessed slot on the right, both empty, faint lilac-white veins
+peg-round|1024x1024|05-schema|a short round white marble peg, a cylinder seen from slightly above, plain
+peg-square|1024x1024|05-schema|a short square white marble peg, a square block seen from slightly above, plain
+chute|1536x1024|00-lifecycle|a curved rose-red ribbon chute, a soft trough that drops down from the upper left and curves to exit at the lower right, open at both ends, satin finish
+stamp-new-function|1024x1024|08-function|a satin gold desk stamp with a round knob handle and a wide rectangular base, upright, the base plain and empty
+branch|1536x1024|10-verdict|a slender bare blossom branch, almond or cherry, growing from the lower left to the upper right, thin brown twig with a few small green leaves, no flowers and no buds
+bud-closed|1024x1024|10-verdict|one closed pink blossom bud on a tiny stem stub, upright
+bud-half|1024x1024|10-verdict|one half-open pink blossom bud on a tiny stem stub, petals just parting, upright
+bloom-pink|1024x1024|10-verdict|one fully open pink five-petal blossom with fine yellow stamens, seen from the front
+bloom-white|1024x1024|11-costs|one fully open white five-petal blossom with fine yellow stamens and a faint pink centre, seen from the front
+bloom-folded|1024x1024|11-costs|one open white five-petal blossom with fine yellow stamens, one of its five petals still folded closed, seen from the front

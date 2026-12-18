@@ -1,0 +1,109 @@
+## The generated parts (assets/parts, from scripts/gen_part.sh and
+## scripts/cutout_parts.py): each object alone, cut out, drawn and moved in
+## code. Text on them is drawn in code too.
+
+use dep.nippo.{Child, Drawing, Point, PrepareError, Preparing, Still, prepare_image}
+
+## One part, prepared once, and its natural aspect.
+pub struct Part:
+    pub still: *Still
+
+impl Part:
+    ## Height for a width.
+    pub fn h(&self, w: f64) -> f64:
+        w * (*self.still).height / (*self.still).width
+
+    ## The part `w` wide, centred on (cx, cy), turned by `turn` radians
+    ## and faded to `amount`.
+    pub fn at(&self, cx: f64, cy: f64, w: f64, turn: f64 = 0.0, amount: f64 = 1.0) -> Child $ Drawing:
+        h := self.h(w)
+        drawn := (*self.still).draw(width=w).translate(cx - w / 2.0, cy - h / 2.0)
+        turned := if turn != 0.0: drawn.rotate(turn, about=.Some(Point { x: cx, y: cy })) else: drawn
+        turned.opacity(amount)
+
+    ## The part `w` wide with its top left at (x, y).
+    pub fn box(&self, x: f64, y: f64, w: f64, amount: f64 = 1.0) -> Child $ Drawing:
+        (*self.still).draw(width=w).translate(x, y).opacity(amount)
+
+pub struct Parts:
+    pub archway: Part
+    pub ticket: Part
+    pub card_7: Part
+    pub slip_query: Part
+    pub card_headers: Part
+    pub tag_cookie: Part
+    pub envelope: Part
+    pub tray: Part
+    pub wrench: Part
+    pub stamp_status: Part
+    pub hook: Part
+    pub balustrade: Part
+    pub medallion: Part
+    pub barrier_post: Part
+    pub barrier_arm: Part
+    pub mould: Part
+    pub peg_round: Part
+    pub peg_square: Part
+    pub chute: Part
+    pub stamp_new: Part
+    pub branch: Part
+    pub bud_closed: Part
+    pub bud_half: Part
+    pub bloom_pink: Part
+    pub bloom_white: Part
+    pub bloom_folded: Part
+    ## The closing greeting: Miku waving (generated) and the fox girl.
+    pub miku: Part
+    pub fox: Part
+
+impl Parts:
+    ## Every image, for `Video::images`.
+    pub fn all(&self) -> List[Still]:
+        ps := [
+            &self.archway, &self.ticket, &self.card_7, &self.slip_query, &self.card_headers, &self.tag_cookie,
+            &self.envelope, &self.tray, &self.wrench, &self.stamp_status, &self.hook, &self.balustrade,
+            &self.medallion, &self.barrier_post, &self.barrier_arm, &self.mould, &self.peg_round, &self.peg_square,
+            &self.chute, &self.stamp_new, &self.branch, &self.bud_closed, &self.bud_half, &self.bloom_pink,
+            &self.bloom_white, &self.bloom_folded, &self.miku, &self.fox,
+        ]
+        [for p in ps => (*p.still).clone()]
+
+fn part!(name: string) -> Result[Part, PrepareError] $ Preparing:
+    .Ok(Part { still: box(prepare_image!("assets/parts/${name}.png")?) })
+
+fn art!(name: string) -> Result[Part, PrepareError] $ Preparing:
+    .Ok(Part { still: box(prepare_image!("assets/art/${name}.png")?) })
+
+pub fn load!() -> Result[Parts, PrepareError] $ Preparing:
+    .Ok(
+        Parts {
+            archway: part!("archway")?,
+            ticket: part!("ticket")?,
+            card_7: part!("card-7")?,
+            slip_query: part!("slip-query")?,
+            card_headers: part!("card-headers")?,
+            tag_cookie: part!("tag-cookie")?,
+            envelope: part!("envelope")?,
+            tray: part!("tray")?,
+            wrench: part!("wrench")?,
+            stamp_status: part!("stamp-status")?,
+            hook: part!("hook")?,
+            balustrade: part!("balustrade")?,
+            medallion: part!("medallion")?,
+            barrier_post: part!("barrier-post")?,
+            barrier_arm: part!("barrier-arm")?,
+            mould: part!("mould")?,
+            peg_round: part!("peg-round")?,
+            peg_square: part!("peg-square")?,
+            chute: part!("chute")?,
+            stamp_new: part!("stamp-new-function")?,
+            branch: part!("branch")?,
+            bud_closed: part!("bud-closed")?,
+            bud_half: part!("bud-half")?,
+            bloom_pink: part!("bloom-pink")?,
+            bloom_white: part!("bloom-white")?,
+            bloom_folded: part!("bloom-folded")?,
+            miku: art!("miku-greet")?,
+            fox: art!("mascot-stand")?,
+        }
+    )

@@ -7,15 +7,15 @@ use pkg.durable.s_open
 use pkg.durable.s_mid
 use pkg.durable.s_end
 
-pub fn scene(uid: string, b: Beat, art: Art) -> Child $ Drawing:
+pub fn scene(uid: string, b: Beat, art: *Art) -> Child $ Drawing:
     n := uid.trim_start_matches("de-").parse::[i64]().unwrap_or(0)
     group:
         if n <= 19:
-            s_open.scene(n, b, art)
+            s_open.scene(n, b.clone(), art)
         else if n <= 46:
-            s_mid.scene(n, b, art)
+            s_mid.scene(n, b.clone(), art)
         else:
-            s_end.scene(n, b, art)
+            s_end.scene(n, b.clone(), art)
 
 ## Units whose scene has no host at the right.
 pub fn wide(uid: string) -> bool:

@@ -15,17 +15,17 @@ pub let ORDER: string = """async function fulfill(order) {
   await step("ship", …)
 }"""
 
-pub fn scene(name: string, sid: string, b: Beat, art: Art) -> Child $ Drawing:
+pub fn scene(name: string, sid: string, b: Beat, art: *Art) -> Child $ Drawing:
     group:
         if sid == "hw-replay":
-            journal(b, art, true)
+            journal(b.clone(), art, true)
 
 # ---------------------------------------------------------------- replay
 
 ## The journal and the order function. Before the crash (`replaying`
 ## false): the old worker crashes and a new one starts from the top.
 ## Then: replay walks down the code, recorded steps hand back results.
-fn journal(b: Beat, art: Art, replaying: bool) -> Child $ Drawing:
+fn journal(b: Beat, art: *Art, replaying: bool) -> Child $ Drawing:
     size := 28.0
     crash := if replaying: 1.0 else: b.on("crashes", or=0.7, over=2200)
     top := if replaying: 1.0 else: b.on("top", or=0.85)

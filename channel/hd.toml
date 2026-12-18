@@ -4,4 +4,4 @@
 name = "channel"
 
 [dependencies]
-nippo = "github.com/HerringtonDarkholme/nippo@0.2.4"
+nippo = "github.com/HerringtonDarkholme/nippo@0.2.5"

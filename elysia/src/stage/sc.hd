@@ -1,0 +1,144 @@
+## A scene and the context it is drawn in.
+##
+## Timing. A scene doesn't run on a fixed clock that the film stretches.
+## Its beats are the narration's cue words (scripts/shots.py): beat `n`
+## starts at `sc.at(n)` ms after the scene appears, and a move plays at its
+## own speed from there: `sc.b(n)` eases 0 → 1 over 700 ms. So a scene can
+## open with almost nothing on it and add each element as it is said, and
+## ambient motion (`sc.t()`) keeps running in between.
+##
+## Transitions work like the web's view transitions. A scene names the
+## elements it shares with its neighbours (`anchors`: name and resting
+## box). When one scene gives way to the next, both draw for `VT` ms: the
+## old one fades out and the new one fades in, and every element the two
+## both name moves and scales from its old box to its new one
+## (`sc.el(name, box, child)`). The film decides who is next; a scene only
+## says where its own elements rest.
+
+use dep.nippo.{Child, Drawing, Frame, Point}
+use super.look.{clamp01, ease, lerp, secs}
+use super.parts.Parts
+use super.field.Field
+use pkg.sketch.logos.Logos
+
+## How long a view transition takes, in ms.
+pub let VT: f64 = 800.0
+## A beat that has already played (before this visit) or never plays in it.
+pub let DONE: f64 = -1000000.0
+pub let NEVER: f64 = 1000000000.0
+
+## A box on the page.
+@derive(Eq)
+pub struct Area:
+    pub x: f64
+    pub y: f64
+    pub w: f64
+    pub h: f64
+
+pub fn area(x: f64, y: f64, w: f64, h: f64) -> Area:
+    Area { x, y, w, h }
+
+fn mix_area(a: Area, b: Area, t: f64) -> Area:
+    Area { x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), w: lerp(a.w, b.w, t), h: lerp(a.h, b.h, t) }
+
+fn find(list: &List[(string, Area)], name: string) -> Area?:
+    for (n, a) in list.clone():
+        if n == name:
+            return .Some(a)
+    .None
+
+## One scene: its name (for review), the boxes of the elements it shares
+## with its neighbours, and how it draws.
+pub struct Scene:
+    pub name: string
+    pub anchors: List[(string, Area)]
+    pub draw: fn(Sc) -> Child $ Drawing
+    ## False when the scene animates its own exit (the field scrolls away)
+    ## instead of fading out.
+    pub fades: bool = true
+
+## What a scene is drawn with.
+@derive(Clone)
+pub struct Sc:
+    ## Each beat's start, in ms after the scene appears.
+    pub beats: List[f64]
+    ## When the scene starts to leave, in ms; NEVER if it doesn't here.
+    pub out_at: f64
+    ## The anchors of the scene before and after, when they cross-fade.
+    pub prev: List[(string, Area)]
+    pub next: List[(string, Area)]
+    pub p: *Parts
+    pub f: *Field
+    pub l: *Logos
+
+impl Sc:
+    ## The scene's own clock, in ms.
+    pub fn t(&self) -> f64 $ Frame:
+        secs() * 1000.0
+
+    ## When beat `n` starts.
+    pub fn at(&self, n: i64) -> f64:
+        if n >= 0 && usize(n) < self.beats.len(): self.beats[usize(n)] else: NEVER
+
+    ## Beat `n`'s move, eased 0 → 1 over `len` ms, `d` ms after the beat.
+    pub fn b(&self, n: i64, d: f64 = 0.0, len: f64 = 700.0) -> f64 $ Frame:
+        ease((self.t() - self.at(n) - d) / len)
+
+    ## The same, linear.
+    pub fn lin(&self, n: i64, d: f64 = 0.0, len: f64 = 700.0) -> f64 $ Frame:
+        clamp01((self.t() - self.at(n) - d) / len)
+
+    ## Ms since beat `n` started (negative before).
+    pub fn since(&self, n: i64) -> f64 $ Frame:
+        self.t() - self.at(n)
+
+    ## Whether beat `n` has started.
+    pub fn on(&self, n: i64) -> bool $ Frame:
+        self.t() >= self.at(n)
+
+    ## The way in, 0 → 1 over the transition (1 when nothing came before).
+    pub fn entering(&self) -> f64 $ Frame:
+        if self.prev.is_empty(): 1.0 else: clamp01(self.t() / VT)
+
+    ## The way out, 0 → 1 over the transition.
+    pub fn leaving(&self) -> f64 $ Frame:
+        clamp01((self.t() - self.out_at) / VT)
+
+    ## Ms the scene is on screen before it starts to leave.
+    pub fn length(&self) -> f64:
+        self.out_at
+
+    ## A shared element: `child`, drawn resting at `r`, moved and scaled from
+    ## the box the previous scene had for `name` as this scene comes in, and
+    ## towards the next scene's box as it leaves.
+    pub fn el(&self, name: string, r: Area, child: Child) -> Child $ Drawing:
+        let mut shown = r
+        let mut moved = false
+        match find(&self.prev, name):
+            .Some(q) =>
+                e := ease(self.entering())
+                if e < 1.0:
+                    shown = mix_area(q, r, e)
+                    moved = true
+            .None => ()
+        match find(&self.next, name):
+            .Some(q) =>
+                e := ease(self.leaving())
+                if e > 0.0:
+                    shown = mix_area(r, q, e)
+                    moved = true
+            .None => ()
+        if !moved:
+            child
+        else:
+            k := shown.w / r.w
+            child.scale(k, about=.Some(Point { x: r.x, y: r.y })).translate(shown.x - r.x, shown.y - r.y)
+
+    ## Whether the previous scene shares `name` (then don't animate its entry).
+    pub fn came(&self, name: string) -> bool:
+        find(&self.prev, name).is_some()
+
+    ## An entry that skips its animation when the element morphs in from
+    ## the previous scene: 1 if shared, else beat `n`'s move.
+    pub fn arrive(&self, name: string, n: i64, d: f64 = 0.0) -> f64 $ Frame:
+        if self.came(name): 1.0 else: self.b(n, d=d)

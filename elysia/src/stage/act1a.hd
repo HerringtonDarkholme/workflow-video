@@ -1,0 +1,906 @@
+## Act 1, Ergonomic, first half: the first route, return values, the
+## context, a returned error, the lifecycle, hooks.
+##
+## Shared elements (anchors) across these scenes: "title" (the heading),
+## "code" (the main code card), "term" (the terminal), "port" (the archway),
+## "tray" (the context tray), "track" (the lifecycle track), "routes" (the
+## three route cards of 1.6a and 1.6).
+##
+## Sizes are for a phone (see look.CODE): the code at 36 px, code on slips,
+## chips and terminals at 28 or more, labels at 24 or more.
+
+use dep.nippo.{Child, Color, Drawing, Frame, Outline, Point, blur, circle, glow, group, hex, linear, path, rect, rounded_rect, stroke, text}
+use super.look.{
+    M,
+    MONO,
+    badge,
+    body,
+    chip,
+    chip_c,
+    chip_h,
+    chip_w,
+    cx,
+    code_card,
+    code_top,
+    src,
+    typed,
+    gold,
+    heading,
+    hair,
+    icon_at,
+    ink,
+    lerp,
+    line,
+    ly,
+    mark,
+    mint,
+    mono_w,
+    muted,
+    red,
+    rose,
+    solid,
+    bar,
+    blue,
+    card,
+    clamp01,
+    dashed,
+    gold_soft,
+    lilac,
+    out,
+    red_soft,
+    text_at,
+    text_c,
+    width_of,
+}
+use super.kit.{ERR, RES, TRAY_H, along, archway, chute, hook, slip, slip_h, slip_w, slot_c, slot_x, SLOT, sx, terminal, track, trail, tray, tray_w}
+use super.sc.{Area, Scene, Sc, area}
+use super.parts.Parts
+
+pub let KICK: string = "PROMISE ONE · ERGONOMIC"
+
+## The heading's box, shared by every scene so titles cross-fade in place.
+pub fn title_area() -> Area:
+    area(M, 22.0, 1100.0, 90.0)
+
+pub fn title(sc: &Sc, words: string) -> Child $ Drawing:
+    sc.el("title", title_area(), heading(words, kicker=KICK).opacity(swap(sc)))
+
+## Text that changes inside a shared element: the old words leave in the
+## first half of the transition and the new ones come in the second, so
+## the two never print over each other.
+pub fn swap(sc: &Sc) -> f64 $ Frame:
+    clamp01(2.0 * sc.entering() - 1.0) * clamp01(1.0 - 2.0 * sc.leaving())
+
+## A code card whose code swaps (see `swap`) while the card itself morphs.
+fn code_in(sc: &Sc, x: f64, y: f64, w: f64, h: f64, source: string, size: f64, t: f64 = 1.0) -> Child $ Drawing:
+    k := swap(sc)
+    group:
+        card(x, y, w, h)
+        src(x + 32.0, code_top(y), typed(source, t), size=size).opacity(k)
+
+## A card's height for `n` lines of code at `size`.
+fn card_h(n: i64, size: f64) -> f64:
+    f64(n) * size * 1.5 + 60.0
+
+# ---------------------------------------------------------------- 1.1 The first route
+
+FIRST := """import { Elysia } from 'elysia'
+
+new Elysia()
+  .get('/', () => 'Welcome to the store')
+  .listen(3000)"""
+
+## The route code, 1.1 to 1.4: one card, top right, at 36 px.
+let CODE_X: f64 = 850.0
+let CODE_Y: f64 = 220.0
+let CODE_W: f64 = 960.0
+let SIZE: f64 = 36.0
+
+fn code_area(h: f64) -> Area:
+    area(CODE_X, CODE_Y, CODE_W, h)
+
+## The terminal, bottom left, 1.1 and 1.2.
+let TERM_X: f64 = 110.0
+let TERM_Y: f64 = 640.0
+let TERM_W: f64 = 720.0
+let TERM_H: f64 = 380.0
+
+fn term_area() -> Area:
+    area(TERM_X, TERM_Y, TERM_W, TERM_H)
+
+## The terminal's line `i`, as kit.terminal lays it out at 28 px.
+fn term_line(i: i64) -> f64:
+    TERM_Y + 52.0 + f64(i) * 28.0 * 1.6
+
+## The port: the archway on the code card's left edge.
+fn port_area() -> Area:
+    area(CODE_X - 168.0, CODE_Y + 50.0, 170.0, 270.0)
+
+## The port's doorway, where slips pass.
+fn door() -> (f64, f64):
+    (CODE_X - 83.0, CODE_Y + 230.0)
+
+fn port(sc: &Sc, lit: f64, amount: f64) -> Child $ Drawing:
+    r := port_area()
+    sc.el("port", r, archway(sc.p, r.x + r.w / 2.0, r.y + r.h, r.h, lit=lit, amount=amount))
+
+## Beats (el-008): 0 "here's a full server" the code types in; 1 "listen"
+## the port rises at the card's edge; 2 "request" curl sends a slip through
+## it to the route; 3 "method", 4 "path", 5 "function" light in turn; 6
+## "route" names the three; 7 "whatever" the return value goes back.
+pub fn first_route() -> Scene:
+    h := card_h(5, SIZE)
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        top := code_top(CODE_Y)
+        x0 := CODE_X + 32.0
+        get_y := ly(top, SIZE, 3)
+        let (dx, dy) = door()
+        # the slip's way in: terminal → port → the .get line, then back as a ribbon
+        go := sc.b(2, len=1300.0)
+        let (gx, gy) = if go < 0.5: along(TERM_X + 420.0, term_line(0) + 10.0, dx, dy, -60.0, go * 2.0) else: along(dx, dy, x0 + 60.0, get_y + 12.0, -30.0, go * 2.0 - 1.0)
+        back := sc.b(7, d=300.0, len=1400.0)
+        rw := slip_w("Welcome to the store")
+        let (rx, ry) = if back < 0.5: along(x0 + 420.0, get_y + 12.0, dx, dy, 40.0, back * 2.0) else: along(dx, dy, TERM_X + 26.0 + rw / 2.0, term_line(1) + 14.0, 40.0, back * 2.0 - 1.0)
+        group:
+            title(&sc, "The first route")
+            sc.el("code", code_area(h), code_card(CODE_X, CODE_Y, CODE_W, h, FIRST, size=SIZE, t=sc.b(0, len=1600.0)))
+            # listen: the last line marks, the port rises
+            mark(x0, top, SIZE, 4, 2, 13, gold(), sc.b(1) * (1.0 - sc.b(2)))
+            port(&sc, sc.b(1, d=200.0) * (0.6 + 0.4 * (sc.t() / 600.0).sin().abs()), sc.b(1, d=150.0))
+            port_tag(sc.b(1, d=400.0))
+            # the request
+            sc.el("term", term_area(), terminal(TERM_X, TERM_Y, TERM_W, TERM_H, [("$ curl localhost:3000/", ink()), (if back > 0.95: "Welcome to the store" else: "", mint())]).opacity(sc.b(2, d=-300.0, len=500.0)))
+            trail(TERM_X + 420.0, term_line(0) + 10.0, dx, dy, bend=-60.0, t=go * 2.0)
+            # it reaches the route, then melts into it as method, path and function light
+            slip(gx - slip_w("GET /") / 2.0, gy - 32.0, "GET /", turn=-0.06 * (1.0 - go), amount=sc.b(2, len=300.0) * (1.0 - sc.b(2, d=1250.0, len=450.0)))
+            circle(x0 + 60.0, get_y + 12.0, 46.0, gold_soft().fade(0.6 * pulse(&sc, 2, d=1200.0, len=700.0))).look(glow(18.0, strength=0.6))
+            # method, path and function light in turn
+            mark(x0, top, SIZE, 3, 3, 3, gold(), sc.b(3))
+            mark(x0, top, SIZE, 3, 7, 3, gold(), sc.b(4))
+            mark(x0, top, SIZE, 3, 12, 28, gold(), sc.b(5))
+            names(x0, top, h, sc.b(6))
+            # the return value goes back as a mint slip
+            slip(rx - rw / 2.0, ry - 32.0, "Welcome to the store", kind=RES, amount=sc.b(7, len=300.0) * (1.0 - sc.b(7, d=1500.0, len=300.0)))
+    Scene { name: "1.1 The first route", anchors: [("title", title_area()), ("code", code_area(h)), ("term", term_area()), ("port", port_area())], draw }
+
+## ":3000", a gold chip centred under the port's foot.
+fn port_tag(amount: f64) -> Child $ Drawing:
+    r := port_area()
+    chip_c(r.x + r.w / 2.0, r.y + r.h + 40.0, ":3000", color=gold().mix(ink(), 0.3), size=28.0, font=MONO, weight=700.0, amount=amount)
+
+## "method, path, handler": three names under the .get line's tokens.
+fn names(x0: f64, top: f64, h: f64, amount: f64) -> Child $ Drawing:
+    y := CODE_Y + h + 22.0
+    words := ["method", "path", "handler"]
+    cols := [4.5, 8.5, 26.0]
+    shown := group:
+        for i in 0..3:
+            tx := cx(x0, SIZE, 0) + cols[i] * SIZE * 0.6
+            py := y + (if i == 1: 62.0 else: 0.0)
+            stroke(Outline {}.move_to(tx, ly(top, SIZE, 3) + SIZE * 1.3).line_to(tx, py - 4.0), dashed(1.4, on=4.0, off=5.0), solid(gold().fade(0.8)))
+            chip_c(tx, py + chip_h(26.0) / 2.0, words[i], color=gold().mix(ink(), 0.3), size=26.0, font=MONO)
+    shown.translate(0.0, 16.0 * (1.0 - amount)).opacity(amount)
+
+# ---------------------------------------------------------------- 1.2 Return values
+
+RETURNS := """new Elysia()
+  .get('/', () => 'Welcome to the store')
+  .get('/products', () => products)
+  .get('/products/:id', ({ params }) =>
+    findProduct(params.id))
+  .listen(3000)"""
+
+## Beats (el-009): 0 "no res dot send" an Express-style res.send line
+## appears and is struck out; 1 "setting" so is the header line; 2
+## "string" GET / comes back as text with a text/plain tab; 3 "object"
+## GET /products/7 comes back as JSON with an application/json tab; 4
+## "values" both returns light; 5 "figures" a note: Elysia sets the type.
+pub fn return_values() -> Scene:
+    h := card_h(6, SIZE)
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        top := code_top(CODE_Y)
+        x0 := CODE_X + 32.0
+        let (dx, dy) = door()
+        a := sc.b(2, d=200.0, len=1300.0)
+        b := sc.b(3, d=200.0, len=1300.0)
+        wa := "Welcome to the store"
+        wb := "{ \"id\": 7, \"name\": \"Mug\" }"
+        let (ax, ay) = along(dx - 60.0, dy, TERM_X + 26.0, 776.0, 50.0, a)
+        let (bx, by) = along(dx - 60.0, dy, TERM_X + 26.0, 942.0, 70.0, b)
+        group:
+            title(&sc, "Just return a value")
+            sc.el("code", code_area(h), code_in(&sc, CODE_X, CODE_Y, CODE_W, h, RETURNS, SIZE))
+            port(&sc, 0.5 + 0.5 * sc.b(5), 1.0)
+            sc.el("term", term_area(), terminal(TERM_X, TERM_Y, TERM_W, TERM_H, [("$ curl localhost:3000/", ink()), (if a > 0.0: "" else: "Welcome to the store", mint())]))
+            text("$ curl localhost:3000/products/7", size=28.0, weight=500.0, font=MONO, color=ink()).translate(TERM_X + 26.0, 858.0).opacity(sc.b(3, d=-400.0, len=300.0))
+            # what you don't write
+            struck("res.send(products)", CODE_X, h + CODE_Y + 26.0, sc.b(0))
+            struck("res.setHeader('Content-Type', 'application/json')", CODE_X, h + CODE_Y + 92.0, sc.b(1))
+            # a string comes back as text
+            mark(x0, top, SIZE, 1, 12, 28, mint(), sc.b(2) * (1.0 - sc.b(4, len=300.0)) + sc.b(4))
+            slip(ax, ay, wa, kind=RES, amount=sc.b(2, len=300.0))
+            htag(ax + slip_w(wa) - htag_w("text/plain") - 18.0, ay, "text/plain", amount=sc.b(2, d=900.0, len=400.0))
+            # an object comes back as JSON
+            mark(x0, top, SIZE, 4, 4, 22, mint(), sc.b(3) * (1.0 - sc.b(4, len=300.0)) + sc.b(4))
+            slip(bx, by, wb, kind=RES, amount=sc.b(3, len=300.0))
+            htag(bx + slip_w(wb) - htag_w("application/json") - 18.0, by, "application/json", amount=sc.b(3, d=900.0, len=400.0))
+            # Elysia figures out the rest: the tabs are its work
+            figured(CODE_X, h + CODE_Y + 176.0, sc.b(5))
+    Scene { name: "1.2 Return values", anchors: [("title", title_area()), ("code", code_area(h)), ("term", term_area()), ("port", port_area())], draw }
+
+## A gold header tag clipped onto a slip's top edge at (x, y), 12 px over
+## it (clear of the slip's words): a content type or a header, at 28 px.
+fn htag(x: f64, y: f64, words: string, amount: f64 = 1.0) -> Child $ Drawing:
+    chip(x, y + 12.0 - chip_h(28.0), words, color=gold().mix(ink(), 0.3), size=28.0, font=MONO, amount=clamp01(amount))
+
+fn htag_w(words: string) -> f64:
+    chip_w(words, 28.0, MONO)
+
+## A line of the code you'd write elsewhere, a chip struck out as it
+## appears: it rises in, then the red line crosses it and it greys.
+fn struck(words: string, x: f64, y: f64, amount: f64) -> Child $ Drawing:
+    chip(x, y + 12.0 * (1.0 - out(clamp01(amount))), words, color=body(), size=28.0, font=MONO, weight=500.0, strike=clamp01((amount - 0.35) / 0.65), amount=clamp01(amount * 2.5))
+
+## "Elysia figures out the rest": a gold note, ticked.
+fn figured(x: f64, y: f64, amount: f64) -> Child $ Drawing:
+    chip(x, y + 10.0 * (1.0 - amount), "content type: set for you", color=gold().mix(ink(), 0.3), size=28.0, icon=.Check, amount=amount)
+
+
+# ---------------------------------------------------------------- shared pieces of 1.3 to 1.6
+
+## The context tray, drawn 1.25× so its values fit at 28 px: under the code
+## card in 1.3 and 1.4, lower in 1.5.
+let TK: f64 = 1.25
+let TRAY_X: f64 = 189.0
+let TRAY_Y: f64 = 712.0
+let LOW_Y: f64 = 830.0
+
+fn tray_area() -> Area:
+    area(TRAY_X, TRAY_Y, tray_w() * TK, TRAY_H * TK)
+
+fn low_tray_area() -> Area:
+    area(TRAY_X, LOW_Y, tray_w() * TK, TRAY_H * TK)
+
+## The tray at (TRAY_X, y), scaled.
+fn big_tray(y: f64, dims: List[f64], tools: f64 = 1.0) -> Child $ Drawing:
+    tray(TRAY_X, y, dims=dims.clone(), tools=tools).scale(TK, about=.Some(Point { x: TRAY_X, y }))
+
+## The centre of slot `i` of the scaled tray at y.
+fn tslot(y: f64, i: i64) -> (f64, f64):
+    let (x1, y1) = slot_c(TRAY_X, y, i)
+    (TRAY_X + (x1 - TRAY_X) * TK, y + (y1 - y) * TK)
+
+## The lifecycle track (1.5 to 1.6): stations at kit.sx(i), on this line.
+pub let TRACK_Y: f64 = 560.0
+
+pub fn track_area() -> Area:
+    area(sx(0.0) - 50.0, TRACK_Y - 40.0, sx(8.0) - sx(0.0) + 100.0, 90.0)
+
+## A slip riding the track sits above its line, clear of the station names.
+fn ride_y() -> f64:
+    TRACK_Y - slip_h() - 16.0
+
+## A request part or a job: a small paper card, its words centred, at
+## 28 px. Its paper is tinted by `tone`, with a lighter inner rim, a tinted
+## outer one and a soft shadow; radius 10, like the slips it comes from.
+let TOKEN_H: f64 = 52.0
+
+fn token_w(words: string) -> f64:
+    (mono_w(words, 28.0) + 30.0).max(64.0)
+
+## A token, its top left at (x, y).
+fn token(x: f64, y: f64, words: string, tone: Color = gold(), amount: f64 = 1.0) -> Child $ Drawing:
+    w := token_w(words)
+    h := TOKEN_H
+    shown := group:
+        rect(x, y + 3.0, w, h, hex("#4B3F7A").fade(0.10), radius=10.0).look(blur(6.0))
+        path(rounded_rect(x, y, w, h, radius=10.0), linear(0.0, y, 0.0, y + h, [Color::white().mix(tone, 0.04), Color::white().mix(tone, 0.17)]))
+        stroke(rounded_rect(x + 1.2, y + 1.2, w - 2.4, h - 2.4, radius=8.8), line(1.2), solid(Color::white().fade(0.85)))
+        stroke(rounded_rect(x, y, w, h, radius=10.0), line(1.3), solid(hair().mix(tone, 0.55)))
+        text_c(words, x + w / 2.0, y + h / 2.0, size=28.0, weight=600.0, font=MONO, color=ink())
+    shown.opacity(clamp01(amount))
+
+## A token centred on (cx, cy).
+fn token_c(cx: f64, cy: f64, words: string, tone: Color = gold(), amount: f64 = 1.0) -> Child $ Drawing:
+    token(cx - token_w(words) / 2.0, cy - TOKEN_H / 2.0, words, tone=tone, amount=amount)
+
+## A gentle pulse, 0 → 1 → 0, over `len` ms from beat n.
+fn pulse(sc: &Sc, n: i64, d: f64 = 0.0, len: f64 = 900.0) -> f64 $ Frame:
+    (3.14159 * sc.lin(n, d=d, len=len)).sin()
+
+# ---------------------------------------------------------------- 1.3 The context
+
+## The request's parts, in the tray's slot order (params, query, headers,
+## cookie; a GET has no body).
+fn parts() -> List[string]:
+    ["7", "sort=price", "Bearer ab12", "cart=c_19"]
+
+## The request slip's size: its header lines print at 0.82 of it.
+let REQ_S: f64 = 30.0
+
+## Where each part sits on the slip, for it to leave from there.
+fn part_from(i: i64, x: f64, y: f64) -> (f64, f64):
+    k := REQ_S * 0.6
+    e := REQ_S * 0.82 * 0.6
+    match i:
+        0 => (x + 27.0 + 14.5 * k, y + 34.0)
+        1 => (x + 27.0 + 21.0 * k, y + 34.0)
+        2 => (x + 27.0 + 20.5 * e, y + 72.0)
+        _ => (x + 27.0 + 12.5 * e, y + 110.0)
+
+## Beats (el-010): 0 the request slip comes in by the port; 1 "object" the
+## context tray rises under the code; 2–6 "params, query, headers,
+## cookies, body" each part leaves the slip for its slot; 7 "helpers" the
+## gold tools drop into their bays; 8 "set", 9 "status" each one nods; 10
+## "destructure" `({ params })` lights; 11 "params" only params lifts out
+## into the handler, the rest dim; 12 "grabs" the handler line lights.
+pub fn context() -> Scene:
+    h := card_h(6, SIZE)
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        top := code_top(CODE_Y)
+        x0 := CODE_X + 32.0
+        bob := 4.0 * (sc.t() / 520.0).sin()
+        sx0 := lerp(-620.0, M, out(sc.b(0, d=700.0, len=1000.0)))
+        sy0 := 300.0 + bob
+        spent := sc.b(6, d=300.0, len=600.0)
+        tray_in := sc.arrive("tray", 1)
+        pick := sc.b(11, len=900.0)
+        dims := [0.0, pick, pick, pick, pick, pick, pick]
+        group:
+            title(&sc, "One object: the context")
+            sc.el("code", code_area(h), code_in(&sc, CODE_X, CODE_Y, CODE_W, h, RETURNS, SIZE))
+            bar(x0, top, SIZE, 3, sc.b(0, d=300.0))
+            port(&sc, 0.3, 1.0)
+            # the request, whole, then giving up its parts
+            slip(sx0, sy0, "GET /products/7?sort=price", extra=["authorization: Bearer ab12", "cookie: cart=c_19"], size=REQ_S, turn=-0.03, amount=1.0 - spent)
+            # the tray
+            tray_label(TRAY_X, TRAY_Y - 56.0, tray_in)
+            sc.el("tray", tray_area(), big_tray(TRAY_Y, dims.clone(), tools=sc.b(7, len=500.0)).translate(0.0, 50.0 * (1.0 - out(tray_in))).opacity(tray_in))
+            # each part to its slot
+            for i in 0..4:
+                f := out(sc.b(2 + i64(i), len=800.0))
+                let (ox, oy) = part_from(i64(i), sx0, sy0)
+                let (tx, ty) = tslot(TRAY_Y, i64(i))
+                let (px, py) = along(ox, oy, tx, ty, -90.0, f)
+                gone := if i == 0: 0.0 else: 0.65 * pick
+                if f > 0.0 && (i != 0 || pick < 0.02):
+                    token_c(px, py, parts()[i], amount=(f * 5.0).min(1.0) * (1.0 - gone))
+            # no body on a GET: the slot blinks, empty
+            empty_slot(TRAY_Y, 4, sc.b(6), pulse(&sc, 6))
+            # the helpers
+            helper(sc.p, TRAY_Y, 5, sc.b(7, len=500.0), pulse(&sc, 8, len=800.0), 1.0 - 0.65 * pick)
+            helper(sc.p, TRAY_Y, 6, sc.b(7, d=120.0, len=500.0), pulse(&sc, 9, len=800.0), 1.0 - 0.65 * pick)
+            # destructuring: ({ params }) takes just params
+            mark(x0, top, SIZE, 3, 24, 12, gold(), sc.b(10))
+            lifted(&sc, x0, top, pick)
+            mark(x0, top, SIZE, 4, 4, 22, mint(), sc.b(12))
+    Scene { name: "1.3 The context", anchors: [("title", title_area()), ("code", code_area(h)), ("port", port_area()), ("tray", tray_area())], draw }
+
+## "context", the tray's name, over its left end.
+fn tray_label(x: f64, y: f64, amount: f64) -> Child $ Drawing:
+    shown := group:
+        rect(x + 4.0, y + 6.0, 4.0, 32.0, rose(), radius=2.0)
+        text_at("context", x + 20.0, y + 22.0, size=30.0, weight=700.0, font=MONO, color=ink())
+    shown.opacity(amount)
+
+## The body slot, lit for a moment and left empty.
+fn empty_slot(y: f64, i: i64, amount: f64, blink: f64) -> Child $ Drawing:
+    let (cx0, cy0) = slot_c(TRAY_X, y, i)
+    size := 24.0 / TK
+    shown := group:
+        stroke(rounded_rect(slot_x(TRAY_X, i) + 6.0, y + 22.0, SLOT - 12.0, 68.0, radius=9.0), dashed(1.4, on=5.0, off=5.0), solid(lilac().mix(gold(), blink)))
+        text_c("empty", cx0, cy0, size=size, weight=500.0, font=MONO, color=muted())
+    shown.scale(TK, about=.Some(Point { x: TRAY_X, y })).opacity(amount * 0.9)
+
+## A gold tool in its bay, dropping in, nodding when named.
+fn helper(p: *Parts, y: f64, i: i64, amount: f64, nod: f64, dim: f64) -> Child $ Drawing:
+    let (cx0, cy0) = tslot(y, i)
+    drop := -40.0 * (1.0 - out(amount))
+    shown := group:
+        if nod > 0.0:
+            circle(cx0, cy0, 50.0, gold_soft().fade(0.8 * nod)).look(glow(18.0, strength=0.7 * nod))
+        if i == 5:
+            p.wrench.at(cx0, cy0 + drop - 6.0 * nod, 50.0, turn=0.5 + 0.35 * nod)
+        else:
+            p.stamp_status.at(cx0, cy0 + drop - 10.0 * nod, 72.0, turn=-0.15 * nod)
+    shown.opacity(clamp01(amount) * dim)
+
+## The params value, lifted out of its slot into the handler, where it
+## lands beside `params.id`.
+fn lifted(sc: &Sc, x0: f64, top: f64, pick: f64) -> Child $ Drawing:
+    let (fx, fy) = tslot(TRAY_Y, 0)
+    tx := cx(x0, SIZE, 27) + 24.0 + token_w("params.id = 7") / 2.0
+    ty := ly(top, SIZE, 4) + SIZE * 0.66
+    let (px, py) = along(fx, fy, tx, ty, -160.0, out(pick))
+    shown := group:
+        if pick > 0.0:
+            mark(x0, top, SIZE, 4, 16, 9, gold(), pick)
+            token_c(px, py, "params.id = 7")
+            circle(px, py, 56.0, gold_soft().fade(0.3 * (1.0 - pick))).look(glow(20.0, strength=0.5))
+    shown
+
+# ---------------------------------------------------------------- 1.4 Status and a POST
+
+STATUS := """.post('/cart', ({ body, status }) => {
+  if (!inStock(body.id))
+    return status(409, 'Out of stock')
+  return addToCart(body)
+})"""
+
+## Beats (el-011): 0 a POST slip comes in; 1 "body" its body drops into the
+## body slot and the slip goes in by the port; 2 "stock" inStock says no;
+## 3 "throw" the throw you'd write is struck out; 4 "return" the return
+## line lights; 5 "status" the status stamp lifts out of the tray; 6
+## "four" it stamps out a red 409 slip; 7 "returned" the slip heads for
+## the port; 8 "back" it leaves the way responses leave; 9 "returning"
+## the note to remember: return, don't throw.
+pub fn status_post() -> Scene:
+    h := card_h(5, SIZE)
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        top := code_top(CODE_Y)
+        x0 := CODE_X + 32.0
+        let (dx, dy) = door()
+        bob := 4.0 * (sc.t() / 520.0).sin()
+        # the POST: in from the left, then in by the port
+        come := out(sc.b(0, d=700.0, len=1000.0))
+        go := sc.b(1, d=400.0, len=900.0)
+        let (gx, gy) = along(lerp(-420.0, M, come), 320.0 + bob, dx - 150.0, dy - 50.0, -30.0, go)
+        # the body, to its slot
+        f := out(sc.b(1, len=900.0))
+        let (bx, by) = tslot(TRAY_Y, 4)
+        let (px, py) = along(M + 160.0, 400.0, bx, by, -60.0, f)
+        # the stamp: up from its bay, onto the return line, back home
+        let (hx, hy) = tslot(TRAY_Y, 6)
+        line2 := ly(top, SIZE, 2)
+        stamp_x := cx(x0, SIZE, 24)
+        lift := sc.b(5, len=900.0)
+        home := sc.b(7, d=200.0, len=800.0)
+        sx1 := lerp(lerp(hx, stamp_x, out(lift)), hx, home)
+        press := sc.b(6, len=500.0)
+        sy1 := lerp(lerp(hy, line2 - 58.0, out(lift)) + 40.0 * press * (1.0 - press) * 4.0 * (1.0 - home), hy, home)
+        # the 409: born at the line, out through the port, back to the left
+        born := sc.b(6, d=180.0, len=400.0)
+        way := sc.b(7, d=200.0, len=1400.0)
+        out_ := sc.b(8, len=1200.0)
+        ew := slip_w("409 Out of stock")
+        let (rx, ry) = if out_ <= 0.0: along(cx(x0, SIZE, 11), line2 - 12.0, dx - ew / 2.0, dy - 40.0, 70.0, way) else: along(dx - ew / 2.0, dy - 40.0, M, 300.0, 40.0, out_)
+        group:
+            title(&sc, "Return an error, don't throw it")
+            sc.el("code", code_area(h), code_in(&sc, CODE_X, CODE_Y, CODE_W, h, STATUS, SIZE))
+            port(&sc, 0.25 + 0.75 * (pulse(&sc, 1, d=700.0) + pulse(&sc, 8, d=0.0, len=900.0)), 1.0)
+            sc.el("tray", tray_area(), big_tray(TRAY_Y, [0.6, 0.6, 0.6, 0.6, 0.0, 0.0, 0.0]))
+            tray_label(TRAY_X, TRAY_Y - 56.0, 1.0)
+            sc.p.wrench.at(tslot(TRAY_Y, 5)._0, tslot(TRAY_Y, 5)._1, 50.0, turn=0.5)
+            slip(gx, gy, "POST /cart", extra=["{ id: 99 }"], size=REQ_S, turn=-0.03 * (1.0 - go), amount=(1.0 - go) * sc.b(0, len=300.0))
+            if f > 0.0:
+                token_c(px, py, "{ id: 99 }", amount=(f * 5.0).min(1.0))
+            # out of stock
+            mark(x0, top, SIZE, 0, 15, 22, gold(), sc.b(1, d=300.0) * (1.0 - sc.b(2)))
+            mark(x0, top, SIZE, 1, 2, 22, gold(), sc.b(2) * (1.0 - sc.b(4)))
+            no_stock(cx(x0, SIZE, 25), ly(top, SIZE, 1), sc.b(2, d=200.0))
+            struck("throw new Error('Out of stock')", M, 566.0, sc.b(3, len=900.0))
+            mark(x0, top, SIZE, 2, 4, 34, red(), sc.b(4))
+            bar(x0, top, SIZE, 2, sc.b(4), color=red())
+            # the stamp and the slip it makes
+            sc.p.stamp_status.at(sx1, sy1, 80.0 + 24.0 * out(lift) * (1.0 - home), turn=-0.12 * (1.0 - press))
+            trail(cx(x0, SIZE, 11), line2, dx - ew / 2.0, dy - 40.0, bend=70.0, t=way, color=red())
+            slip(rx, ry, "409 Out of stock", kind=ERR, turn=-0.04 * (1.0 - born), amount=born)
+            note(CODE_X, CODE_Y + h + 24.0, sc.b(9))
+    Scene { name: "1.4 Status and a POST", anchors: [("title", title_area()), ("code", code_area(h)), ("port", port_area()), ("tray", tray_area())], draw }
+
+## "out of stock": a red chip with a cross, centred on the line at y.
+fn no_stock(x: f64, y: f64, amount: f64) -> Child $ Drawing:
+    chip(x + 6.0 * (1.0 - out(amount)), y + SIZE * 0.66 - chip_h(24.0) / 2.0, "out of stock", color=red(), size=24.0, weight=700.0, icon=.Cross, amount=amount)
+
+## The thing to remember for Act 2.
+fn note(x: f64, y: f64, amount: f64) -> Child $ Drawing:
+    w := chip_w("return, don't throw", 28.0, icon=.Star)
+    shown := group:
+        chip(x, y, "return, don't throw", color=gold().mix(ink(), 0.3), size=28.0, icon=.Star)
+        text_at("it matters in Act 2", x + w + 22.0, y + chip_h(28.0) / 2.0, size=28.0, weight=500.0, color=body())
+    shown.translate(0.0, 12.0 * (1.0 - amount)).opacity(amount)
+
+# ---------------------------------------------------------------- 1.5 One request's lifecycle
+
+MINI := """new Elysia()
+  .get('/products/:id', getProduct)
+  .listen(3000)"""
+
+## The code card, small, top left (1.5).
+let MINI_S: f64 = 30.0
+
+fn mini_area() -> Area:
+    area(M, 196.0, mono_w("  .get('/products/:id', getProduct)", MINI_S) + 64.0, card_h(3, MINI_S))
+
+## Where the request stands on the track, in stations.
+fn ride(sc: &Sc) -> f64 $ Frame:
+    1.0 * sc.b(2, len=600.0) + 2.0 * sc.b(3, d=250.0, len=800.0) + 2.0 * sc.b(4, len=800.0) + 3.0 * sc.b(6, len=2000.0) + 1.6 * sc.b(7, d=-300.0, len=700.0)
+
+## The chute under the track, left of the stations' middle.
+fn chute_x() -> f64:
+    sx(2.0) - 70.0
+
+fn chute_y() -> f64:
+    TRACK_Y + 70.0
+
+## Beats (el-012): 0 "zoom out" the code and the tray step back, and the
+## route's line runs out into the track; 1 "lifecycle" its nine stations
+## are named and a request steps on; 2 "parsed" it moves to parse, and
+## its parts drop into the tray; 3 "validated" the gate lifts; 4
+## "handler" it reaches the handler; 5 "response" it turns mint, the
+## response; 6 "passes" it rides out through the last stops and leaves; 7
+## "nine" the stations count off; 8 "order" arrows run between them; 9
+## "blows" a red request cracks at transform; 10 "drops" the chute opens
+## and it falls; 11 "error" onError lights.
+pub fn lifecycle() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        y := TRACK_Y
+        pos := ride(&sc)
+        mint_k := sc.b(5, len=500.0)
+        on := sc.b(1, d=200.0, len=400.0)
+        gone := 1.0 - sc.b(7, d=-300.0, len=600.0)
+        sw := slip_w("GET /products/7")
+        rw := slip_w("200 { id: 7 }")
+        hx := sx(pos)
+        sy := ride_y()
+        drawn := sc.b(0, d=300.0, len=1500.0)
+        crack := sc.b(9, len=300.0)
+        fall := sc.b(10, d=150.0, len=900.0)
+        shake := 5.0 * (sc.t() / 40.0).sin() * crack * (1.0 - fall)
+        m := mini_area()
+        group:
+            title(&sc, "Every request, one lifecycle")
+            sc.el("code", m, code_in(&sc, M, 196.0, m.w, m.h, MINI, MINI_S))
+            # the route line runs out into the track
+            stroke(Outline {}.move_to(M + 40.0, 196.0 + m.h).quad_to(M + 30.0, 470.0, sx(0.0), y - 16.0).trimmed(sc.b(0, len=500.0)), dashed(1.6, on=4.0, off=6.0), solid(lilac()))
+            sc.el("track", track_area(), track(y, drawn=drawn, lit=if on > 0.0: pos else: -1.0, labels=sc.b(1, len=600.0)))
+            counts(y, &sc)
+            chevrons(y, sc.b(8, len=1200.0))
+            # the gate at validate
+            sc.p.barrier_post.at(sx(3.0) + 34.0, y - 34.0, 30.0, amount=sc.b(1, d=300.0))
+            gate_arm(sx(3.0) + 34.0, y - 60.0, sc.b(3, len=400.0), sc.b(1, d=300.0))
+            # the tray, low, and what parse puts in it
+            sc.el("tray", low_tray_area(), big_tray(LOW_Y, [0.0, 0.0, 0.6, 0.6, 0.6, 0.0, 0.0]))
+            parsed(&sc, 0, "7", y)
+            parsed(&sc, 1, "sort=price", y)
+            # the request, then the response, riding above the line
+            if pos >= 4.9 && pos < 5.6:
+                circle(sx(5.0), y, 34.0, gold_soft().fade(0.7 * pulse(&sc, 4, d=600.0))).look(glow(20.0, strength=0.6))
+            slip(hx - sw / 2.0, sy, "GET /products/7", amount=on * (1.0 - mint_k))
+            slip(hx - rw / 2.0, sy, "200 { id: 7 }", kind=RES, amount=on * mint_k * gone)
+            # the chute to onError, and what falls in it
+            onerror_glow(chute_x(), chute_y(), pulse(&sc, 11, len=1200.0))
+            chute(sc.p, chute_x(), chute_y(), 190.0, open=sc.b(10, len=500.0))
+            ow := slip_w("GET /oops")
+            slip(sx(2.0) - ow / 2.0 + shake + 60.0 * fall, lerp(sy, y + 200.0, fall * fall), "GET /oops", kind=ERR, turn=0.1 * crack + 0.5 * fall, amount=crack * (1.0 - clamp01((fall - 0.7) / 0.3)))
+    Scene { name: "1.5 One request's lifecycle", anchors: [("title", title_area()), ("code", mini_area()), ("track", track_area()), ("tray", low_tray_area())], draw }
+
+## The gate's arm at validate, lifting.
+fn gate_arm(x: f64, y: f64, open: f64, amount: f64) -> Child $ Drawing:
+    arm := group:
+        rect(x - 4.0, y - 4.0, 92.0, 8.0, Color::white(), radius=4.0)
+        stroke(rounded_rect(x - 4.0, y - 4.0, 92.0, 8.0, radius=4.0), line(1.3), solid(gold()))
+        for i in 0..4:
+            rect(x + 10.0 + f64(i) * 20.0, y - 4.0, 8.0, 8.0, rose().fade(0.6))
+    arm.rotate(-1.35 * open, about=.Some(Point { x, y })).opacity(amount)
+
+## A part dropping from the request into the low tray at parse.
+fn parsed(sc: &Sc, i: i64, words: string, y: f64) -> Child $ Drawing:
+    f := out(sc.b(2, d=200.0 + 180.0 * f64(i), len=800.0))
+    let (gx, gy) = tslot(LOW_Y, i)
+    let (px, py) = along(sx(1.0), y + 10.0, gx, gy, -40.0, f)
+    shown := group:
+        if f > 0.0:
+            token_c(px, py, words, amount=(f * 4.0).min(1.0))
+    shown
+
+## 1 to 9 over the stations, one after another.
+fn counts(y: f64, r: &Sc) -> Child $ Drawing:
+    sc := r.clone()
+    group:
+        for i in 0..9:
+            a := sc.b(7, d=110.0 * f64(i), len=350.0)
+            if a > 0.0:
+                badge(sx(f64(i)), y - 112.0 - 10.0 * (1.0 - out(a)), "${i + 1}", r=24.0, amount=a)
+
+## Small arrows between the stations, drawn left to right.
+fn chevrons(y: f64, t: f64) -> Child $ Drawing:
+    group:
+        for i in 0..8:
+            a := clamp01(t * 8.0 - f64(i))
+            if a > 0.0:
+                mx := (sx(f64(i)) + sx(f64(i) + 1.0)) / 2.0
+                stroke(Outline {}.move_to(mx - 6.0, y - 9.0).line_to(mx + 4.0, y).line_to(mx - 6.0, y + 9.0), line(2.4), solid(gold().fade(a)))
+
+## The glow behind the chute's "onError" chip (kit.chute puts it 10 right
+## of the chute, 52 above its foot, at 26 px with a dot).
+fn onerror_glow(x: f64, y: f64, amount: f64) -> Child $ Drawing:
+    h := 190.0 * 784.0 / 928.0
+    ch := chip_h(26.0)
+    shown := group:
+        if amount > 0.0:
+            rect(x + 200.0, y + h - 52.0, chip_w("onError", 26.0, MONO, icon=.Dot), ch, red_soft().fade(0.8 * amount), radius=ch / 2.0).look(glow(22.0, strength=0.9 * amount))
+    shown
+
+# ---------------------------------------------------------------- 1.6a What a hook is
+
+## The jobs every route needs.
+fn jobs() -> List[string]:
+    ["log(request)", "set header", "check token"]
+
+fn routes() -> List[string]:
+    ["GET /products", "GET /products/:id", "POST /cart"]
+
+let CARD_Y: f64 = 680.0
+let CARD_W: f64 = 470.0
+let CARD_H: f64 = 286.0
+
+fn card_x(c: i64) -> f64:
+    205.0 + f64(c) * (CARD_W + 35.0)
+
+fn routes_area() -> Area:
+    area(card_x(0), CARD_Y, card_x(2) + CARD_W - card_x(0), CARD_H)
+
+## The jobs' row: tokens left to right from M, 28 apart.
+fn job_x(j: i64) -> f64:
+    let mut x = M
+    for i in 0..j:
+        x = x + token_w(jobs()[usize(i)]) + 28.0
+    x
+
+let JOB_Y: f64 = 212.0
+
+## Where job j sits inside route card c: three rows of tokens under the
+## header, 16 apart, with 18 above and below them.
+fn row(c: i64, j: i64) -> (f64, f64):
+    (card_x(c) + 24.0, CARD_Y + 80.0 + f64(j) * 68.0)
+
+## The hook station of 1.6a.
+let ONE: f64 = 4.0
+
+## Beats (el-013, first half): 0 a faint hook over every station; 1
+## "function" one becomes real, a function on one station; 2 "every"
+## requests stream past it, and it runs for each; 3 "bother" the stream
+## stops; 4 "jobs" three routes; 5–7 "logging, headers, checking" the
+## jobs every route needs; 8 "paste" pasted into each handler; 9 "forget"
+## one handler is missing one.
+pub fn what_hook() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        y := TRACK_Y
+        real := sc.b(1, len=600.0)
+        flow := sc.b(2, len=300.0) * (1.0 - sc.b(3, len=500.0))
+        passing := stream(&sc, y)
+        group:
+            title(&sc, "A hook: one function, at one stop")
+            sc.el("track", track_area(), track(y, labels=1.0, lit=-1.0))
+            # a hook could hang on any stop
+            for i in 0..9:
+                faint := sc.b(0, d=300.0 + 90.0 * f64(i), len=500.0) * (if f64(i) == ONE: 0.4 + 0.6 * real else: 0.4 * (1.0 - real))
+                swing := 0.05 * (sc.t() / 800.0 + f64(i)).sin() + (if f64(i) == ONE: 0.25 * passing else: 0.0)
+                hook(sc.p, sx(f64(i)), y - 22.0, h=84.0, thread=150.0, swing=swing, amount=faint)
+            fn_tag(sx(ONE) + 34.0, y - 166.0, real)
+            # requests passing through, each one met by the hook
+            stream_slips(&sc, y, flow)
+            # the jobs
+            for j in 0..3:
+                job_chip(j, sc.b(5 + i64(j), len=500.0))
+            # three routes, each with a copy pasted in
+            sc.el("routes", routes_area(), route_cards(sc.b(4, len=700.0), sc.b(9, len=500.0), 0.0))
+            pasted(&sc, 8, 1.0, 0.0)
+            forgot(sc.b(9, d=200.0, len=500.0), 0.0)
+    Scene { name: "1.6a What a hook is", anchors: [("title", title_area()), ("track", track_area()), ("routes", routes_area())], draw }
+
+## Where streaming request k is along the track (0 → 1), from beat 2.
+fn stream_u(sc: &Sc, k: i64) -> f64 $ Frame:
+    (sc.since(2) - f64(k) * 1000.0) / 3600.0
+
+## How close a streaming request is to the hook (for its swing).
+fn stream(sc: &Sc, y: f64) -> f64 $ Frame:
+    let mut near = 0.0
+    for k in 0..5:
+        u := stream_u(sc, i64(k))
+        if u > 0.0 && u < 1.0:
+            x := lerp(sx(0.0) - 160.0, sx(8.0) + 160.0, u)
+            near = near.max(clamp01(1.0 - (x - sx(ONE)).abs() / 110.0))
+    near
+
+fn stream_slips(r: &Sc, y: f64, flow: f64) -> Child $ Drawing:
+    sc := r.clone()
+    group:
+        if flow > 0.0:
+            for k in 0..5:
+                u := stream_u(&sc, i64(k))
+                if u > 0.0 && u < 1.0:
+                    x := lerp(sx(0.0) - 160.0, sx(8.0) + 160.0, u)
+                    hit := clamp01(1.0 - (x - sx(ONE)).abs() / 110.0)
+                    words := ["GET /products", "POST /cart", "GET /products/7", "GET /", "POST /cart"][k]
+                    w := slip_w(words)
+                    edge := clamp01(u * 8.0).min(clamp01((1.0 - u) * 8.0))
+                    if hit > 0.0:
+                        circle(sx(ONE), y, 34.0, gold_soft().fade(0.9 * hit)).look(glow(16.0, strength=0.8 * hit))
+                    slip(x - w / 2.0, ride_y(), words, amount=flow * edge)
+
+## The function the hook carries.
+fn fn_tag(x: f64, y: f64, amount: f64) -> Child $ Drawing:
+    chip(x, y + 10.0 * (1.0 - amount), "(ctx) => { … }", color=gold().mix(ink(), 0.3), size=28.0, font=MONO, amount=amount)
+
+fn job_chip(j: i64, amount: f64) -> Child $ Drawing:
+    token(job_x(j), JOB_Y + 14.0 * (1.0 - out(amount)), jobs()[usize(j)], amount=amount)
+
+## One route card, rising in with `a`; `bad` reddens its rim.
+fn route_card(c: i64, a: f64, bad: f64) -> Child $ Drawing:
+    x := card_x(c)
+    one := group:
+        card(x, CARD_Y, CARD_W, CARD_H, r=16.0)
+        if bad > 0.0:
+            stroke(rounded_rect(x, CARD_Y, CARD_W, CARD_H, radius=16.0), line(2.4), solid(red().fade(bad)))
+        route_head(x + 24.0, CARD_Y + 31.0, c)
+        stroke(Outline {}.move_to(x + 20.0, CARD_Y + 62.0).line_to(x + CARD_W - 20.0, CARD_Y + 62.0), line(1.0), solid(hair()))
+    one.translate(0.0, 30.0 * (1.0 - out(a))).opacity(a)
+
+## A route card's header: its method in a tinted chip, then its path,
+## both centred on the line at cy.
+fn route_head(x: f64, cy: f64, c: i64) -> Child $ Drawing:
+    method := ["GET", "GET", "POST"][usize(c)]
+    path_ := ["/products", "/products/:id", "/cart"][usize(c)]
+    tone := if c == 2: blue() else: mint()
+    w := chip_w(method, 24.0, MONO, 700.0)
+    group:
+        chip(x, cy - chip_h(24.0) / 2.0, method, color=tone.mix(ink(), 0.25), size=24.0, font=MONO, weight=700.0)
+        text_at(path_, x + w + 14.0, cy, size=30.0, weight=700.0, font=MONO, color=ink())
+
+## The three route cards. `bad` reddens the one missing a job; `fixed`
+## turns that back.
+fn route_cards(amount: f64, bad: f64, fixed: f64) -> Child $ Drawing:
+    group:
+        for c in 0..3:
+            a := clamp01(amount * 1.4 - 0.2 * f64(c))
+            route_card(i64(c), a, if c == 2: bad * (1.0 - fixed) else: 0.0)
+
+## The jobs pasted into each card: copies fly from the job chips, card by
+## card. `fade_header` removes the pasted headers (the hook does it now).
+fn pasted(r: &Sc, n: i64, amount: f64, fade_header: f64, settled: bool = false) -> Child $ Drawing:
+    sc := r.clone()
+    group:
+        for c in 0..3:
+            for j in 0..3:
+                if !(c == 2 && j == 1):
+                    f := if settled: 1.0 else: out(sc.b(n, d=f64(c) * 260.0 + f64(j) * 110.0, len=700.0))
+                    if f > 0.0:
+                        let (tx, ty) = row(i64(c), i64(j))
+                        let (px, py) = along(job_x(i64(j)), JOB_Y, tx, ty, -80.0, f)
+                        gone := if j == 1: fade_header else: 0.0
+                        token(px, py + 8.0 * gone, jobs()[usize(j)], amount=amount * (1.0 - gone))
+
+## The job one card is missing.
+fn forgot(amount: f64, fixed: f64) -> Child $ Drawing:
+    let (rx, ry) = row(2, 1)
+    w := token_w("set header")
+    h := TOKEN_H
+    r := 13.0
+    tw := r * 2.0 + 10.0 + width_of("forgot", 28.0, weight=700.0)
+    lx := rx + (w - tw) / 2.0
+    cy := ry + h / 2.0
+    shown := group:
+        path(rounded_rect(rx, ry, w, h, radius=10.0), linear(0.0, ry, 0.0, ry + h, [red_soft().fade(0.35), red_soft().fade(0.8)]))
+        stroke(rounded_rect(rx, ry, w, h, radius=10.0), dashed(1.8, on=6.0, off=5.0), solid(red().fade(0.85)))
+        icon_at(.Cross, lx + r, cy, r * amount.min(1.0), red())
+        text_at("forgot", lx + r * 2.0 + 10.0, cy, size=28.0, weight=700.0, color=red())
+    shown.opacity(amount * (1.0 - fixed))
+
+# ---------------------------------------------------------------- 1.6 Adding a hook
+
+HOOK := """.onAfterHandle(({ set }) => {
+  set.headers['x-store'] = 'elysia'
+})"""
+
+let HOOK_X: f64 = 1010.0
+let HOOK_Y: f64 = 196.0
+let HOOK_W: f64 = 800.0
+let HS: f64 = 34.0
+
+fn hook_area() -> Area:
+    area(HOOK_X, HOOK_Y, HOOK_W, card_h(3, HS))
+
+## Route c's response sets off 900 ms after the one before, so their tags
+## never overprint.
+let EVERY: f64 = 900.0
+
+## A response's way along the track: from the handler out past the end.
+fn resp_x(u: f64) -> f64:
+    lerp(sx(5.0), sx(8.0) + 120.0, u)
+
+## Beats (el-013, second half): 0 "here's" the onAfterHandle hook types
+## in; 1 "handle" its hook drops from the code onto afterHandle; 2 "runs"
+## a response rides up to it; 3 "slaps" the hook tags it x-store: elysia;
+## 4 "one function" the pasted headers go, one function does it now; 5
+## "every" each route's response passes the hook and is tagged; 6 "gets"
+## every card shows the header.
+pub fn add_hook() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        y := TRACK_Y
+        top := code_top(HOOK_Y)
+        hx0 := HOOK_X + 32.0
+        fly := out(sc.b(1, len=1000.0))
+        hook_x := lerp(cx(hx0, HS, 3), sx(6.0), fly)
+        hook_y := lerp(ly(top, HS, 0) + 110.0, y - 22.0, fly)
+        # the hook hangs from the code card's foot
+        foot := HOOK_Y + card_h(3, HS) + 4.0
+        thread := (hook_y - 96.0 - foot).max(0.0)
+        tagged := sc.b(3, len=400.0)
+        # the first response: up to the hook, then on
+        u1 := 0.33 * out(sc.b(2, len=1200.0)) + 0.67 * out(sc.b(4, d=-600.0, len=900.0))
+        swing := 0.3 * pulse(&sc, 3, len=700.0) + stream_swing(&sc)
+        group:
+            title(&sc, "One hook, every route")
+            sc.el("code", hook_area(), code_card(HOOK_X, HOOK_Y, HOOK_W, card_h(3, HS), HOOK, size=HS, t=sc.b(0, len=900.0)))
+            mark(hx0, top, HS, 0, 0, 14, gold(), sc.b(1) * (1.0 - sc.b(4)))
+            mark(hx0, top, HS, 1, 2, 33, gold(), sc.b(3) * (1.0 - sc.b(4)))
+            sc.el("track", track_area(), track(y, lit=-1.0))
+            # the hook, behind what passes it, so the slips' words stay clear
+            hook(sc.p, hook_x, hook_y, h=96.0, thread=thread * fly, swing=swing, amount=sc.b(1, len=200.0))
+            # one response, tagged
+            one_resp(resp_x(u1), y, tagged, sc.b(2, len=300.0) * (1.0 - sc.b(4, d=300.0, len=400.0)))
+            # every route's response
+            for c in 0..3:
+                every_resp(&sc, i64(c), y)
+            sc.el("routes", routes_area(), route_cards(1.0, 1.0, sc.b(4, len=600.0)))
+            pasted(&sc, 0, 1.0, sc.b(4, len=700.0), settled=true)
+            forgot(1.0, sc.b(4, len=600.0))
+            for c in 0..3:
+                stamped(i64(c), sc.b(5, d=500.0 + EVERY * f64(c), len=400.0).max(sc.b(6, d=120.0 * f64(c), len=400.0)), pulse(&sc, 6, len=900.0))
+    Scene { name: "1.6 Adding a hook", anchors: [("title", title_area()), ("code", hook_area()), ("track", track_area()), ("routes", routes_area())], draw }
+
+## The swing of the hook as the route responses pass it.
+fn stream_swing(sc: &Sc) -> f64 $ Frame:
+    let mut near = 0.0
+    for c in 0..3:
+        u := every_u(sc, i64(c))
+        near = near.max(clamp01(1.0 - (every_x(u) - sx(6.0)).abs() / 100.0))
+    0.25 * near
+
+fn every_u(sc: &Sc, c: i64) -> f64 $ Frame:
+    sc.lin(5, d=EVERY * f64(c), len=1500.0)
+
+## Where route c's response runs: from just past the handler to past
+## mapResponse, through the hook at afterHandle (a third of the way).
+fn every_x(u: f64) -> f64:
+    lerp(sx(5.2), sx(7.6), u)
+
+## A mint response with its header tag, riding above the track.
+fn one_resp(x: f64, y: f64, tagged: f64, amount: f64) -> Child $ Drawing:
+    words := "200 { name: 'Mug' }"
+    w := slip_w(words)
+    shown := group:
+        slip(x - w / 2.0, ride_y(), words, kind=RES)
+        htag(x - w / 2.0 + 14.0, ride_y(), "x-store: elysia", amount=tagged)
+    shown.opacity(amount)
+
+## Route c's response: up out of its card, along the track past the hook.
+fn every_resp(sc: &Sc, c: i64, y: f64) -> Child $ Drawing:
+    u := every_u(sc, c)
+    up := out(sc.b(5, d=EVERY * f64(c), len=500.0))
+    x := every_x(u)
+    words := ["200 [ … ]", "200 { id: 7 }", "200 { ok }"][usize(c)]
+    w := slip_w(words)
+    let (bx, by) = row(c, 0)
+    px := lerp(bx + w / 2.0, x, up)
+    py := lerp(by, ride_y(), up)
+    edge := clamp01((1.0 - u) * 3.0)
+    passed := clamp01((x - sx(6.0)) / 30.0)
+    shown := group:
+        if u > 0.0:
+            slip(px - w / 2.0, py, words, kind=RES)
+            htag(px - w / 2.0 + 14.0, py, "x-store: elysia", amount=passed)
+    shown.opacity(edge * sc.b(5, d=EVERY * f64(c), len=250.0))
+
+## The header a card's response now carries, where the pasted one was.
+fn stamped(c: i64, amount: f64, glow_k: f64) -> Child $ Drawing:
+    let (x, y) = row(c, 1)
+    w := htag_w("x-store: elysia")
+    h := chip_h(28.0)
+    shown := group:
+        if glow_k > 0.0:
+            rect(x, y, w, h, gold_soft().fade(glow_k), radius=h / 2.0).look(glow(16.0, strength=0.9 * glow_k))
+        chip(x, y + (TOKEN_H - h) / 2.0, "x-store: elysia", color=gold().mix(ink(), 0.3), size=28.0, font=MONO)
+    shown.translate(0.0, 8.0 * (1.0 - out(amount))).opacity(amount)

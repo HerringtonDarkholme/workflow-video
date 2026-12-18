@@ -1,0 +1,522 @@
+## The film's look, after Elysia's own docs: an almost-white page with a
+## faint aurora drifting at the top (the docs' CSS, redrawn as a shader), a
+## few dotted threads hanging from the top edge, a serif heading, light
+## frosted code cards and fine-line diagrams.
+##
+## Colours keep their meaning: cream is your data, gold is work Elysia does
+## for you, mint a good response, red failure, blue types (compile time
+## only). Rose is Elysia's own accent: one bar, one blossom.
+
+use dep.nippo.{
+    Child,
+    CodePalette,
+    CodeStyle,
+    Color,
+    Drawing,
+    Extent,
+    FontFace,
+    FontSet,
+    Frame,
+    Outline,
+    Paint,
+    Point,
+    StrokeStyle,
+    blur,
+    circle,
+    code,
+    ellipse,
+    group,
+    hex,
+    linear,
+    now,
+    path,
+    rect,
+    rounded_rect,
+    shader,
+    stroke,
+    text,
+}
+
+pub let SANS: string = "Figtree"
+pub let MONO: string = "JetBrains Mono"
+pub let SERIF: string = "Iowan Old Style"
+
+pub let W: f64 = 1920.0
+pub let H: f64 = 1080.0
+## The left margin of headings and most layouts.
+pub let M: f64 = 110.0
+
+pub fn fonts() -> FontSet:
+    FontSet::of(
+        [
+            FontFace { family: SANS, path: "../channel/fonts/Figtree.ttf" },
+            FontFace { family: MONO, path: "../channel/fonts/JetBrainsMono.ttf" },
+            FontFace { family: SERIF, path: "/System/Library/Fonts/Supplemental/Iowan Old Style.ttc" },
+            # the hook draws "the hype" in Georgia
+            FontFace { family: "Georgia", path: "/System/Library/Fonts/Supplemental/Georgia.ttf" },
+        ],
+    )
+
+# ---------------------------------------------------------------- colours
+
+pub fn page() -> Color:
+    hex("#FCFBFD")
+pub fn ink() -> Color:
+    hex("#1E1B2B")
+pub fn body() -> Color:
+    hex("#45425A")
+pub fn muted() -> Color:
+    hex("#8C89A3")
+pub fn hair() -> Color:
+    hex("#E4E0EE")
+pub fn lilac() -> Color:
+    hex("#B7A8F0")
+pub fn rose() -> Color:
+    hex("#E0457B")
+pub fn gold() -> Color:
+    hex("#D29A2E")
+pub fn gold_soft() -> Color:
+    hex("#F8E9C4")
+pub fn mint() -> Color:
+    hex("#1FAE82")
+pub fn mint_soft() -> Color:
+    hex("#D9F5EA")
+pub fn red() -> Color:
+    hex("#E0464E")
+pub fn red_soft() -> Color:
+    hex("#FCE1E3")
+pub fn blue() -> Color:
+    hex("#4F74E8")
+pub fn blue_soft() -> Color:
+    hex("#E4EAFF")
+pub fn cream() -> Color:
+    hex("#FFF6E2")
+pub fn cream_edge() -> Color:
+    hex("#E2CFA4")
+
+pub fn solid(c: Color) -> Paint:
+    .Solid(c)
+
+pub fn line(width: f64) -> StrokeStyle:
+    StrokeStyle::new(width)
+
+pub fn dashed(width: f64, on: f64 = 8.0, off: f64 = 7.0) -> StrokeStyle:
+    StrokeStyle { ...StrokeStyle::new(width), dashes: [on, off] }
+
+pub fn dotted(width: f64) -> StrokeStyle:
+    StrokeStyle { ...StrokeStyle::new(width), dashes: [1.5, 7.0] }
+
+# ---------------------------------------------------------------- motion helpers
+
+pub fn lerp(a: f64, b: f64, t: f64) -> f64:
+    a + (b - a) * t
+
+pub fn clamp01(x: f64) -> f64:
+    if x < 0.0: 0.0 else if x > 1.0: 1.0 else: x
+
+## Cubic ease in and out.
+pub fn ease(x: f64) -> f64:
+    t := clamp01(x)
+    if t < 0.5: 4.0 * t * t * t else: 1.0 - (-2.0 * t + 2.0).powf(3.0) / 2.0
+
+## Ease out, with a small overshoot: for things that land.
+pub fn settle(x: f64) -> f64:
+    t := clamp01(x)
+    c := 1.4
+    1.0 + (c + 1.0) * (t - 1.0).powf(3.0) + c * (t - 1.0).powf(2.0)
+
+## Ease out.
+pub fn out(x: f64) -> f64:
+    t := clamp01(x)
+    1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t)
+
+## The frame's time in seconds, on the nearest clock.
+pub fn secs() -> f64 $ Frame:
+    now().seconds()
+
+# ---------------------------------------------------------------- the page
+
+## The docs aurora: white stripes over a 100° repeating gradient of
+## #60a5fa, #e879f9 and #5eead4, masked to the top of the page and faded
+## into the white. `param(0)` drifts it (seconds), `param(1)` is its
+## strength.
+let AURORA: string = """
+fn band(s: f32) -> vec3<f32> {
+    let blue = vec3<f32>(0.376, 0.647, 0.980);
+    let pink = vec3<f32>(0.910, 0.475, 0.976);
+    let teal = vec3<f32>(0.369, 0.918, 0.831);
+    let f = fract(s);
+    if f < 0.3 { return mix(blue, pink, f / 0.3); }
+    if f < 0.6 { return mix(pink, teal, (f - 0.3) / 0.3); }
+    return mix(teal, blue, (f - 0.6) / 0.4);
+}
+fn kernel(p: vec2<f32>) -> vec4<f32> {
+    let u = unit(p);
+    let t = param(0);
+    let d = vec2<f32>(0.9848, 0.1736);
+    let s = dot(u, d);
+    let colour = band((s + t * 9.0) / 830.0);
+    let w = fract((s - t * 14.0) / 1000.0);
+    var white = 1.0;
+    if w > 0.42 && w < 0.62 { white = 1.0 - smoothstep(0.42, 0.62, w); }
+    if w >= 0.62 && w < 0.75 { white = 0.0; }
+    if w >= 0.75 { white = smoothstep(0.75, 1.0, w); }
+    let clear = 1.0 - 0.72 * white;
+    let q = (u - vec2<f32>(1500.0, -160.0)) / vec2<f32>(1500.0, 620.0);
+    let fall = 1.0 - smoothstep(0.35, 1.05, length(q));
+    let top = 1.0 - smoothstep(120.0, 560.0, u.y);
+    let a0 = clamp(clear * max(fall, 0.55 * top) * param(1), 0.0, 1.0);
+    // dither by a pixel hash so the faint falloff doesn't band into steps
+    let h = fract(sin(dot(floor(p), vec2<f32>(12.9898, 78.233))) * 43758.5453);
+    let a = clamp(a0 + (h - 0.5) / 160.0, 0.0, 1.0);
+    return vec4<f32>(colour * a, a);
+}
+"""
+
+## The aurora over the page, drifting with the clock.
+pub fn aurora(strength: f64 = 0.34) -> Child $ Drawing:
+    shader(AURORA, [], params=[secs(), strength], extent=.Fixed(W, H))
+
+## The dotted threads hanging from the top edge, each ending in a tiny
+## hollow circle or a four-point star, swaying a little.
+pub fn threads() -> Child $ Drawing:
+    s := secs()
+    xs := [186.0, 434.0, 812.0, 1146.0, 1398.0, 1772.0]
+    ends := [118.0, 66.0, 54.0, 138.0, 40.0, 82.0]
+    group:
+        for i in 0..xs.len():
+            x := xs[i] + 2.0 * (s * 0.6 + f64(i)).sin()
+            y := ends[i] + 4.0 * (s * 0.45 + f64(i) * 1.3).sin()
+            stroke(Outline {}.move_to(xs[i], 0.0).line_to(x, y - 7.0), dotted(1.6), solid(lilac().fade(0.55)))
+            if i % 2 == 0:
+                stroke(ellipse(x, y, 5.5, 5.5), line(1.4), solid(lilac().fade(0.75)))
+            else:
+                star(x, y, 7.0, lilac().fade(0.8))
+
+## A small four-point star.
+pub fn star(x: f64, y: f64, r: f64, color: Color) -> Child $ Drawing:
+    k := r * 0.28
+    o := Outline {}.move_to(x, y - r)
+        .quad_to(x + k, y - k, x + r, y)
+        .quad_to(x + k, y + k, x, y + r)
+        .quad_to(x - k, y + k, x - r, y)
+        .quad_to(x - k, y - k, x, y - r)
+        .close()
+    path(o, solid(color))
+
+## The whole page: white, aurora, threads.
+pub fn backdrop() -> Child $ Drawing:
+    group:
+        rect(0.0, 0.0, W, H, page())
+        aurora()
+        threads()
+
+# ---------------------------------------------------------------- headings and labels
+
+## A scene heading: a small kicker with the rose bar, then the serif title.
+## Text sizes that stay readable on a phone (a 1080p frame shown about
+## 850 px wide): code a viewer must read is at least CODE, code on slips,
+## tiles and terminals at least CODE_SM, and any label at least LABEL.
+pub let CODE: f64 = 34.0
+pub let CODE_SM: f64 = 28.0
+pub let LABEL: f64 = 24.0
+
+pub fn heading(title: string, kicker: string = "", x: f64 = M, y: f64 = 92.0, size: f64 = 64.0) -> Child $ Drawing:
+    group:
+        if kicker != "":
+            rect(x, y - 44.0, 4.0, 24.0, rose(), radius=2.0)
+            text(kicker, size=24.0, weight=600.0, font=SANS, color=muted(), tracking=0.6).translate(x + 16.0, y - 46.0)
+        text(title, size=size, weight=500.0, font=SERIF, color=ink()).translate(x, y)
+
+## A plain sans label.
+pub fn label(words: string, x: f64, y: f64, color: Color = body(), size: f64 = 24.0, weight: f64 = 500.0) -> Child $ Drawing:
+    text(words, size=size, weight=weight, font=SANS, color=color).translate(x, y)
+
+## A mono label.
+pub fn mono(words: string, x: f64, y: f64, color: Color = body(), size: f64 = 28.0, weight: f64 = 500.0) -> Child $ Drawing:
+    text(words, size=size, weight=weight, font=MONO, color=color).translate(x, y)
+
+## The width of `words` in the mono face at `size`.
+pub fn mono_w(words: string, size: f64) -> f64:
+    f64(words.chars().count()) * size * 0.6
+
+## Figtree's advance widths for ASCII 32 to 126, in ems, at its default
+## weight (300); read from the font's hmtx table.
+let SANS_EM: List[f64] = [0.250, 0.292, 0.284, 0.628, 0.567, 0.775, 0.642, 0.182, 0.340, 0.340, 0.478, 0.620, 0.214, 0.420, 0.192, 0.372, 0.638, 0.410, 0.551, 0.539, 0.616, 0.572, 0.560, 0.530, 0.615, 0.560, 0.234, 0.241, 0.620, 0.620, 0.620, 0.500, 0.988, 0.662, 0.610, 0.719, 0.683, 0.593, 0.539, 0.767, 0.752, 0.264, 0.500, 0.588, 0.513, 0.841, 0.774, 0.772, 0.570, 0.776, 0.618, 0.617, 0.540, 0.709, 0.681, 0.950, 0.589, 0.588, 0.644, 0.316, 0.372, 0.316, 0.539, 0.440, 0.205, 0.501, 0.582, 0.539, 0.582, 0.543, 0.360, 0.582, 0.554, 0.220, 0.260, 0.465, 0.210, 0.843, 0.554, 0.579, 0.587, 0.572, 0.322, 0.466, 0.368, 0.554, 0.506, 0.764, 0.452, 0.507, 0.497, 0.382, 0.258, 0.382, 0.529]
+
+## A sans line's width at `weight`: the font's own advances, widened
+## 1.3% per 100 of weight above 300 (measured on rendered text).
+pub fn sans_w(words: string, size: f64, weight: f64 = 600.0) -> f64:
+    let mut em = 0.0
+    for c in words.chars():
+        n := c.to_u32()
+        em = em + (if n >= 32 && n <= 126: SANS_EM[usize(n - 32)] else if n == 8230: 0.78 else if n == 183: 0.25 else if n == 8212: 0.9 else: 0.6)
+    em * size * (1.0 + (weight - 300.0) * 0.00013)
+
+## Where a line of text sits so its caps centre on `cy`: each face's cap
+## middle, as a share of its size below the text's top (measured).
+pub fn cap_mid(font: string) -> f64:
+    if font == MONO: 0.66 else if font == SERIF: 0.69 else: 0.61
+
+## A line of text whose caps are centred on `cy`, starting at `x`.
+pub fn text_at(words: string, x: f64, cy: f64, size: f64 = 26.0, weight: f64 = 600.0, font: string = SANS, color: Color = body()) -> Child $ Drawing:
+    text(words, size=size, weight=weight, font=font, color=color).translate(x, cy - cap_mid(font) * size)
+
+## A line of text centred on (cx, cy).
+pub fn text_c(words: string, cx: f64, cy: f64, size: f64 = 26.0, weight: f64 = 600.0, font: string = SANS, color: Color = body()) -> Child $ Drawing:
+    text_at(words, cx - width_of(words, size, font, weight) / 2.0, cy, size=size, weight=weight, font=font, color=color)
+
+## A line's width in any of the faces.
+pub fn width_of(words: string, size: f64, font: string = SANS, weight: f64 = 600.0) -> f64:
+    if font == MONO: mono_w(words, size) else: sans_w(words, size, weight=weight)
+
+# ---------------------------------------------------------------- cards
+
+## A soft drop shadow for a card at (x, y, w, h).
+pub fn shadow(x: f64, y: f64, w: f64, h: f64, r: f64 = 18.0, amount: f64 = 1.0) -> Child $ Drawing:
+    rect(x, y + 10.0, w, h, hex("#4B3F7A").fade(0.10 * amount), radius=r).look(blur(22.0))
+
+## A light frosted card with Elysia's double rim and faint lilac and pink
+## corner glows.
+pub fn card(x: f64, y: f64, w: f64, h: f64, r: f64 = 18.0, tint: Color = Color::white()) -> Child $ Drawing:
+    group:
+        shadow(x, y, w, h, r=r)
+        rect(x, y, w, h, tint.fade(0.92), radius=r)
+        path(rounded_rect(x, y, w, h, radius=r), linear(x, y, x + w, y + h, [hex("#F3EEFF").fade(0.9), Color::white().fade(0.0), hex("#FFF0F6").fade(0.7)]))
+        stroke(rounded_rect(x, y, w, h, radius=r), line(1.5), solid(hair()))
+        stroke(rounded_rect(x + 4.0, y + 4.0, w - 8.0, h - 8.0, radius=r - 4.0), line(1.0), solid(Color::white().fade(0.9)))
+
+## Elysia's code colours on a light card: purple keywords, slate-blue
+## strings, rose method names.
+pub fn palette() -> CodePalette:
+    CodePalette {
+        keyword: hex("#8A4FD3"),
+        type_name: hex("#2F7DB0"),
+        call: hex("#C93A6E"),
+        number: hex("#B5641A"),
+        text: hex("#3F6DB5"),
+        comment: hex("#A3A0B8"),
+        mark: hex("#77738F"),
+        word: hex("#2A2638"),
+    }
+
+pub fn code_style(size: f64) -> CodeStyle:
+    CodeStyle { size, background: Color::white().fade(0.0), palette: palette() }
+
+## Highlighted TypeScript at (x, y). Line `i` sits at y + i·1.5·size; a
+## column is 0.6·size wide.
+pub fn src(x: f64, y: f64, source: string, size: f64 = 34.0) -> Child $ Drawing:
+    code(source, "ts", code_style(size)).translate(x, y)
+
+## The y of line `i` of code drawn at `y`.
+pub fn ly(y: f64, size: f64, i: i64) -> f64:
+    y + f64(i) * size * 1.5
+
+## The x of column `c` of code drawn at `x`.
+pub fn cx(x: f64, size: f64, c: i64) -> f64:
+    x + f64(c) * size * 0.6
+
+## The first `t` share of the lines of `source`, for code typing in.
+pub fn typed(source: string, t: f64) -> string:
+    lines := [for l in source.split("\n") => l]
+    n := lines.len()
+    k := (t * f64(n)).ceil()
+    shown := if k < 0.0: 0 else: usize(k)
+    lines.take(if shown > n: n else: shown).join("\n")
+
+## How many lines `source` has.
+pub fn lines(source: string) -> i64:
+    i64([for l in source.split("\n") => l].len())
+
+## A code card: the card, an optional file tab, and the code. Code starts
+## at (x + 32, code_top(y, file)).
+pub fn code_card(x: f64, y: f64, w: f64, h: f64, source: string, file: string = "", size: f64 = 34.0, t: f64 = 1.0) -> Child $ Drawing:
+    group:
+        card(x, y, w, h)
+        if file != "":
+            text(file, size=24.0, weight=500.0, font=MONO, color=muted()).translate(x + 32.0, y + 20.0)
+            stroke(Outline {}.move_to(x + 20.0, y + 54.0).line_to(x + w - 20.0, y + 54.0), line(1.0), solid(hair()))
+        src(x + 32.0, code_top(y, file), typed(source, t), size=size)
+
+## Where `code_card` puts its first line.
+pub fn code_top(y: f64, file: string = "") -> f64:
+    y + (if file != "": 74.0 else: 30.0)
+
+## A highlight band behind `len` columns of line `i`, starting at column
+## `c`, of code drawn at (x, y).
+pub fn mark(x: f64, y: f64, size: f64, i: i64, c: i64, len: i64, color: Color, amount: f64) -> Child $ Drawing:
+    rect(cx(x, size, c) - 6.0, ly(y, size, i) - 3.0, f64(len) * size * 0.6 + 12.0, size * 1.38, color.fade(0.22 * amount), radius=6.0)
+
+## The rose accent bar beside line `i` of code drawn at (x, y).
+pub fn bar(x: f64, y: f64, size: f64, i: i64, amount: f64, color: Color = rose()) -> Child $ Drawing:
+    rect(x - 16.0, ly(y, size, i) - 1.0, 3.5, size * 1.3 * amount, color, radius=2.0)
+
+## A glass pill with a word.
+pub fn pill(words: string, x: f64, y: f64, color: Color = body(), fill: Color = Color::white(), size: f64 = 26.0, font: string = SANS) -> Child $ Drawing:
+    chip(x, y, words, color=color, size=size, font=font)
+
+pub fn pill_w(words: string, size: f64 = 26.0, font: string = SANS) -> f64:
+    chip_w(words, size=size, font=font)
+
+## An arrow from (x1, y1) to (x2, y2), drawn to share `t`.
+pub fn arrow(x1: f64, y1: f64, x2: f64, y2: f64, color: Color, t: f64 = 1.0, width: f64 = 2.0, bend: f64 = 0.0) -> Child $ Drawing:
+    o := Outline {}.move_to(x1, y1).quad_to((x1 + x2) / 2.0, (y1 + y2) / 2.0 + bend, x2, y2)
+    dx := x2 - (x1 + x2) / 2.0
+    dy := y2 - ((y1 + y2) / 2.0 + bend)
+    len := (dx * dx + dy * dy).sqrt().max(0.001)
+    ux := dx / len
+    uy := dy / len
+    group:
+        stroke(o.trimmed(t), line(width), solid(color))
+        if t >= 0.99:
+            head := Outline {}.move_to(x2, y2)
+                .line_to(x2 - ux * 13.0 - uy * 6.5, y2 - uy * 13.0 + ux * 6.5)
+                .line_to(x2 - ux * 13.0 + uy * 6.5, y2 - uy * 13.0 - ux * 6.5)
+                .close()
+            path(head, solid(color))
+
+## A wavy red underline from x for w, drawn to share `t`.
+pub fn squiggle(x: f64, y: f64, w: f64, t: f64 = 1.0, color: Color = red()) -> Child $ Drawing:
+    let mut o = Outline {}.move_to(x, y)
+    let mut cx = x
+    let mut up = true
+    while cx < x + w:
+        o = o.quad_to(cx + 4.0, (if up: y - 4.0 else: y + 4.0), cx + 8.0, y)
+        cx = cx + 8.0
+        up = !up
+    stroke(o.trimmed(t), line(2.0), solid(color))
+
+## A small check mark in a circle.
+pub fn tick(cx: f64, cy: f64, r: f64, color: Color = mint(), t: f64 = 1.0) -> Child $ Drawing:
+    o := clamp01(t * 4.0)
+    group:
+        circle(cx, cy, r, color.fade(0.14 * o))
+        stroke(ellipse(cx, cy, r, r), line(1.6), solid(color.fade(o)))
+        stroke(Outline {}.move_to(cx - r * 0.42, cy + r * 0.02).line_to(cx - r * 0.08, cy + r * 0.36).line_to(cx + r * 0.45, cy - r * 0.34).trimmed(t), line(2.4), solid(color))
+
+## A small cross in a circle.
+pub fn cross(cx: f64, cy: f64, r: f64, color: Color = red(), t: f64 = 1.0) -> Child $ Drawing:
+    k := r * 0.38
+    o := clamp01(t * 4.0)
+    group:
+        circle(cx, cy, r, color.fade(0.12 * o))
+        stroke(ellipse(cx, cy, r, r), line(1.6), solid(color.fade(o)))
+        stroke(Outline {}.move_to(cx - k, cy - k).line_to(cx + k, cy + k).trimmed(t), line(2.4), solid(color))
+        stroke(Outline {}.move_to(cx + k, cy - k).line_to(cx - k, cy + k).trimmed(t), line(2.4), solid(color))
+
+# ---------------------------------------------------------------- components
+#
+# The small UI of the film: chips (labels, tags, notes), toggles, icons and
+# badges. Each is built like the docs' own controls: a soft gradient body,
+# a tinted rim with a lighter inner edge, a soft shadow, and text centred
+# by the faces' measured metrics. Use them instead of a bare rect + text.
+
+## The marks a chip can lead with, drawn as vector, not font glyphs.
+pub enum Icon:
+    Plain
+    Check
+    Cross
+    Play
+    Dot
+    Star
+
+## A chip's height and width for its words.
+pub fn chip_h(size: f64 = 26.0) -> f64:
+    size * 1.85
+
+pub fn chip_w(words: string, size: f64 = 26.0, font: string = SANS, weight: f64 = 600.0, icon: Icon = .Plain) -> f64:
+    pad := size * 0.82
+    lead := match icon:
+        .Plain => 0.0
+        _ => size * 0.92
+    width_of(words, size, font, weight) + 2.0 * pad + lead
+
+## A chip, the film's label: `words` in `color` on a pale body tinted by
+## it, its top left at (x, y). `w` > 0 fixes the width (the words centre in
+## it). `strike` 0 → 1 rejects it: it greys and a red line crosses the words.
+pub fn chip(x: f64, y: f64, words: string, color: Color = body(), size: f64 = 26.0, font: string = SANS, weight: f64 = 600.0, icon: Icon = .Plain, strike: f64 = 0.0, amount: f64 = 1.0, w: f64 = 0.0) -> Child $ Drawing:
+    h := chip_h(size)
+    natural := chip_w(words, size=size, font=font, weight=weight, icon=icon)
+    cw := if w > 0.0: w else: natural
+    r := h / 2.0
+    cy := y + h / 2.0
+    tw := width_of(words, size, font, weight)
+    lead := natural - tw - 2.0 * size * 0.82
+    tx := x + (cw - tw - lead) / 2.0 + lead
+    gone := clamp01(strike)
+    ink_c := color.mix(muted(), 0.7 * gone)
+    shown := group:
+        rect(x, y + 3.0, cw, h, hex("#4B3F7A").fade(0.09), radius=r).look(blur(7.0))
+        path(rounded_rect(x, y, cw, h, radius=r), linear(0.0, y, 0.0, y + h, [Color::white().mix(color, 0.05), Color::white().mix(color, 0.13)]))
+        stroke(rounded_rect(x + 1.2, y + 1.2, cw - 2.4, h - 2.4, radius=r - 1.2), line(1.2), solid(Color::white().fade(0.85)))
+        stroke(rounded_rect(x, y, cw, h, radius=r), line(1.3), solid(hair().mix(color, 0.42)))
+        icon_at(icon, tx - lead + size * 0.36, cy, size * 0.36, color)
+        text_at(words, tx, cy, size=size, weight=weight, font=font, color=ink_c)
+        if gone > 0.0:
+            stroke(Outline {}.move_to(tx - 6.0, cy).line_to(tx - 6.0 + (tw + 12.0) * ease(gone * 1.4), cy), line(2.6), solid(red().fade(0.9)))
+    shown.opacity(amount * (1.0 - 0.35 * gone))
+
+## A chip centred on (cx, cy).
+pub fn chip_c(cx: f64, cy: f64, words: string, color: Color = body(), size: f64 = 26.0, font: string = SANS, weight: f64 = 600.0, icon: Icon = .Plain, strike: f64 = 0.0, amount: f64 = 1.0) -> Child $ Drawing:
+    cw := chip_w(words, size=size, font=font, weight=weight, icon=icon)
+    chip(cx - cw / 2.0, cy - chip_h(size) / 2.0, words, color=color, size=size, font=font, weight=weight, icon=icon, strike=strike, amount=amount)
+
+## An icon in a small filled disc of `color`, centred on (cx, cy).
+pub fn icon_at(icon: Icon, cx: f64, cy: f64, r: f64, color: Color) -> Child $ Drawing:
+    k := r * 0.48
+    match icon:
+        .Plain => group:
+            rect(cx, cy, 0.0, 0.0, color.fade(0.0))
+        .Dot => group:
+            circle(cx, cy, r * 0.5, color)
+        .Check => group:
+            circle(cx, cy, r, color)
+            stroke(Outline {}.move_to(cx - k, cy + k * 0.05).line_to(cx - k * 0.2, cy + k * 0.75).line_to(cx + k, cy - k * 0.7), line(r * 0.24), solid(Color::white()))
+        .Cross => group:
+            circle(cx, cy, r, color)
+            stroke(Outline {}.move_to(cx - k * 0.75, cy - k * 0.75).line_to(cx + k * 0.75, cy + k * 0.75), line(r * 0.24), solid(Color::white()))
+            stroke(Outline {}.move_to(cx + k * 0.75, cy - k * 0.75).line_to(cx - k * 0.75, cy + k * 0.75), line(r * 0.24), solid(Color::white()))
+        .Play => group:
+            circle(cx, cy, r, color)
+            path(Outline {}.move_to(cx - k * 0.45, cy - k * 0.8).line_to(cx + k * 0.9, cy).line_to(cx - k * 0.45, cy + k * 0.8).close(), solid(Color::white()))
+        .Star => group:
+            circle(cx, cy, r, color)
+            text_c("*", cx, cy + r * 0.28, size=r * 1.9, weight=800.0, color=Color::white())
+
+## A round badge: a number or a short mark in a tinted disc.
+pub fn badge(cx: f64, cy: f64, words: string, color: Color = gold(), r: f64 = 22.0, amount: f64 = 1.0) -> Child $ Drawing:
+    shown := group:
+        circle(cx, cy + 2.0, r, hex("#4B3F7A").fade(0.10)).look(blur(5.0))
+        path(ellipse(cx, cy, r, r), linear(0.0, cy - r, 0.0, cy + r, [Color::white().mix(color, 0.12), Color::white().mix(color, 0.3)]))
+        stroke(ellipse(cx, cy, r, r), line(1.3), solid(color.mix(hair(), 0.3)))
+        text_c(words, cx, cy, size=r * 1.0, weight=700.0, color=color.mix(ink(), 0.35))
+    shown.opacity(amount)
+
+## A toggle switch, the docs' kind: a recessed track, a raised knob with a
+## shadow that stretches as it travels, gold and glowing when on, with its
+## name centred under it. `on` 0 → 1 (it overshoots a little as it lands);
+## `s` scales it (1: 96 × 52).
+pub fn toggle(x: f64, y: f64, on: f64, words: string = "", s: f64 = 1.0, amount: f64 = 1.0, size: f64 = 25.0) -> Child $ Drawing:
+    tw := 96.0 * s
+    th := 52.0 * s
+    r := th / 2.0
+    t := clamp01(on)
+    kr := 21.0 * s
+    travel := tw - 2.0 * r
+    kx := x + r + travel * settle(t)
+    ky := y + r
+    stretch := 1.0 + 0.28 * (t * 3.14159).sin()
+    kw := 2.0 * kr * stretch
+    track := rounded_rect(x, y, tw, th, radius=r)
+    shown := group:
+        rect(x, y, tw, th, gold().fade(0.35 * t), radius=r).look(blur(14.0 * s))
+        path(track.clone(), linear(0.0, y, 0.0, y + th, [hex("#E4E1EE").mix(hex("#EFC25E"), t), hex("#F4F2F9").mix(hex("#F8DC92"), t)]))
+        stroke(rounded_rect(x + 1.0, y + 1.5, tw - 2.0, th - 2.0, radius=r - 1.0), line(2.2 * s), solid(hex("#2A2140").fade(0.07 * (1.0 - t) + 0.05))).look(blur(1.6 * s)).clip_path(track.clone())
+        stroke(track.clone(), line(1.2), solid(hair().mix(gold(), t)))
+        rect(kx - kw / 2.0, ky - kr + 2.5 * s, kw, 2.0 * kr, hex("#2A2140").fade(0.22), radius=kr).look(blur(3.0 * s))
+        path(rounded_rect(kx - kw / 2.0, ky - kr, kw, 2.0 * kr, radius=kr), linear(0.0, ky - kr, 0.0, ky + kr, [Color::white(), hex("#F1EFF6")]))
+        stroke(rounded_rect(kx - kw / 2.0, ky - kr, kw, 2.0 * kr, radius=kr), line(1.0), solid(hex("#2A2140").fade(0.09)))
+        stroke(Outline {}.move_to(kx - kr * 0.42, ky + kr * 0.02).line_to(kx - kr * 0.1, ky + kr * 0.34).line_to(kx + kr * 0.44, ky - kr * 0.32), line(2.6 * s), solid(gold().fade(clamp01(t * 2.0 - 1.0))))
+        if words != "":
+            text_c(words, x + tw / 2.0, y + th + 30.0 * s, size=size * s, weight=600.0, font=MONO, color=muted().mix(ink(), t))
+    shown.opacity(amount)

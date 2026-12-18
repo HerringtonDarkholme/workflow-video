@@ -121,44 +121,44 @@ pub fn rise(a: i64, over: i64 = 700) -> f64 $ Frame:
 
 ## The host's poses.
 pub struct Art:
-    pub warm: Still
-    pub confident: Still
-    pub proud: Still
-    pub frustrated: Still
-    pub thinking: Still
-    pub explain: Still
-    pub caution: Still
-    pub teacher: Still
-    pub success: Still
-    pub review: Still
-    pub deadpan: Still
-    pub curious: Still
-    pub sleepy: Still
-    pub oops: Still
-    pub checklist: Still
+    pub warm: *Still
+    pub confident: *Still
+    pub proud: *Still
+    pub frustrated: *Still
+    pub thinking: *Still
+    pub explain: *Still
+    pub caution: *Still
+    pub teacher: *Still
+    pub success: *Still
+    pub review: *Still
+    pub deadpan: *Still
+    pub curious: *Still
+    pub sleepy: *Still
+    pub oops: *Still
+    pub checklist: *Still
     ## The video's painted cover, from `load_art`.
-    pub cover: Still
+    pub cover: *Still
 
 impl Art:
     ## Every cutout, for `Video::images`.
     pub fn all(&self) -> List[Still]:
         [
-            self.warm,
-            self.confident,
-            self.proud,
-            self.frustrated,
-            self.thinking,
-            self.explain,
-            self.caution,
-            self.teacher,
-            self.success,
-            self.review,
-            self.deadpan,
-            self.curious,
-            self.sleepy,
-            self.oops,
-            self.checklist,
-            self.cover,
+            (*self.warm).clone(),
+            (*self.confident).clone(),
+            (*self.proud).clone(),
+            (*self.frustrated).clone(),
+            (*self.thinking).clone(),
+            (*self.explain).clone(),
+            (*self.caution).clone(),
+            (*self.teacher).clone(),
+            (*self.success).clone(),
+            (*self.review).clone(),
+            (*self.deadpan).clone(),
+            (*self.curious).clone(),
+            (*self.sleepy).clone(),
+            (*self.oops).clone(),
+            (*self.checklist).clone(),
+            (*self.cover).clone(),
         ]
 
 ## The presenter cutouts in assets/character/ (1024×1536, transparent),
@@ -166,28 +166,28 @@ impl Art:
 pub fn load_art!(cover: string) -> Result[Art, PrepareError] $ Preparing:
     .Ok(
         Art {
-            warm: prepare_image!("$HOME/assets/character/host-warm.png")?,
-            confident: prepare_image!("$HOME/assets/character/host-confident.png")?,
-            proud: prepare_image!("$HOME/assets/character/host-proud.png")?,
-            frustrated: prepare_image!("$HOME/assets/character/host-frustrated.png")?,
-            thinking: prepare_image!("$HOME/assets/character/host-thinking.png")?,
-            explain: prepare_image!("$HOME/assets/character/host-explain.png")?,
-            caution: prepare_image!("$HOME/assets/character/host-caution.png")?,
-            teacher: prepare_image!("$HOME/assets/character/chibi-teacher.png")?,
-            success: prepare_image!("$HOME/assets/character/chibi-success.png")?,
-            review: prepare_image!("$HOME/assets/character/chibi-review.png")?,
-            deadpan: prepare_image!("$HOME/assets/character/chibi-deadpan.png")?,
-            curious: prepare_image!("$HOME/assets/character/chibi-curious.png")?,
-            sleepy: prepare_image!("$HOME/assets/character/chibi-sleepy.png")?,
-            oops: prepare_image!("$HOME/assets/character/chibi-oops.png")?,
-            checklist: prepare_image!("$HOME/assets/character/chibi-checklist.png")?,
-            cover: prepare_image!(cover)?,
+            warm: box(prepare_image!("$HOME/assets/character/host-warm.png")?),
+            confident: box(prepare_image!("$HOME/assets/character/host-confident.png")?),
+            proud: box(prepare_image!("$HOME/assets/character/host-proud.png")?),
+            frustrated: box(prepare_image!("$HOME/assets/character/host-frustrated.png")?),
+            thinking: box(prepare_image!("$HOME/assets/character/host-thinking.png")?),
+            explain: box(prepare_image!("$HOME/assets/character/host-explain.png")?),
+            caution: box(prepare_image!("$HOME/assets/character/host-caution.png")?),
+            teacher: box(prepare_image!("$HOME/assets/character/chibi-teacher.png")?),
+            success: box(prepare_image!("$HOME/assets/character/chibi-success.png")?),
+            review: box(prepare_image!("$HOME/assets/character/chibi-review.png")?),
+            deadpan: box(prepare_image!("$HOME/assets/character/chibi-deadpan.png")?),
+            curious: box(prepare_image!("$HOME/assets/character/chibi-curious.png")?),
+            sleepy: box(prepare_image!("$HOME/assets/character/chibi-sleepy.png")?),
+            oops: box(prepare_image!("$HOME/assets/character/chibi-oops.png")?),
+            checklist: box(prepare_image!("$HOME/assets/character/chibi-checklist.png")?),
+            cover: box(prepare_image!(cover)?),
         },
     )
 
 ## Miku, drawn large at the right and cut by the screen frame.
 pub fn host(
-    art: Still,
+    art: *Still,
     shown: f64,
     x: f64 = 1390.0,
     y: f64 = 110.0,
@@ -199,7 +199,7 @@ pub fn host(
     g.opacity(shown).clip_path(inner())
 
 ## A small chibi in a corner, with a soft floor glow.
-pub fn chibi(art: Still, x: f64, y: f64, width: f64, shown: f64) -> Child $ Drawing:
+pub fn chibi(art: *Still, x: f64, y: f64, width: f64, shown: f64) -> Child $ Drawing:
     g := group:
         path(
             ellipse(x + width * 0.5, y + width * 1.38, width * 0.32, width * 0.05),
@@ -401,8 +401,8 @@ pub fn checklist(
             ry := y + f64(i) * row
             g := group:
                 shape := cut(x, ry, w, row - 12.0, tl=8.0, br=8.0)
-                path(shape, solid(mint().fade(0.03 + 0.07 * on)))
-                stroke(shape, line(1.0), solid(mint().fade(0.15 + 0.5 * on)))
+                path(shape.clone(), solid(mint().fade(0.03 + 0.07 * on)))
+                stroke(shape.clone(), line(1.0), solid(mint().fade(0.15 + 0.5 * on)))
                 cb := cut(x + 18.0, ry + (row - 12.0) / 2.0 - 13.0, 26.0, 26.0, tl=5.0, br=5.0)
                 stroke(cb, line(1.5), solid(mint().fade(0.4 + 0.6 * on)))
                 if on > 0.5:

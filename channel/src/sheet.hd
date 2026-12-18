@@ -89,7 +89,7 @@ fn frame(i: usize, name: string) -> Child $ Drawing:
         text(name, size=15.0, font=MONO, color=muted(), tracking=1.0)
             .translate(c.x - CW * 0.5 + 10.0, c.y + CH * 0.5 - 10.0)
 
-fn sheet(art: Art) -> Child $ Drawing:
+fn sheet(art: *Art) -> Child $ Drawing:
     t := now()
     s := t.seconds()
     names := [
@@ -193,7 +193,7 @@ fn sheet(art: Art) -> Child $ Drawing:
                 (ms(2600), ms(900), Point { x: at(19).x - 120.0, y: at(19).y + 40.0 }),
             ],
         )
-        trail(path_t)
+        trail(path_t.clone())
         p := path_t.sample(t)
         envelope(p.x, p.y, 60.0)
         callout(
@@ -249,7 +249,7 @@ fn sheet(art: Art) -> Child $ Drawing:
         rect(q.x - 8.0, q.y - 8.0, 16.0, 16.0, fg())
 
 fn build!() -> Result[List[Video], PrepareError] $ Preparing:
-    art := load_art!("$HOME/assets/badge.jpeg")?
+    art := box(load_art!("$HOME/assets/badge.jpeg")?)
     length := ms(6000)
     clip := Clip::from_view(length, fn():
         canvas(1920.0, 1080.0):
@@ -267,7 +267,7 @@ fn build!() -> Result[List[Video], PrepareError] $ Preparing:
 
 ## The props at working size beside the host, on a station: where polish
 ## is judged. Every object should belong to the same picture as her.
-fn bench(art: Art) -> Child $ Drawing:
+fn bench(art: *Art) -> Child $ Drawing:
     floor := 860.0
     group:
         station(120.0, floor, 1680.0, "prop bench", 1.0)
@@ -289,7 +289,7 @@ fn bench(art: Art) -> Child $ Drawing:
         )
 
 fn build_bench!() -> Result[List[Video], PrepareError] $ Preparing:
-    art := load_art!("$HOME/assets/badge.jpeg")?
+    art := box(load_art!("$HOME/assets/badge.jpeg")?)
     length := ms(4000)
     clip := Clip::from_view(length, fn():
         canvas(1920.0, 1080.0):

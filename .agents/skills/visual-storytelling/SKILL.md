@@ -57,6 +57,24 @@ with the narration, it is a slide.
 8. **Text is a last resort.** Labels name objects (`order-42`, `pid 4172`); they do not restate
    the narration. Captions carry the words. A slammed-in phrase is for the one line to keep, at
    most once a chapter.
+9. **Every word on screen reads on a phone.** Many viewers watch on a phone, where a 1080p
+   frame shows about 850 px wide, so text shrinks to under half its size. At 1080p:
+   - code the narration is about is at least **34 px** (36–40 for the one line that matters);
+   - code on objects (a request slip, a tile, a terminal, a hover) is at least **28 px**;
+   - any label, caption, tag or value a viewer needs is at least **24 px**.
+
+   Scale these with the frame height for other landscape sizes. A vertical short fills the
+   phone's width, so use the same pixel sizes or larger. Measure the size as drawn on screen,
+   after the camera's zoom, not in world coordinates.
+
+   Big text doesn't fit dense layouts, so cut rather than shrink:
+   - A code card shows only the lines being spoken, about 8 at most. Fold the rest into `…`,
+     or scroll and zoom onto the lines as they are said, and keep the code real.
+   - Stage labels one after another instead of piling them up.
+   - Show fewer bars, rows or columns, and make the objects bigger to match.
+
+   Smaller text is allowed only as texture that carries nothing the viewer needs (a wall of
+   code whose point is its length, machine-code bytes). Then a big label says what it means.
 
 ## Rhythm and composition
 
@@ -89,7 +107,8 @@ with the narration, it is a slide.
    shown through the camera.
 8. **Look before rendering**: stills before, during and after each motion; a tiled sheet of the
    whole stretch; then a short preview clip of one stretch beside the old version, never a full
-   build for a visual idea.
+   build for a visual idea. Shrink the stills of each scene's busiest moments to phone size
+   (854×480 for a landscape frame) and read every line of code and every label there.
 9. **Review** with the checklist.
 
 ## Review checklist
@@ -103,6 +122,9 @@ with the narration, it is a slide.
 - [ ] Colors keep their meaning.
 - [ ] No headline restates the narration; labels only name objects.
 - [ ] Captions and essential information don't collide.
+- [ ] Every line of code and every needed label reads in a still shrunk to 854×480: code
+      ≥ 34 px, code on objects ≥ 28 px, labels ≥ 24 px at 1080p, as drawn after the camera's
+      zoom; no code card over about 8 lines.
 - [ ] The metaphor says nothing false, or the breakage is called out.
 - [ ] Every object is polished: material, modelled light from the shared key, identifying
       detail, edge treatment, grounding. A full-size crop of each sits with the host's art and

@@ -1,0 +1,1079 @@
+## The cold open after the hook (c4 The turn, c5 The answer), the rewind,
+## runs anywhere, and the close. c1 to c3 are the hook's (src/hook/), so
+## their scenes stay placeholders.
+##
+## Shared elements: "wordmark" (the Elysia wordmark, c4 → c5), "title" (the
+## heading, Rewind and Runs anywhere), "code" (Rewind's blank index.ts,
+## where 1.1's code card stands).
+
+use dep.nippo.{Child, Color, Drawing, Frame, Outline, Point, blur, circle, ellipse, glow, group, hex, linear, path, rect, rounded_rect, stroke, text, tint}
+use super.look.{
+    H,
+    Icon,
+    M,
+    MONO,
+    SANS,
+    SERIF,
+    W,
+    badge,
+    blue,
+    body,
+    cap_mid,
+    card,
+    chip,
+    chip_c,
+    chip_h,
+    chip_w,
+    clamp01,
+    code_top,
+    dashed,
+    ease,
+    gold,
+    gold_soft,
+    hair,
+    heading,
+    icon_at,
+    ink,
+    lerp,
+    lilac,
+    line,
+    mint,
+    mono_w,
+    muted,
+    out,
+    rose,
+    sans_w,
+    secs,
+    settle,
+    shadow,
+    solid,
+    star,
+    text_at,
+    text_c,
+}
+use super.kit.{RES, along, slip, slip_w, terminal}
+use super.parts.Parts
+use super.sc.{Area, Scene, Sc, area}
+use super.field.field
+use pkg.sketch.logos.{Logos, ring_names}
+
+## A scene not built yet: its name as a heading.
+fn todo(name: string) -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        sc.el("title", area(110.0, 22.0, 1100.0, 90.0), heading(name, kicker="not built yet"))
+    Scene { name, anchors: [("title", area(110.0, 22.0, 1100.0, 90.0))], draw }
+
+pub fn c1() -> Scene:
+    todo("c1 The rumour")
+
+pub fn c2() -> Scene:
+    todo("c2 The doubt")
+
+pub fn c3() -> Scene:
+    todo("c3 The question")
+
+let TAU: f64 = 6.283185
+
+## The wordmark's E, light blue.
+fn sky() -> Color:
+    hex("#98CEFF")
+
+## The heading's box, as act1a has it, so titles cross-fade in place.
+fn title_area() -> Area:
+    area(M, 22.0, 1100.0, 90.0)
+
+# ---------------------------------------------------------------- materials
+#
+# The scenes' own small objects, built like look's chips: a soft shadow, a
+# gradient body tinted by its colour, a white inner edge and a tinted rim.
+
+## A raised plate at (x, y, w, h), corners `r`, its body tinted by `tint`.
+fn plate(x: f64, y: f64, w: f64, h: f64, r: f64, tint: Color, rim: Color) -> Child $ Drawing:
+    group:
+        rect(x, y + 4.0, w, h, hex("#4B3F7A").fade(0.10), radius=r).look(blur(9.0))
+        path(rounded_rect(x, y, w, h, radius=r), linear(0.0, y, 0.0, y + h, [Color::white().mix(tint, 0.03), Color::white().mix(tint, 0.12)]))
+        stroke(rounded_rect(x + 1.2, y + 1.2, w - 2.4, h - 2.4, radius=r - 1.2), line(1.2), solid(Color::white().fade(0.85)))
+        stroke(rounded_rect(x, y, w, h, radius=r), line(1.4), solid(rim))
+
+## A raised disc centred on (x, y).
+fn disc(x: f64, y: f64, r: f64, tint: Color, rim: Color, rim_w: f64 = 1.4) -> Child $ Drawing:
+    group:
+        circle(x, y + 4.0, r, hex("#4B3F7A").fade(0.11)).look(blur(9.0))
+        path(ellipse(x, y, r, r), linear(0.0, y - r, 0.0, y + r, [Color::white().mix(tint, 0.02), Color::white().mix(tint, 0.14)]))
+        stroke(ellipse(x, y, r - 1.6, r - 1.6), line(1.2), solid(Color::white().fade(0.9)))
+        stroke(ellipse(x, y, r, r), line(rim_w), solid(rim))
+
+## A recessed box (a test still to write), `s` square at (x, y): a shaded
+## well with an inner shadow and a rim of `rim`.
+fn well(x: f64, y: f64, s: f64, rim: Color) -> Child $ Drawing:
+    r := s * 0.24
+    o := rounded_rect(x, y, s, s, radius=r)
+    group:
+        path(o.clone(), linear(0.0, y, 0.0, y + s, [hex("#EEEBF4"), Color::white()]))
+        stroke(rounded_rect(x + 1.0, y + 1.5, s - 2.0, s - 2.0, radius=r - 1.0), line(2.4), solid(hex("#2A2140").fade(0.10))).look(blur(1.8)).clip_path(o.clone())
+        stroke(o.clone(), line(1.8), solid(rim))
+
+## A line of text centred across the page, its middle at `cy`: shaped by
+## the renderer, for faces without a width table.
+fn line_c(words: string, cy: f64, size: f64, weight: f64 = 500.0, font: string = SERIF, color: Color = ink(), tracking: f64 = 0.0) -> Child $ Drawing:
+    text(words, size=size, weight=weight, font=font, color=color, tracking=tracking).center_in(W, size * 1.6).translate(0.0, cy - size * 0.8)
+
+# ---------------------------------------------------------------- WEEB → WEB
+
+## The size of the big letters.
+let BIG: f64 = 220.0
+
+## One heavy capital, its box's top left at (x, y).
+fn letter(c: string, x: f64, y: f64, size: f64, color: Color) -> Child $ Drawing:
+    text(c, size=size, weight=800.0, font=SANS, color=color).translate(x, y)
+
+## W, E and B of WEEB centred on `cx`, the second E left out (the caller
+## draws it): `closed` 0 → 1 closes the gap it leaves.
+fn web(cx: f64, y: f64, size: f64, closed: f64, color: Color) -> Child $ Drawing:
+    w := lerp(2.83, 2.23, closed) * size
+    x0 := cx - w / 2.0
+    group:
+        letter("W", x0, y, size, color)
+        letter("E", x0 + 0.97 * size, y, size, color)
+        letter("B", x0 + lerp(2.17, 1.57, closed) * size, y, size, color)
+
+## Where the second E of WEEB centred on `cx` starts.
+fn e2_x(cx: f64, size: f64) -> f64:
+    cx - 2.83 * size / 2.0 + 1.57 * size
+
+## The second E, at (x, y), turned `rot` about its middle.
+fn e2(x: f64, y: f64, size: f64, rot: f64, color: Color, amount: f64 = 1.0) -> Child $ Drawing:
+    letter("E", x, y, size, color).rotate(rot, about=.Some(Point { x: x + 0.3 * size, y: y + 0.6 * size })).opacity(amount)
+
+## The E's fall, `f` 0 → 1: it tips, then drops to the floor 330 px
+## below and lies there. (dx, dy, turn).
+fn fall(f: f64) -> (f64, f64, f64):
+    tip := clamp01(f * 3.0)
+    drop := clamp01((f - 0.25) / 0.75)
+    bounce := if drop >= 1.0: 0.0 else: 0.0
+    (60.0 * drop, 330.0 * drop * drop - bounce, 0.3 * ease(tip) + 0.95 * drop)
+
+# ---------------------------------------------------------------- c4 The turn
+
+## The wordmark's place in c4, and in c5.
+fn mark4() -> Area:
+    area(585.0, 170.0, 750.0, 750.0 * 891.0 / 1600.0)
+
+fn mark5() -> Area:
+    area(700.0, 70.0, 520.0, 520.0 * 891.0 / 1600.0)
+
+## The wordmark in `r`, `grow` 0 → 1 unrolling it from its E.
+fn wordmark(l: *Logos, r: Area, grow: f64, bounce: f64 = 0.0) -> Child $ Drawing:
+    ex := r.x + 0.11 * r.w
+    ey := r.y + 0.5 * r.h
+    k := lerp(0.9, 1.0, out(grow)) * (1.0 + bounce)
+    (*l.wordmark).draw(width=r.w).translate(r.x, r.y).scale(k, about=.Some(Point { x: ex, y: ey })).opacity(clamp01(grow * 1.6))
+
+## The line under the wordmark, in mono so "web" has an exact place.
+let LINE: string = "a pretty solid web framework"
+let LSIZE: f64 = 60.0
+let LY: f64 = 700.0
+
+fn line_x() -> f64:
+    W / 2.0 - mono_w(LINE, LSIZE) / 2.0
+
+## Beats (el-004): 0 WEEB, the second E wobbling; 1 "E" it tips and drops;
+## 2 "web" the gap closes: WEB; 3 "put" WEB steps down and the E flies up,
+## grows and turns the wordmark's blue; 4 "Elysia" the wordmark unrolls
+## from it; 5 "anime" the wordmark bounces and sparkles; 6 "solid" the
+## line writes itself around WEB, which becomes its "web"; 7 "framework"
+## a gold underline.
+pub fn c4() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        t := sc.t()
+        cx := W / 2.0
+        y := 300.0
+        # the second E: wobble, fall, then fly to the wordmark's E
+        wob := if sc.on(1): 0.0 else: 0.07 * (t / 90.0).sin()
+        let (fx, fy, fr) = fall(sc.lin(1, len=900.0))
+        x2 := e2_x(cx, BIG)
+        m := mark4()
+        size2 := 178.0 / 0.70
+        tx := m.x + 0.0306 * m.w - 0.06 * size2
+        ty := m.y + 0.285 * m.h - 0.27 * size2 + 6.0
+        fly := sc.b(3, len=1300.0)
+        let (px, py) = along(x2 + fx, y + fy, tx, ty, -260.0, fly)
+        e_size := lerp(BIG, size2, fly)
+        e_color := ink().mix(sky(), fly)
+        e_rot := lerp(fr + wob, 0.0, fly)
+        e_alpha := 1.0 - sc.b(4, d=350.0, len=500.0)
+        # WEB: closes, then steps down to wait for its line, then joins it
+        closed := sc.b(2, len=500.0)
+        park := sc.b(3, len=1000.0)
+        join := sc.b(6, len=900.0)
+        web_size := lerp(lerp(BIG, 100.0, park), LSIZE * 0.6 * 3.0 / 2.23, join)
+        web_cx := lerp(cx, line_x() + mono_w("a pretty solid ", LSIZE) + mono_w("web", LSIZE) / 2.0, join)
+        web_y := lerp(lerp(y, 690.0, park), LY - 0.08 * LSIZE, join)
+        web_color := ink().mix(rose(), 0.0)
+        # the line
+        written := sc.b(6, d=200.0, len=900.0)
+        sparkle := sc.lin(5, len=1400.0)
+        bounce := 0.035 * (sparkle * 9.42).sin() * (1.0 - sparkle)
+        group:
+            web(web_cx, web_y, web_size, closed, web_color).opacity(1.0 - sc.b(6, d=500.0, len=400.0))
+            sc.el("wordmark", m, wordmark(sc.l, m, sc.b(4, len=900.0), bounce=bounce))
+            e2(px, py, e_size, e_rot, e_color, amount=e_alpha)
+            sparkles(m, sparkle, sc.b(5, len=300.0) * (1.0 - sc.b(6, len=500.0)))
+            line_words(written, sc.b(6, d=500.0, len=400.0))
+            underline(sc.b(7, len=800.0))
+    Scene { name: "c4 The turn", anchors: [("wordmark", mark4())], draw }
+
+## Four sparkles round the wordmark, popping in turn as it bounces.
+fn sparkles(m: Area, t: f64, amount: f64) -> Child $ Drawing:
+    spots := [(m.x - 30.0, m.y + 60.0, 22.0), (m.x + m.w + 20.0, m.y + 40.0, 28.0), (m.x + m.w - 20.0, m.y + m.h + 10.0, 18.0), (m.x + 40.0, m.y + m.h + 20.0, 16.0)]
+    shown := group:
+        for i in 0..spots.len():
+            let (x, y, r) = spots[i]
+            p := clamp01(t * 3.0 - f64(i) * 0.4)
+            s := settle(p)
+            star(x, y, r * s, if i % 2 == 0: rose().fade(0.8) else: lilac())
+    shown.opacity(amount)
+
+## "a pretty solid web framework", its "web" drawn as WEB lands there.
+fn line_words(written: f64, web_in: f64) -> Child $ Drawing:
+    x := line_x()
+    before := "a pretty solid "
+    after := " framework"
+    wx := x + mono_w(before, LSIZE)
+    ax := wx + mono_w("web", LSIZE)
+    group:
+        text(before, size=LSIZE, weight=500.0, font=MONO, color=body()).translate(x - 30.0 * (1.0 - written), LY).opacity(written)
+        text("web", size=LSIZE, weight=800.0, font=MONO, color=ink()).translate(wx, LY).opacity(web_in)
+        text(after, size=LSIZE, weight=500.0, font=MONO, color=body()).translate(ax + 30.0 * (1.0 - written), LY).opacity(written)
+
+## A gold underline under "solid web framework".
+fn underline(t: f64) -> Child $ Drawing:
+    x := line_x() + mono_w("a pretty ", LSIZE)
+    w := mono_w("solid web framework", LSIZE)
+    y := LY + LSIZE * 1.35
+    stroke(Outline {}.move_to(x, y).quad_to(x + w / 2.0, y + 10.0, x + w, y - 2.0).trimmed(t), line(5.0), solid(gold().fade(0.85)))
+
+# ---------------------------------------------------------------- c5 The answer
+
+## The branch's place in c5.
+let BX: f64 = 385.0
+let BY: f64 = 500.0
+
+## Where bud `i` sits on the branch drawn `1150 k` wide from (x, y): on
+## the twig's top edge (measured from assets/parts/branch.png).
+fn bud_at(i: i64, x: f64, y: f64, k: f64) -> (f64, f64):
+    bw := 1150.0 * k
+    fs := [0.27, 0.54, 0.81]
+    tops := [0.183, 0.180, 0.108]
+    (x + bw * fs[usize(i)], y + bw * tops[usize(i)])
+
+fn tag_w(i: i64, k: f64) -> f64:
+    words := ["ergonomic", "type-safe", "fast"]
+    chip_w(words[usize(i)], size=26.0 * k)
+
+## Where a promise's asterisk badge sits: right of its tag, on the tag's
+## middle line.
+fn star_at(i: i64, x: f64, y: f64) -> (f64, f64):
+    let (bx, by) = bud_at(i, x, y, 1.0)
+    (bx + tag_w(i, 1.0) / 2.0 + 26.0, by + 34.0 + chip_h(26.0) / 2.0)
+
+## Beats (el-005): 0 the wordmark (from c4); 1 "three" the branch grows in
+## with three closed buds; 2 "ergonomic", 3 "type-safe", 5 "fast" their
+## tags; 4 "end to end" a blue line from server to client; 6 "benchmark" a
+## small chart, Elysia's bar shooting past the rest; 7 "claims" every
+## landing page's speed claims pile up; 8 "test" they clear, and each
+## promise gets an empty box; 9 "bloom" the buds strain to open; 10
+## "spoiler" two of them flicker an asterisk.
+pub fn c5() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        t := sc.t()
+        m := mark5()
+        grown := sc.b(1, len=1000.0)
+        tease := (sc.lin(9, len=1800.0) * 3.14159).sin() * 0.32
+        sway_open := [tease, tease * 0.8, tease * 0.6]
+        tags := [sc.b(2, len=500.0), sc.b(3, len=500.0), sc.b(5, len=500.0)]
+        chart := sc.b(6, len=500.0) * (1.0 - sc.b(8, len=600.0))
+        # "test": the claims are struck through, then cleared
+        struck := sc.b(8, len=450.0)
+        claims := 1.0 - sc.b(8, d=450.0, len=450.0)
+        group:
+            sc.el("wordmark", m, wordmark(sc.l, m, 1.0))
+            branch(sc.p, BX, BY + 40.0 * (1.0 - grown), sway_open.clone(), [0.0, 0.0, 0.0], tags.clone(), grown)
+            end_to_end(sc.b(4, len=900.0) * (1.0 - sc.b(8, len=500.0)))
+            bench(1506.0, 660.0, sc.lin(6, d=300.0, len=1300.0), chart)
+            for i in 0..5:
+                claim(i64(i), sc.b(7, d=f64(i) * 260.0, len=350.0) * claims, struck)
+            for i in 0..3:
+                let (bx, by) = bud_at(i64(i), BX, BY, 1.0)
+                boxy := by + 34.0 + chip_h(26.0) + 12.0
+                check_box(bx, boxy, sc.b(8, d=300.0 + f64(i) * 200.0, len=450.0), t)
+            spoiler(sc.b(10, d=300.0, len=500.0), t)
+    Scene { name: "c5 The answer", anchors: [("wordmark", mark5())], draw }
+
+## "End to end": a blue dashed line under type-safe, from the server to the
+## client, a bead running along it.
+fn end_to_end(t: f64) -> Child $ Drawing:
+    let (bx, by) = bud_at(1, BX, BY, 1.0)
+    y := by + 104.0
+    x1 := bx - 200.0
+    x2 := bx + 200.0
+    run := (secs() * 0.6) % 1.0
+    ly := y + 30.0
+    shown := group:
+        stroke(Outline {}.move_to(x1, y).line_to(x2, y).trimmed(t), dashed(2.0), solid(blue().fade(0.8)))
+        node(x1, y, 1.0)
+        node(x2, y, t)
+        circle(lerp(x1, x2, run), y, 5.5, blue()).look(glow(8.0, strength=0.6)).opacity(if t >= 1.0: 1.0 else: 0.0)
+        chip_c(x1, ly + chip_h(26.0) / 2.0, "server", color=blue(), size=26.0, font=MONO)
+        chip_c(x2, ly + chip_h(26.0) / 2.0, "client", color=blue(), size=26.0, font=MONO, amount=t)
+    shown.opacity(clamp01(t * 2.0))
+
+## The asterisk a promise earns: a gold badge with a drawn six-point
+## asterisk (a font's * is too small to read at this size).
+fn star_badge(x: f64, y: f64, amount: f64) -> Child $ Drawing:
+    r := 20.0
+    k := r * 0.5
+    shown := group:
+        badge(x, y, "", color=gold(), r=r)
+        for j in 0..3:
+            a := 3.14159 * f64(j) / 3.0 + 1.5708
+            stroke(Outline {}.move_to(x - k * a.cos(), y - k * a.sin()).line_to(x + k * a.cos(), y + k * a.sin()), line(3.4), solid(gold().mix(ink(), 0.3)))
+    shown.opacity(amount)
+
+## An end of the line: a white bead with a blue ring and a blue core.
+fn node(x: f64, y: f64, amount: f64) -> Child $ Drawing:
+    shown := group:
+        disc(x, y, 10.0, blue(), blue().fade(0.9), rim_w=2.0)
+        circle(x, y, 4.0, blue())
+    shown.opacity(amount)
+
+## "Top of the benchmark chart": grey bars, and Elysia's rose bar shooting
+## past them.
+## The chart on a small card: x is the first bar's left edge, y the top
+## of the plot.
+fn bench(x: f64, y: f64, t: f64, amount: f64) -> Child $ Drawing:
+    base := y + 260.0
+    bw := 40.0
+    step := 58.0
+    span := 4.0 * step + bw
+    hs := [110.0, 150.0, 130.0, 90.0]
+    rise := settle(clamp01((t - 0.3) / 0.7))
+    eh := 250.0 * rise
+    ex := x + 4.0 * step
+    shown := group:
+        card(x - 36.0, y - 84.0, span + 72.0, 418.0, r=16.0)
+        stroke(Outline {}.move_to(x - 14.0, base).line_to(x + span + 14.0, base), line(1.6), solid(hair().mix(muted(), 0.3)))
+        for i in 0..4:
+            h := hs[i] * out(clamp01(t * 2.5 - f64(i) * 0.3))
+            bx := x + f64(i) * step
+            path(top_bar(bx, base, bw, h, 9.0), linear(0.0, base - h, 0.0, base, [hex("#E9E6F1"), hex("#D2CDE0")]))
+            stroke(top_bar(bx, base, bw, h, 9.0), line(1.0), solid(hex("#BDB6D1").fade(0.7)))
+        path(top_bar(ex, base, bw, eh, 9.0), linear(0.0, base - eh, 0.0, base, [hex("#F7A3C2"), rose()])).look(glow(14.0 * rise, strength=0.5))
+        stroke(Outline {}.move_to(ex + 8.0, base - eh + 12.0).line_to(ex + 8.0, base - 8.0), line(2.4), solid(Color::white().fade(0.45))).opacity(if eh > 24.0: 1.0 else: 0.0)
+        chip_c(ex + bw / 2.0, base - eh - 36.0, "#1", color=rose(), size=26.0, weight=800.0, amount=clamp01(rise * 2.0 - 1.0))
+        text_c("benchmark", x + span / 2.0, base + 38.0, size=26.0, font=MONO, color=muted())
+    shown.opacity(amount)
+
+## A bar `h` tall standing on `base`, its top corners rounded `r`.
+fn top_bar(x: f64, base: f64, w: f64, h: f64, r: f64) -> Outline:
+    k := r.min(h).min(w / 2.0)
+    top := base - h
+    Outline {}.move_to(x, base).line_to(x, top + k).quad_to(x, top, x + k, top).line_to(x + w - k, top).quad_to(x + w, top, x + w, top + k).line_to(x + w, base).close()
+
+## The landing-page speed claims, every framework's, the same.
+## The landing-page speed claims, every framework's, the same; `struck`
+## crosses them out when the episode says it will test them.
+fn claim(i: i64, amount: f64, struck: f64) -> Child $ Drawing:
+    words := ["blazing fast", "the fastest", "10× faster", "lightning fast", "ultra-fast"]
+    spots := [(140.0, 160.0, -0.06), (300.0, 300.0, 0.04), (120.0, 430.0, -0.03), (1330.0, 110.0, 0.05), (1240.0, 400.0, -0.04)]
+    let (x, y, r) = spots[usize(i)]
+    w := words[usize(i)]
+    s := settle(amount)
+    mid := Point { x: x + chip_w(w, size=26.0) / 2.0, y: y + chip_h(26.0) / 2.0 }
+    shown := chip(x, y, w, color=muted().mix(body(), 0.4), size=26.0, strike=struck)
+    shown.rotate(r, about=.Some(mid.clone())).scale(lerp(1.4, 1.0, s), about=.Some(mid)).opacity(clamp01(amount * 2.0))
+
+## An empty test box under a promise, its outline breathing.
+fn check_box(cx: f64, y: f64, amount: f64, t: f64) -> Child $ Drawing:
+    breathe := 0.5 + 0.5 * (t / 380.0).sin()
+    shown := group:
+        rect(cx - 18.0, y + 2.0, 36.0, 36.0, gold().fade(0.25 * breathe), radius=9.0).look(blur(8.0))
+        well(cx - 18.0, y, 36.0, gold().fade(0.55 + 0.45 * breathe))
+    shown.translate(0.0, 12.0 * (1.0 - amount)).opacity(amount)
+
+## The spoiler: asterisks flicker on type-safe and fast.
+fn spoiler(amount: f64, t: f64) -> Child $ Drawing:
+    shown := group:
+        for i in 1..3:
+            let (sx, sy) = star_at(i64(i), BX, BY)
+            flick := 0.55 + 0.45 * (t / (90.0 + 30.0 * f64(i))).sin().abs()
+            star_badge(sx, sy, flick)
+    shown.opacity(amount)
+
+# ---------------------------------------------------------------- Rewind
+
+fn code_area() -> Area:
+    area(820.0, 300.0, 940.0, 330.0)
+
+## The tree `bun create elysia store` makes, (name, depth, folder);
+## index.ts is the last row.
+fn tree_rows() -> List[(string, i64, bool)]:
+    [("store/", 0, true), ("package.json", 1, false), ("tsconfig.json", 1, false), ("src/", 1, true), ("index.ts", 2, false)]
+
+let TREE_X: f64 = 140.0
+let TREE_Y: f64 = 520.0
+let ROW: f64 = 48.0
+let INDENT: f64 = 40.0
+
+## Row `i`'s middle line, its icon's centre and its name's left edge.
+fn row_y(i: i64) -> f64:
+    TREE_Y + 20.0 + f64(i) * ROW
+
+fn row_icon_x(depth: i64) -> f64:
+    TREE_X + f64(depth) * INDENT + 13.0
+
+fn row_name_x(depth: i64) -> f64:
+    TREE_X + f64(depth) * INDENT + 36.0
+
+## Beats (el-006): 0 the greeting; 1 "episode" it gives way to the heading;
+## 2 "promises" three closed buds, one per promise; 3 "test" each gets a
+## box; 4 "store" the store API's requests fan in; 5 "Bun" the terminal
+## types `bun create elysia store`; 6 "scaffolds" the tree grows; 7 "blank"
+## index.ts lifts out and opens as an empty code card, cursor blinking.
+pub fn rewind() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        t := sc.t()
+        hello := 1.0 - sc.b(1, len=600.0)
+        clear := 1.0 - sc.b(5, len=600.0)
+        dim := lerp(1.0, 0.4, sc.b(7, len=600.0))
+        group:
+            greeting(sc.b(0, d=150.0, len=700.0) * hello, t)
+            sc.el("title", title_area(), heading("A tiny store API", kicker="THIS EPISODE").opacity(sc.b(1, d=250.0, len=600.0)))
+            for i in 0..3:
+                promise_row(i64(i), sc.b(2, d=f64(i) * 160.0, len=500.0), sc.b(3, d=f64(i) * 160.0, len=500.0), clear, t)
+            store_api(sc.clone(), clear)
+            shell(sc.clone()).translate(0.0, 20.0 * (1.0 - sc.b(5, len=500.0))).opacity(sc.b(5, len=500.0) * dim)
+            tree(sc.clone(), dim)
+            blank_file(sc.clone(), t)
+    Scene { name: "Rewind", anchors: [("title", title_area()), ("code", code_area())], draw }
+
+## The terminal: `bun create elysia store` types in, then a check and
+## "created store/".
+fn shell(sc: Sc) -> Child $ Drawing:
+    size := 30.0
+    x := M
+    y := 300.0
+    done := sc.b(6, len=300.0)
+    group:
+        terminal(x, y, 640.0, 160.0, [(typed_line("$ bun create elysia store", sc.lin(5, d=200.0, len=1000.0)), ink()), (if sc.on(6): "  created store/" else: "", mint())], size=size)
+        icon_at(.Check, x + 26.0 + 0.6 * size * 0.55, y + 52.0 + size * 1.6 + cap_mid(MONO) * size, 11.0, mint()).opacity(done)
+
+## "Hey, welcome back to Miku Teach Tech", in the middle of the page.
+fn greeting(amount: f64, t: f64) -> Child $ Drawing:
+    size := 96.0
+    y := 410.0 + 6.0 * (t / 900.0).sin()
+    shown := group:
+        line_c("WELCOME BACK TO", y - 36.0, 24.0, weight=700.0, font=SANS, color=muted(), tracking=6.0)
+        line_c("Miku Teach Tech", y + 58.0, size)
+        rect(W / 2.0 - 40.0, y + 140.0, 80.0, 4.0, rose(), radius=2.0)
+    shown.translate(0.0, 16.0 * (1.0 - amount)).opacity(amount)
+
+## One promise on its row: a closed bud and its word, then a test box.
+fn promise_row(i: i64, amount: f64, boxed: f64, clear: f64, t: f64) -> Child $ Drawing:
+    words := ["ergonomic", "type-safe", "fast"]
+    y := 300.0 + f64(i) * 104.0
+    x := M
+    sway := 0.05 * (t / 700.0 + f64(i)).sin()
+    shown := group:
+        plate(x, y, 380.0, 80.0, 40.0, rose().mix(lilac(), 0.5), hair().mix(rose(), 0.25))
+        p_bud(x + 44.0, y + 40.0, sway)
+        text_at(words[usize(i)], x + 84.0, y + 40.0, size=30.0, color=body())
+        test_box(x + 318.0, y + 22.0).translate(0.0, 8.0 * (1.0 - boxed)).opacity(boxed)
+    shown.translate(-30.0 * (1.0 - amount), -60.0 * (1.0 - clear)).opacity(amount * clear)
+
+## An empty test box with a question mark, its top left at (x, y).
+fn test_box(x: f64, y: f64) -> Child $ Drawing:
+    group:
+        well(x, y, 36.0, gold())
+        text_c("?", x + 18.0, y + 18.0, size=24.0, weight=800.0, color=gold().mix(ink(), 0.2))
+
+## A small closed bud for the rows, drawn in code (the part is too fine at
+## this size): a rose drop on a stem.
+fn p_bud(x: f64, y: f64, sway: f64) -> Child $ Drawing:
+    o := Outline {}.move_to(x, y - 18.0).quad_to(x + 13.0, y - 2.0, x, y + 12.0).quad_to(x - 13.0, y - 2.0, x, y - 18.0).close()
+    shown := group:
+        stroke(Outline {}.move_to(x, y + 10.0).quad_to(x + 4.0, y + 18.0, x + 2.0, y + 24.0), line(2.0), solid(hex("#7BA86A")))
+        path(o.clone(), linear(0.0, y - 18.0, 0.0, y + 12.0, [hex("#F7A9C4"), rose().mix(hex("#B83266"), 0.2)]))
+        stroke(Outline {}.move_to(x - 3.0, y - 9.0).quad_to(x - 6.0, y - 1.0, x - 3.0, y + 5.0), line(1.6), solid(Color::white().fade(0.55)))
+    shown.rotate(sway, about=.Some(Point { x, y: y + 22.0 }))
+
+## The store API: its three requests fan in on the right.
+fn store_api(sc: Sc, clear: f64) -> Child $ Drawing:
+    lines := ["GET /products", "GET /products/:id", "POST /cart"]
+    shown := group:
+        kicker := group:
+            rect(760.0, 278.0, 4.0, 24.0, rose(), radius=2.0)
+            text("STORE API", size=24.0, weight=600.0, font=SANS, color=muted(), tracking=0.6).translate(776.0, 290.0 - cap_mid(SANS) * 24.0)
+        kicker.opacity(sc.b(4, len=500.0))
+        for i in 0..3:
+            a := sc.b(4, d=120.0 + f64(i) * 180.0, len=550.0)
+            x := 760.0 + f64(i) * 70.0 + 260.0 * (1.0 - a)
+            y := 330.0 + f64(i) * 104.0
+            slip(x, y, lines[i], size=28.0, turn=0.04 * (1.0 - a) + 0.012 * (sc.t() / 800.0 + f64(i)).sin(), amount=a)
+    shown.translate(0.0, -60.0 * (1.0 - clear)).opacity(clear)
+
+## `words` typed to share `t`.
+fn typed_line(words: string, t: f64) -> string:
+    n := i64(f64(words.chars().count()) * t)
+    words.chars().take(usize(n)).collect()
+
+## The tree under the terminal, row by row; index.ts lights when it lifts.
+fn tree(sc: Sc, dim: f64) -> Child $ Drawing:
+    rows := tree_rows()
+    lift := sc.b(7, len=500.0)
+    group:
+        for i in 0..rows.len():
+            a := sc.b(6, d=f64(i) * 140.0, len=400.0)
+            last := i + 1 == rows.len()
+            let (name, depth, folder) = rows[i]
+            row := tree_row(i64(i), name, depth, folder, last, a)
+            row.translate(16.0 * (1.0 - a), 0.0).opacity(a * (if last: lerp(1.0, 0.0, lift) else: dim))
+
+## One row of the tree: its elbow from the parent's line, its icon and
+## its name. The first child's elbow starts under the parent's icon.
+fn tree_row(i: i64, name: string, depth: i64, folder: bool, last: bool, drawn: f64) -> Child $ Drawing:
+    y := row_y(i)
+    ix := row_icon_x(depth)
+    px := row_icon_x(depth - 1)
+    first := i == 1 || i == 4
+    from_y := if first: row_y(i - 1) + 14.0 else: row_y(i - 1)
+    elbow := Outline {}.move_to(px, from_y).line_to(px, y - 8.0).quad_to(px, y, px + 8.0, y).line_to(ix - 17.0, y)
+    group:
+        if depth > 0:
+            stroke(elbow.trimmed(drawn), line(1.6), solid(lilac().mix(hair(), 0.35)))
+        if folder: folder_icon(ix, y) else: file_icon(ix, y, if last: blue() else: gold())
+        text_at(name, row_name_x(depth), y, size=28.0, weight=if last || folder: 700.0 else: 500.0, font=MONO, color=if folder || last: ink() else: body())
+
+## A folder, 28 wide, centred on (x, y): a gold tab and body.
+fn folder_icon(x: f64, y: f64) -> Child $ Drawing:
+    tab := rounded_rect(x - 14.0, y - 12.0, 12.0, 8.0, radius=2.5)
+    body_o := rounded_rect(x - 14.0, y - 8.0, 28.0, 19.0, radius=3.5)
+    group:
+        rect(x - 14.0, y - 6.0, 28.0, 19.0, hex("#4B3F7A").fade(0.10), radius=3.5).look(blur(3.0))
+        path(tab.clone(), solid(hex("#E9B955")))
+        path(body_o.clone(), linear(0.0, y - 8.0, 0.0, y + 11.0, [hex("#FBE3A6"), hex("#F1C866")]))
+        stroke(Outline {}.move_to(x - 12.0, y - 6.0).line_to(x + 12.0, y - 6.0), line(1.2), solid(Color::white().fade(0.7)))
+        stroke(body_o.clone(), line(1.1), solid(gold().fade(0.7)))
+
+## A file, 22 wide, centred on (x, y): a white page, its corner folded, a
+## stripe of `color`.
+fn file_icon(x: f64, y: f64, color: Color) -> Child $ Drawing:
+    page_o := Outline {}.move_to(x - 10.0, y - 13.0).line_to(x + 4.0, y - 13.0).line_to(x + 11.0, y - 6.0).line_to(x + 11.0, y + 13.0).line_to(x - 10.0, y + 13.0).close()
+    group:
+        rect(x - 10.0, y - 11.0, 21.0, 26.0, hex("#4B3F7A").fade(0.10), radius=2.0).look(blur(3.0))
+        path(page_o.clone(), linear(0.0, y - 13.0, 0.0, y + 13.0, [Color::white(), hex("#F1EFF7")]))
+        stroke(page_o.clone(), line(1.2), solid(hair().mix(color, 0.5)))
+        path(Outline {}.move_to(x + 4.0, y - 13.0).line_to(x + 4.0, y - 6.0).line_to(x + 11.0, y - 6.0).close(), solid(hair().mix(color, 0.35)))
+        rect(x - 6.0, y + 3.0, 12.0, 4.0, color.fade(0.8), radius=2.0)
+
+## index.ts lifts out of the tree and opens into the blank code card, where
+## 1.1's code will type in.
+fn blank_file(sc: Sc, t: f64) -> Child $ Drawing:
+    r := code_area()
+    from_x := row_name_x(2) - 14.0
+    from_y := row_y(4) - 24.0
+    open := sc.b(7, d=150.0, len=1100.0)
+    x := lerp(from_x, r.x, open)
+    y := lerp(from_y, r.y, open)
+    w := lerp(mono_w("index.ts", 28.0) + 28.0, r.w, open)
+    h := lerp(48.0, r.h, open)
+    blink := if ((t / 530.0) % 2.0) < 1.0: 1.0 else: 0.0
+    top := code_top(r.y)
+    shown := group:
+        shadow(x, y, w, h, r=lerp(10.0, 18.0, open))
+        card(x, y, w, h, r=lerp(10.0, 18.0, open))
+        text_at("index.ts", x + lerp(14.0, w - 150.0, open), y + lerp(24.0, 34.0, open), size=lerp(28.0, 24.0, open), weight=700.0, font=MONO, color=lerp_color(ink(), muted(), open))
+        rect(r.x + 32.0, top, 4.0, 36.0, rose()).opacity(blink * clamp01(open * 3.0 - 2.0))
+    sc.el("code", r, shown.opacity(sc.b(7, len=200.0)))
+
+fn lerp_color(a: Color, b: Color, t: f64) -> Color:
+    a.mix(b, t)
+
+# ---------------------------------------------------------------- Runs anywhere
+
+## The ring's centre and radii.
+let RCX: f64 = 960.0
+let RCY: f64 = 585.0
+let RX: f64 = 700.0
+let RY: f64 = 245.0
+
+## Which ring logos are white (drawn dark on the page).
+fn white_logo(i: usize) -> bool:
+    i == 2 || i == 7 || i == 13
+
+## One runtime on the ring: a white chip with its logo and name. `depth` is
+## 0 at the back and 1 at the front; `lit` lights it gold and lifts it.
+fn runtime(l: *Logos, i: usize, x: f64, y: f64, depth: f64, lit: f64) -> Child $ Drawing:
+    names := ring_names()
+    let (name, detail) = names[i]
+    s := lerp(0.62, 1.0, depth) * (1.0 + 0.3 * lit)
+    r := 44.0 * s
+    # names read at the front; at the back they are only texture
+    ns := lerp(17.0, 26.0, depth) * (1.0 + 0.25 * lit)
+    ds := 22.0 * (1.0 + 0.25 * lit)
+    name_y := y + r + 10.0 + 0.5 * ns
+    body_drawn := group:
+        circle(x, y, r + 10.0, gold().fade(0.28 * lit)).look(blur(14.0))
+        disc(x, y, r, lilac().mix(gold(), lit), hair().mix(lilac(), 0.3).mix(gold(), lit), rim_w=1.4 + 1.4 * lit)
+        logo(l, i, x, y, s)
+        text_c(name, x, name_y, size=ns, weight=700.0, color=muted().mix(ink(), 0.4 + 0.6 * lit))
+        if detail != "" && depth > 0.75:
+            text_c(detail, x, name_y + 0.5 * ns + 6.0 + 0.5 * ds, size=ds, weight=500.0, color=muted())
+    body_drawn.opacity(lerp(0.4, 1.0, depth))
+
+## Runtime `i`'s logo, `52 s` wide, centred on (x, y); the white ones dark.
+fn logo(l: *Logos, i: usize, x: f64, y: f64, s: f64) -> Child $ Drawing:
+    drawn := (*l.ring[i]).draw(width=52.0 * s).translate(x - 26.0 * s, y - 26.0 * s)
+    if white_logo(i): drawn.look(tint(.Some(ink()))) else: drawn
+
+## The ring's runtimes at `turn`: runtime `i` at angle turn + iτ/n, angle 0
+## at the front (bottom middle); the back half or the front half, so the
+## mark can stand between them. `shown` fades the runtimes in.
+fn ring_half(l: *Logos, turn: f64, lits: List[f64], shown: f64, front: bool) -> Child $ Drawing:
+    n := l.ring.len()
+    group:
+        for i in 0..n:
+            a := turn + TAU * f64(i) / f64(n)
+            if (a.cos() >= 0.0) == front:
+                runtime(l, i, RCX + RX * a.sin(), RCY + RY * a.cos(), (1.0 + a.cos()) / 2.0, lits[i]).opacity(clamp01(shown * 2.0 - f64(i) / f64(n)))
+
+## The ring's track, drawn to share `drawn`.
+fn ring_track(drawn: f64) -> Child $ Drawing:
+    stroke(ellipse(RCX, RCY, RX, RY).trimmed(drawn), dashed(1.6, on=3.0, off=6.0), solid(lilac().fade(0.8)))
+
+## The same Request goes up from the front runtime into Elysia, and the same
+## Response comes back down, from `at` ms.
+fn exchange(sc: Sc, at: f64) -> Child $ Drawing:
+    t := sc.t() - at
+    go := ease(clamp01(t / 600.0))
+    back := ease(clamp01((t - 750.0) / 600.0))
+    up := clamp01((t - 620.0) / 120.0)
+    gone := clamp01((t - 1400.0) / 200.0)
+    x := RCX - slip_w("Request", size=28.0) / 2.0
+    group:
+        slip(x - 120.0, lerp(RCY + RY - 120.0, RCY + 60.0, go), "Request", size=28.0, amount=clamp01(t / 150.0) * (1.0 - up))
+        slip(x + 120.0, lerp(RCY + 60.0, RCY + RY - 120.0, back), "Response", kind=RES, size=28.0, amount=up * (1.0 - gone))
+
+## Beats (el-007): 0 "Why Bun?" Bun's logo; 1 "Elysia" its mark joins it;
+## 2 "Bun-first" a gold tag; 3 "fastest" speed lines; 4 "measure" a gold
+## ruler: we measure here; 5 "locked" a chain links them, and snaps; 6
+## "standard" the Web Standard stamp; 7 "Request", 8 "Response" the two
+## objects; 9 "every runtime" the ring forms round the mark; 10 "Node" it
+## turns Node to the front, and the same slips go in and out; 11 "adapter"
+## its tag; 12 "Cloudflare" the same; 13 "ahead of time" its tag; 14
+## "either way" the route code, unchanged.
+pub fn anywhere() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        t := sc.t()
+        n := sc.l.ring.len()
+        step := TAU / f64(n)
+        # before the ring: Bun and Elysia side by side
+        pair := sc.b(1, len=800.0)
+        to_ring := sc.b(9, len=1000.0)
+        bun_x := lerp(RCX, 1150.0, pair)
+        mark_x := lerp(lerp(RCX, 770.0, pair), RCX, to_ring)
+        mark_y := lerp(560.0, RCY, to_ring)
+        bun_amount := sc.b(0, d=100.0, len=500.0) * (1.0 - to_ring)
+        # the ring's turn: a slow spin, then locked to Node, then Cloudflare
+        free := -0.6 + t * 0.00022
+        target := lerp(-step, -3.0 * step, sc.b(12, len=900.0))
+        turn := lerp(free, target, sc.b(10, len=900.0))
+        lits := [for i in 0..n => lit(sc.clone(), i)]
+        shown := sc.lin(9, d=200.0, len=1400.0)
+        group:
+            sc.el("title", title_area(), heading("Bun first, not Bun only", kicker="WHERE IT RUNS"))
+            ring_track(sc.lin(9, len=1200.0))
+            ring_half(sc.l, turn, lits.clone(), shown, false)
+            mark(sc.clone(), mark_x, mark_y, sc.b(1, len=600.0), 1.0 - sc.b(14, len=500.0))
+            stamp(mark_x, mark_y - 170.0, sc.b(6, len=500.0) * (1.0 - sc.b(14, len=400.0)))
+            ring_half(sc.l, turn, lits.clone(), shown, true)
+            bun_side(sc.clone(), bun_x, 560.0, bun_amount)
+            chain(mark_x + 110.0, bun_x - 110.0, 560.0, sc.b(5, len=400.0), sc.lin(5, d=650.0, len=700.0), 1.0 - to_ring)
+            objects(sc.clone(), mark_x, 1.0 - to_ring)
+            exchange(sc.clone(), sc.at(10) + 400.0)
+            exchange(sc.clone(), sc.at(12) + 500.0)
+            ring_tag("+ Elysia's Node adapter", sc.b(11, len=500.0) * (1.0 - sc.b(12, len=400.0)))
+            ring_tag("routes built ahead of time · Act 3", sc.b(13, len=500.0) * (1.0 - sc.b(14, len=400.0)))
+            same_code(sc.b(14, d=200.0, len=700.0), sc.b(14, d=900.0, len=600.0))
+    Scene { name: "Runs anywhere", anchors: [("title", title_area())], draw }
+
+## How lit runtime `i` is: Bun as the ring forms, Node on beat 10,
+## Cloudflare Workers on 12, all a little on 14.
+fn lit(sc: Sc, i: usize) -> f64 $ Frame:
+    all := 0.35 * sc.b(14, d=300.0, len=600.0)
+    one := match i:
+        0 => sc.b(9, len=600.0) * (1.0 - sc.b(10, len=500.0))
+        1 => sc.b(10, len=600.0) * (1.0 - sc.b(12, len=500.0))
+        3 => sc.b(12, len=600.0) * (1.0 - sc.b(14, len=500.0))
+        _ => 0.0
+    one.max(all)
+
+## The Elysia mark, in its dashed circle, gently breathing.
+fn mark(sc: Sc, x: f64, y: f64, amount: f64, fade: f64) -> Child $ Drawing:
+    k := 1.0 + 0.015 * (sc.t() / 700.0).sin()
+    shown := group:
+        disc(x, y, 118.0, lilac(), hair().mix(lilac(), 0.5))
+        stroke(ellipse(x, y, 108.0, 108.0), dashed(1.6, on=5.0, off=7.0), solid(lilac().fade(0.8)))
+        (*sc.l.elysia).draw(width=170.0).translate(x - 85.0, y - 88.0)
+    shown.scale(k * lerp(0.8, 1.0, out(amount)), about=.Some(Point { x, y })).opacity(amount * fade)
+
+## Bun beside it: the logo, then its tags.
+fn bun_side(sc: Sc, x: f64, y: f64, amount: f64) -> Child $ Drawing:
+    t := sc.t()
+    q := sc.b(0, len=400.0) * (1.0 - sc.b(1, len=400.0))
+    speed := sc.b(3, len=400.0)
+    ruler := sc.b(4, len=700.0)
+    first := sc.b(2, len=500.0)
+    shown := group:
+        disc(x, y, 110.0, gold().mix(lilac(), 0.5 * (1.0 - first)), hair().mix(gold(), first), rim_w=1.6 + 0.8 * first)
+        (*sc.l.bun).draw(width=150.0).translate(x - 75.0, y - 75.0)
+        text_c("?", x + 128.0, y - 96.0, size=90.0, weight=800.0, color=rose()).opacity(q)
+        chip_c(x, y + 132.0 + chip_h(30.0) / 2.0, "Bun-first", color=gold().mix(ink(), 0.3), size=30.0, amount=first)
+        for k in 0..3:
+            run := ((t / 420.0 + f64(k) * 0.33) % 1.0)
+            lx := x + 130.0 + 120.0 * run
+            ly := y - 40.0 + f64(k) * 40.0
+            stroke(Outline {}.move_to(lx, ly).line_to(lx + 60.0, ly), line(4.0), solid(gold().fade((1.0 - run) * speed)))
+        chip(x + 140.0, y + 56.0, "fastest here", color=gold().mix(ink(), 0.3), size=28.0, amount=speed)
+        # the ruler: where we'll measure
+        measure_rule(x, y, ruler)
+    shown.opacity(amount)
+
+## The gold ruler under Bun: where we'll measure.
+fn measure_rule(x: f64, y: f64, ruler: f64) -> Child $ Drawing:
+    shown := group:
+        stroke(Outline {}.move_to(x - 120.0, y + 220.0).line_to(x - 120.0 + 240.0 * ruler, y + 220.0), line(2.0), solid(gold()))
+        for k in 0..9:
+            tx := x - 120.0 + f64(k) * 30.0
+            stroke(Outline {}.move_to(tx, y + 220.0).line_to(tx, y + (if k % 4 == 0: 204.0 else: 212.0)), line(2.0), solid(gold().fade(clamp01(ruler * 9.0 - f64(k)))))
+        text_c("we measure here", x, y + 250.0, size=28.0, font=MONO, color=gold().mix(ink(), 0.3))
+    shown.opacity(ruler)
+
+## A chain from Elysia to Bun: links appear, then the middle one snaps and
+## the halves fall away.
+fn chain(x1: f64, x2: f64, y: f64, made: f64, snap: f64, amount: f64) -> Child $ Drawing:
+    count := 7
+    gap := (x2 - x1) / f64(count)
+    shown := group:
+        for k in 0..count:
+            cx := x1 + gap * (f64(k) + 0.5)
+            left := k < count / 2
+            mid := k == count / 2
+            dir := if left: -1.0 else: 1.0
+            fall := if mid: 1.0 else: 0.6
+            dx := dir * 40.0 * snap
+            dy := 120.0 * snap * snap * fall
+            a := clamp01(made * f64(count) - f64(k)) * (1.0 - snap)
+            link := stroke(ellipse(cx, y, gap * 0.42, 11.0), line(4.0), solid(muted()))
+            link.rotate(dir * 0.5 * snap + (if k % 2 == 0: 0.0 else: 1.5708), about=.Some(Point { x: cx, y })).translate(dx, dy).opacity(a)
+    shown.opacity(amount)
+
+## The Web Standard stamp over the mark.
+fn stamp(x: f64, y: f64, amount: f64) -> Child $ Drawing:
+    s := settle(amount)
+    cy := y + 20.0
+    shown := chip_c(x, cy, "Web Standard", color=gold().mix(ink(), 0.35), size=30.0, weight=700.0, icon=.Check)
+    shown.scale(lerp(1.5, 1.0, s), about=.Some(Point { x, y: cy })).opacity(clamp01(amount * 2.0))
+
+## Request and Response, the objects every runtime speaks, under the mark.
+fn objects(sc: Sc, x: f64, amount: f64) -> Child $ Drawing:
+    a := sc.b(7, len=500.0)
+    b := sc.b(8, len=500.0)
+    rw := slip_w("Request", size=32.0)
+    group:
+        slip(x - rw - 20.0, 730.0 + 20.0 * (1.0 - a), "Request", size=32.0, turn=-0.03, amount=a * amount)
+        slip(x + 20.0, 730.0 + 20.0 * (1.0 - b), "Response", kind=RES, size=32.0, turn=0.03, amount=b * amount)
+
+## A tag beside the front runtime.
+fn ring_tag(words: string, amount: f64) -> Child $ Drawing:
+    x := RCX + 90.0
+    y := RCY + RY + 70.0
+    chip(x, y, words, color=gold().mix(ink(), 0.35), size=28.0).translate(16.0 * (1.0 - amount), 0.0).opacity(amount)
+
+## The route code, the same on every runtime.
+fn same_code(amount: f64, ok: f64) -> Child $ Drawing:
+    words := ".get('/', () => 'Welcome to the store')"
+    pad := 44.0
+    w := mono_w(words, 38.0) + 2.0 * pad
+    h := 110.0
+    x := RCX - w / 2.0
+    y := RCY - 55.0
+    note_y := y + h + 22.0 + chip_h(28.0) / 2.0
+    shown := group:
+        card(x, y, w, h, r=16.0)
+        text_at(words, x + pad, y + h / 2.0, size=38.0, weight=500.0, font=MONO, color=ink())
+        chip_c(RCX, note_y, "unchanged on every runtime", color=mint().mix(ink(), 0.15), size=28.0, weight=700.0, icon=.Check, amount=ok)
+            .scale(lerp(1.25, 1.0, settle(ok)), about=.Some(Point { x: RCX, y: note_y }))
+    shown.translate(0.0, 14.0 * (1.0 - amount)).opacity(amount)
+
+# ---------------------------------------------------------------- Close
+
+## The branch in the close: like kit.promises, but each petal can fold in
+## slowly (`folds`), its asterisk coming with it.
+fn branch(p: *Parts, x: f64, y: f64, open: List[f64], folds: List[f64], tags: List[f64], amount: f64) -> Child $ Drawing:
+    words := ["ergonomic", "type-safe", "fast"]
+    bw := 1150.0
+    s := secs()
+    shown := group:
+        p.branch.box(x, y, bw)
+        for i in 0..3:
+            let (bx, by) = bud_at(i64(i), x, y, 1.0)
+            sway := 0.03 * (s * 1.3 + f64(i)).sin()
+            o := open[i]
+            closed := clamp01(1.0 - o * 2.0)
+            half := clamp01(1.0 - (o - 0.5).abs() * 3.0)
+            full := clamp01(o * 2.0 - 1.0)
+            f := folds[i]
+            flower := group:
+                p.bud_closed.at(bx, by - 26.0, 46.0, amount=closed)
+                p.bud_half.at(bx, by - 30.0, 56.0, amount=half)
+                p.bloom_pink.at(bx, by - 36.0, lerp(70.0, 120.0, full), turn=0.2 * (1.0 - full), amount=full * (1.0 - f))
+                p.bloom_folded.at(bx, by - 36.0, lerp(70.0, 120.0, full), turn=0.2 * (1.0 - full), amount=full * f)
+                circle(bx, by - 36.0, 50.0 * full, rose().fade(0.1 * full)).look(glow(40.0 * full, strength=0.6))
+            flower.rotate(sway, about=.Some(Point { x: bx, y: by }))
+            let (sx, sy) = star_at(i64(i), x, y)
+            tag := group:
+                chip_c(bx, sy, words[i], color=body().mix(rose(), 0.6 * o), size=26.0)
+                star_badge(sx, sy, 1.0).scale(lerp(1.8, 1.0, settle(f)), about=.Some(Point { x: sx, y: sy })).opacity(clamp01(f * 2.0))
+            tag.translate(0.0, 8.0 * (1.0 - tags[i])).opacity(tags[i])
+    shown.opacity(amount)
+
+let BXC: f64 = 385.0
+let BYC: f64 = 540.0
+
+## A caveat under a promise's tag, on a white pill.
+fn caveat(i: i64, words: string, amount: f64) -> Child $ Drawing:
+    let (bx, by) = bud_at(i, BXC, BYC, 1.0)
+    w := chip_w(words, size=26.0)
+    # fast's caveat starts under its bud, clear of type-safe's asterisk
+    left := if i == 2: bx - 70.0 else: bx - w / 2.0
+    chip(left, by + 34.0 + chip_h(26.0) + 10.0, words, color=gold().mix(ink(), 0.4), size=26.0).translate(0.0, 10.0 * (1.0 - amount)).opacity(amount)
+
+## The close's wordmark place.
+fn mark_close() -> Area:
+    area(660.0, 90.0, 600.0, 600.0 * 891.0 / 1600.0)
+
+## Beats (el-031): 0 the question, WEEB in it; 1 "drop" the E falls away:
+## WEB; 2 "genuinely" the question gives way to the day field and the
+## wordmark; 3 "TypeScript" what it is; 4 "fox" the fox mark pops in; 5
+## "actually" the branch; 6 "ergonomic" it blooms; 7 "types" type-safe
+## blooms; 8 "return" a petal folds: its asterisk; 9 "legitimately" fast
+## blooms; 10 "Rust" its petal folds; 11 "release" the version line; 12
+## "pin" pin it; 13 "sources" the description; 14 "thanks".
+pub fn close() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        t := sc.t()
+        cx := W / 2.0
+        y := 360.0
+        ask := sc.b(0, d=100.0, len=600.0) * (1.0 - sc.b(2, len=600.0))
+        closed := sc.b(1, d=500.0, len=500.0)
+        let (fx, fy, fr) = fall(sc.lin(1, len=900.0))
+        x2 := e2_x(cx, BIG)
+        e_gone := 1.0 - sc.b(1, d=650.0, len=300.0)
+        dawn := sc.b(2, len=1000.0)
+        m := mark_close()
+        opens := [sc.b(6, len=1200.0), sc.b(7, len=1200.0), sc.b(9, len=1200.0)]
+        folds := [0.0, sc.b(8, d=200.0, len=900.0), sc.b(10, d=200.0, len=900.0)]
+        # el-032: the branch and its notes clear for the greeting
+        bye := 1.0 - sc.b(14, len=700.0)
+        group:
+            field(&*sc.f, false, rise=sc.lin(2, len=1800.0), cam_x=0.25 * (t / 5000.0).sin(), push=sc.lin(2, len=20000.0)).opacity(dawn)
+            ask_again(cx, y, closed, x2 + fx * 2.0, y + fy * 2.6, fr * 1.6, e_gone).opacity(ask)
+            # a veil over the meadow, so the branch and its words read
+            veil(dawn)
+            # the answer, over the field
+            wordmark(sc.l, m, sc.b(2, d=400.0, len=900.0))
+            (*sc.l.elysia).draw(width=110.0).translate(m.x + m.w + 10.0, m.y + 10.0).rotate(0.25 * (1.0 - settle(sc.b(4, len=700.0))), about=.Some(Point { x: m.x + m.w + 65.0, y: m.y + 65.0 })).opacity(sc.b(4, len=400.0))
+            banner("a genuinely serious TypeScript framework", 440.0, sc.b(3, len=600.0) * (1.0 - sc.b(14, len=500.0)))
+            branch(sc.p, BXC, BYC + 30.0 * (1.0 - sc.b(5, len=900.0)), opens.clone(), folds.clone(), [1.0, 1.0, 1.0], sc.b(5, len=700.0) * bye)
+            caveat(1, "return your errors · plan for the network", sc.b(8, d=400.0, len=600.0) * bye)
+            caveat(2, "beats Rust? depends which Rust", sc.b(10, d=400.0, len=600.0) * bye)
+            versions(sc.clone()).opacity(bye)
+            greet(sc.clone())
+            banner("Thanks for watching", 440.0, sc.b(19, d=100.0, len=700.0))
+    Scene { name: "Close", anchors: [], draw }
+
+## Beats of el-032, the sign-off: 14 Miku walks in; 15 "hi" she waves; 16
+## "Elysia-chan" the fox girl bounds in, waving back; 17 "nice" hearts rise
+## between them; 18 "subscribe" a cursor presses the button; 19 "thanks".
+fn greet(sc: Sc) -> Child $ Drawing:
+    t := sc.t()
+    walk := settle(sc.lin(14, d=150.0, len=1100.0))
+    hi := sc.since(15)
+    wave := if sc.on(15): 0.06 * (hi / 110.0).sin() * clamp01(1.0 - hi / 1600.0) else: 0.0
+    hop := if sc.on(15): 22.0 * clamp01(1.0 - ((hi - 180.0) / 180.0).abs()) else: 0.0
+    fox_in := settle(sc.lin(16, len=900.0))
+    fh := sc.since(16)
+    fox_hop := if sc.on(16): 30.0 * clamp01(1.0 - ((fh - 650.0) / 200.0).abs()) else: 0.0
+    breathe := 4.0 * (t / 700.0).sin()
+    mx := lerp(-260.0, 560.0, walk)
+    fx := lerp(2200.0, 1370.0, fox_in)
+    group:
+        floor_glow(mx, 1042.0, 175.0, walk)
+        floor_glow(fx, 1042.0, 175.0, fox_in)
+        (*sc.p).miku.at(mx, 640.0 - hop + breathe, 314.0, turn=wave, amount=clamp01(walk * 3.0))
+        (*sc.p).fox.at(fx, 640.0 - fox_hop - breathe * 0.8, 344.0, turn=-0.04 * (fh / 140.0).sin() * clamp01(1.0 - (fh - 900.0) / 1400.0) * (if sc.on(16): 1.0 else: 0.0), amount=clamp01(fox_in * 3.0))
+        twinkle(mx + 133.0, 376.0 - hop, sc.lin(15, len=900.0))
+        twinkle(fx + 131.0, 400.0 - fox_hop, sc.lin(16, d=500.0, len=900.0))
+        hearts(sc.since(17), sc.on(17))
+        subscribe(960.0, 930.0, sc.clone())
+
+## A soft shadow on the meadow where a character stands.
+fn floor_glow(cx: f64, cy: f64, r: f64, amount: f64) -> Child $ Drawing:
+    path(ellipse(cx, cy, r, r * 0.16), solid(hex("#4B3F7A").fade(0.16 * amount))).look(blur(10.0))
+
+## Four little sparkles bursting from (cx, cy), `f` 0 → 1.
+fn twinkle(cx: f64, cy: f64, f: f64) -> Child $ Drawing:
+    a := clamp01(f * 3.0) * clamp01((1.0 - f) * 2.5)
+    group:
+        for i in 0..4:
+            ang := -2.4 + f64(i) * 0.55
+            d := 40.0 + 90.0 * out(f)
+            star(cx + d * ang.cos(), cy + d * ang.sin(), 13.0 - f64(i % 2) * 4.0, gold()).opacity(a)
+
+## Three hearts rising between the two, `ms` after "nice".
+fn hearts(ms: f64, on: bool) -> Child $ Drawing:
+    group:
+        if on:
+            for i in 0..3:
+                f := clamp01((ms - f64(i) * 260.0) / 1900.0)
+                if f > 0.0 && f < 1.0:
+                    x := 960.0 + [-110.0, 30.0, 130.0][i] + 18.0 * (f * 9.0 + f64(i)).sin()
+                    y := 700.0 - 300.0 * out(f) - f64(i) * 40.0
+                    s := [62.0, 46.0, 54.0][i] * lerp(0.6, 1.0, settle(clamp01(f * 4.0)))
+                    heart(x, y, s).opacity(clamp01(f * 6.0) * clamp01((1.0 - f) * 3.0))
+
+## A heart `s` wide centred on (cx, cy), rose with a light top.
+fn heart(cx: f64, cy: f64, s: f64) -> Child $ Drawing:
+    k := s / 2.0
+    o := Outline {}.move_to(cx, cy + k * 0.95)
+        .cubic_to(cx - k * 1.35, cy + k * 0.1, cx - k * 1.0, cy - k * 1.05, cx, cy - k * 0.45)
+        .cubic_to(cx + k * 1.0, cy - k * 1.05, cx + k * 1.35, cy + k * 0.1, cx, cy + k * 0.95)
+        .close()
+    group:
+        path(o.clone(), solid(hex("#4B3F7A").fade(0.12))).translate(0.0, 3.0).look(blur(4.0))
+        path(o.clone(), linear(0.0, cy - k, 0.0, cy + k, [hex("#FF9EC4"), hex("#E8578F")]))
+        stroke(o.clone(), line(1.2), solid(hex("#C9437A").fade(0.6)))
+
+## The subscribe button, centred on (cx, cy): it rises on "subscribe", a
+## cursor glides to it and presses, and it turns into "Subscribed".
+fn subscribe(cx: f64, cy: f64, sc: Sc) -> Child $ Drawing:
+    rise := sc.b(18, len=600.0)
+    ms := sc.since(18)
+    press := if sc.on(18): clamp01(1.0 - ((ms - 1250.0) / 120.0).abs()) else: 0.0
+    done := if sc.on(18): clamp01((ms - 1300.0) / 250.0) else: 0.0
+    size := 40.0
+    h := size * 2.0
+    w := sans_w("Subscribed", size, weight=700.0) + size * 3.2
+    x := cx - w / 2.0
+    y := cy - h / 2.0
+    k := 1.0 - 0.06 * press
+    # the cursor: in from the lower right, presses, then rests
+    glide := ease(clamp01((ms - 350.0) / 850.0))
+    px := lerp(cx + 520.0, cx + w * 0.44, glide)
+    py := lerp(cy + 260.0, cy + 8.0, glide) + 5.0 * press
+    group:
+        button(x, y, w, h, size, done).scale(k * lerp(0.8, 1.0, settle(rise)), about=.Some(Point { x: cx, y: cy })).translate(0.0, 24.0 * (1.0 - rise)).opacity(rise)
+        ring(cx, cy, w, h, clamp01((ms - 1300.0) / 700.0))
+        cursor(px, py).opacity(if sc.on(18): clamp01((ms - 300.0) / 200.0) * (1.0 - clamp01((ms - 2600.0) / 400.0)) else: 0.0)
+
+## The button's body: rose and glowing, grey-lilac once `done`.
+fn button(x: f64, y: f64, w: f64, h: f64, size: f64, done: f64) -> Child $ Drawing:
+    cy := y + h / 2.0
+    tone := hex("#E8578F").mix(hex("#9A8FB8"), done)
+    group:
+        rect(x, y + 6.0, w, h, tone.fade(0.35 * (1.0 - done) + 0.12), radius=h / 2.0).look(blur(14.0))
+        path(rounded_rect(x, y, w, h, radius=h / 2.0), linear(0.0, y, 0.0, y + h, [tone.mix(Color::white(), 0.22), tone.mix(hex("#2A2140"), 0.06)]))
+        stroke(rounded_rect(x + 1.5, y + 1.5, w - 3.0, h - 3.0, radius=h / 2.0 - 1.5), line(1.5), solid(Color::white().fade(0.35)))
+        bell(x + size * 1.15, cy, size * 0.5, done)
+        text_at(if done < 0.5: "Subscribe" else: "Subscribed", x + size * 1.9, cy, size=size, weight=700.0, color=Color::white())
+
+## A bell, or a check once subscribed.
+fn bell(cx: f64, cy: f64, r: f64, done: f64) -> Child $ Drawing:
+    o := Outline {}.move_to(cx - r * 0.75, cy + r * 0.45)
+        .quad_to(cx - r * 0.62, cy + r * 0.2, cx - r * 0.62, cy - r * 0.15)
+        .quad_to(cx - r * 0.6, cy - r * 0.85, cx, cy - r * 0.88)
+        .quad_to(cx + r * 0.6, cy - r * 0.85, cx + r * 0.62, cy - r * 0.15)
+        .quad_to(cx + r * 0.62, cy + r * 0.2, cx + r * 0.75, cy + r * 0.45)
+        .close()
+    group:
+        path(o.clone(), solid(Color::white().fade(1.0 - done)))
+        circle(cx, cy + r * 0.66, r * 0.17, Color::white().fade(1.0 - done))
+        icon_at(.Check, cx, cy, r * 0.95, mint()).opacity(done)
+
+## A ring that widens off the button as it is pressed.
+fn ring(cx: f64, cy: f64, w: f64, h: f64, f: f64) -> Child $ Drawing:
+    grow := 30.0 * out(f)
+    a := if f > 0.0 && f < 1.0: 0.5 * (1.0 - f) else: 0.0
+    stroke(rounded_rect(cx - w / 2.0 - grow, cy - h / 2.0 - grow, w + 2.0 * grow, h + 2.0 * grow, radius=h / 2.0 + grow), line(2.0), solid(hex("#E8578F").fade(a)))
+
+## A pointer cursor with its tip at (x, y).
+fn cursor(x: f64, y: f64) -> Child $ Drawing:
+    s := 1.6
+    o := Outline {}.move_to(x, y).line_to(x, y + 26.0 * s).line_to(x + 6.5 * s, y + 20.0 * s).line_to(x + 11.0 * s, y + 29.0 * s)
+        .line_to(x + 15.0 * s, y + 27.0 * s).line_to(x + 10.5 * s, y + 18.5 * s).line_to(x + 19.0 * s, y + 18.5 * s).close()
+    group:
+        path(o.clone(), solid(hex("#2A2140").fade(0.25))).translate(2.0, 4.0).look(blur(4.0))
+        path(o.clone(), solid(Color::white()))
+        stroke(o.clone(), line(2.0), solid(hex("#2A2140")))
+
+## The page's white, rising over the lower field like the docs over the
+## site's landing.
+fn veil(amount: f64) -> Child $ Drawing:
+    o := Outline {}.move_to(0.0, 560.0).line_to(W, 560.0).line_to(W, H).line_to(0.0, H).close()
+    path(o, linear(0.0, 560.0, 0.0, 900.0, [hex("#FCFBFD").fade(0.0), hex("#FCFBFD").fade(0.78), hex("#FCFBFD").fade(0.9)])).opacity(amount)
+
+## The question once more, WEEB in it, its second E at (ex, ey).
+fn ask_again(cx: f64, y: f64, closed: f64, ex: f64, ey: f64, rot: f64, e_amount: f64) -> Child $ Drawing:
+    group:
+        line_c("serious framework, or", y - 70.0, 60.0, color=body())
+        web(cx, y, BIG, closed, ink())
+        e2(ex, ey, BIG, rot, ink(), amount=e_amount)
+        line_c("framework?", y + 310.0, 60.0, color=body())
+
+## A line on a white pill across the middle.
+fn banner(words: string, y: f64, amount: f64) -> Child $ Drawing:
+    size := 34.0
+    h := chip_h(size)
+    w := sans_w(words, size) + 2.0 * 0.95 * size
+    x := W / 2.0 - w / 2.0
+    shown := group:
+        plate(x, y, w, h, h / 2.0, lilac(), hair().mix(lilac(), 0.45))
+        text_c(words, W / 2.0, y + h / 2.0, size=size, color=ink())
+    shown.translate(0.0, 14.0 * (1.0 - amount)).opacity(amount)
+
+## The version line, "pin your versions", and where the sources are.
+fn versions(sc: Sc) -> Child $ Drawing:
+    words := "Elysia 2.0.0-rc.9 · Bun 1.4.5 · December 2026"
+    a := sc.b(11, len=600.0)
+    pin := sc.b(12, len=500.0)
+    src := sc.b(13, len=600.0)
+    w := mono_w(words, 30.0) + 2.0 * 0.9 * 30.0
+    h := chip_h(30.0)
+    x := W / 2.0 - w / 2.0
+    y := 930.0
+    pin_w := chip_w("pin your versions", size=26.0, icon=.Dot)
+    pin_x := x + w + 16.0
+    group:
+        version_plate(words, x, y, w, pin).translate(0.0, 20.0 * (1.0 - a)).opacity(a)
+        chip(pin_x, y + (h - chip_h(26.0)) / 2.0, "pin your versions", color=gold().mix(ink(), 0.35), size=26.0, icon=.Dot)
+            .scale(lerp(1.3, 1.0, settle(pin)), about=.Some(Point { x: pin_x + pin_w / 2.0, y: y + h / 2.0 }))
+            .opacity(pin)
+        text_c("sources and our measurements: in the description", W / 2.0, y + h + 30.0, size=26.0, color=body()).opacity(src)
+
+fn version_plate(words: string, x: f64, y: f64, w: f64, pin: f64) -> Child $ Drawing:
+    h := chip_h(30.0)
+    group:
+        rect(x, y, w, h, gold().fade(0.3 * pin), radius=h / 2.0).look(blur(12.0))
+        plate(x, y, w, h, h / 2.0, lilac().mix(gold(), pin), hair().mix(lilac(), 0.3).mix(gold(), pin))
+        text_c(words, x + w / 2.0, y + h / 2.0, size=30.0, font=MONO, color=ink())

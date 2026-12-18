@@ -1,0 +1,454 @@
+## Act 1, Ergonomic, as silent 8 s sketches. The request is a slip; the
+## server is a port; the context is a tray; the lifecycle is a track.
+
+use dep.nippo.{Child, Color, Drawing, Outline, circle, group, hex, rect, rounded_rect, stroke, text}
+use super.world.{MONO, SANS, Hour, cream, dashed, gold, ink, line, mint, red, sky_blue, soft, solid, terminal, valley, veil, note}
+use super.kit.{
+    beat,
+    hook,
+    clip_tab,
+    code_y,
+    cx,
+    gate,
+    ghost_hover,
+    lerp,
+    ly,
+    mark,
+    panel,
+    port,
+    promises,
+    region,
+    seal,
+    slip,
+    slot,
+    span,
+    src,
+    sx,
+    track,
+    trail,
+    typed,
+    via,
+}
+
+FIRST := """import { Elysia } from 'elysia'
+
+new Elysia()
+  .get('/', () => 'Welcome to the store')
+  .listen(3000)"""
+
+RETURNS := """new Elysia()
+  .get('/', () => 'Welcome to the store')
+  .get('/products', () => products)
+  .get('/products/:id', ({ params }) =>
+    findProduct(params.id))
+  .listen(3000)"""
+
+CONTEXT := """.get('/products/:id', ({ params }) =>
+  findProduct(params.id))"""
+
+STATUS := """.post('/cart', ({ body, status }) => {
+  if (!inStock(body.id))
+    return status(409, 'Out of stock')
+  return addToCart(body)
+})"""
+
+HOOK := """.onAfterHandle(({ set }) => {
+  set.headers['x-store'] = 'elysia'
+})"""
+
+DERIVE := """.derive(({ headers }) => ({
+  shopper: findShopper(headers.authorization)
+}))"""
+
+LOCAL := """export const auth = new Elysia({ name: 'auth' })
+  .derive(({ headers }) => ({
+    shopper: findShopper(headers.authorization)
+  }))"""
+
+PLUGIN := """export const auth = new Elysia({ name: 'auth' })
+  .derive('plugin', ({ headers }) => ({
+    shopper: findShopper(headers.authorization)
+  }))"""
+
+APP := """import { auth } from './auth'
+
+new Elysia()
+  .use(auth)
+  .get('/orders', ({ shopper }) => ...)"""
+
+MACRO := """.macro({
+  auth: {
+    beforeHandle({ shopper, status }) {
+      if (!shopper) return status(401)
+    }
+  }
+})"""
+
+ROUTES_BARE := """.get('/orders', ({ shopper }) => ...)
+.get('/me', ({ shopper }) => ...)
+.post('/checkout', ({ shopper }) => ...)
+.get('/products', () => products)"""
+
+ROUTES := """.get('/orders', { auth: true }, ({ shopper }) => ...)
+.get('/me', { auth: true }, ({ shopper }) => ...)
+.post('/checkout', { auth: true }, ({ shopper }) => ...)
+.get('/products', () => products)"""
+
+STORE := """import { Elysia, t } from 'elysia'
+import { auth } from './auth'
+
+new Elysia()
+  .use(auth)
+  .onAfterHandle(({ set }) => {
+    set.headers['x-store'] = 'elysia'
+  })
+  .get('/', () => 'Welcome to the store')
+  .get('/products', () => products)
+  .get('/products/:id', ({ params }) =>
+    findProduct(params.id))
+  .post('/cart', ({ body, status }) => {
+    if (!inStock(body.id))
+      return status(409, 'Out of stock')
+    return addToCart(body)
+  })
+  .get('/orders', { auth: true }, ({ shopper }) =>
+    ordersOf(shopper))
+  .get('/me', { auth: true }, ({ shopper }) => shopper)
+  .listen(3000)
+
+export const auth = new Elysia({ name: 'auth' })
+  .derive('plugin', ({ headers }) => ({
+    shopper: findShopper(headers.authorization)
+  }))
+  .macro({
+    auth: {
+      beforeHandle({ shopper, status }) {
+        if (!shopper) return status(401)
+      }
+    }
+  })"""
+
+# The shared stage of 1.1 to 1.4: a terminal on the left, the code panel
+# on the right, the port on the panel's left edge.
+PX := 720.0
+PY := 160.0
+CS := 28.0
+
+fn dawn() -> Child $ Drawing:
+    group:
+        valley(.Dawn)
+        veil(0.45)
+
+fn term(lines: List[(string, Color)]) -> Child $ Drawing:
+    terminal(60.0, 160.0, 560.0, 720.0, lines)
+
+# ---------------------------------------------------------------- 1.1
+
+fn s11() -> Child $ Drawing:
+    y0 := code_y(PY)
+    x0 := PX + 28.0
+    go := span(4150, 4650)
+    land := span(4650, 5000)
+    back := span(6150, 6800)
+    home := span(6800, 7300)
+    endx := cx(x0, CS, 42) + 20.0
+    group:
+        dawn()
+        term(if home > 0.9: [("$ curl localhost:3000", cream()), ("Welcome to the store", mint())] else: [("$ curl localhost:3000", cream())])
+        panel(PX, PY, 1120.0, 300.0, FIRST, t=beat(0), size=CS)
+        mark(x0, y0, CS, 4, 2, 13, gold(), beat(1))
+        port(PX, 260.0, beat(1))
+        mark(x0, y0, CS, 3, 2, 4, gold(), span(5000, 5200) * (1.0 - span(5200, 5400)))
+        mark(x0, y0, CS, 3, 7, 3, gold(), span(5200, 5400) * (1.0 - span(5400, 5600)))
+        mark(x0, y0, CS, 3, 12, 28, gold(), span(5400, 5600))
+        trail(300.0, 290.0, PX, 290.0, amount=go)
+        slip(via(220.0, PX - 40.0, endx, go, land), via(250.0, 270.0, ly(y0, CS, 3) - 6.0, go, land), "GET /").opacity(go * (1.0 - back))
+        trail(endx, ly(y0, CS, 3) + 40.0, 120.0, 260.0, bend=80.0, color=mint(), amount=back)
+        slip(via(endx - 200.0, PX - 60.0, 100.0, back, home), via(ly(y0, CS, 3) + 40.0, 300.0, 250.0, back, home), "Welcome to the store", kind=1).opacity(back * (1.0 - home))
+        note("1.1", "The first route")
+
+# ---------------------------------------------------------------- 1.2
+
+fn s12() -> Child $ Drawing:
+    y0 := code_y(PY)
+    x0 := PX + 28.0
+    endx := cx(x0, 26.0, 42)
+    a_go := span(2150, 2600)
+    a_back := span(2700, 3400)
+    b_go := span(4150, 4600)
+    b_back := span(4700, 5200)
+    b_home := span(5300, 5800)
+    group:
+        dawn()
+        term([("$ curl localhost:3000/", cream()), ("", cream()), ("", cream()), ("$ curl localhost:3000/products/7", cream())])
+        panel(PX, PY, 1120.0, 340.0, RETURNS, t=lerp(0.34, 1.0, beat(0)), size=26.0)
+        port(PX, 260.0, 1.0)
+        mark(x0, y0, 26.0, 1, 12, 28, cream(), a_go * (1.0 - a_back))
+        mark(x0, y0, 26.0, 3, 24, 12, cream(), b_go * (1.0 - b_back))
+        # GET / → a flat text ribbon
+        slip(via(220.0, PX - 40.0, endx, a_go, span(2600, 2700)), 220.0 + 40.0 * a_go, "GET /").opacity(a_go * (1.0 - a_back))
+        ribbon_x := lerp(endx - 300.0, 90.0, a_back)
+        ribbon_y := lerp(ly(y0, 26.0, 1), 290.0, a_back)
+        piece1 := group:
+            slip(ribbon_x, ribbon_y, "Welcome to the store", kind=1)
+            clip_tab(ribbon_x + 10.0, ribbon_y, "text/plain", color=mint())
+        piece1.opacity(a_back)
+        # GET /products/7 → an object, pressed into JSON at the port
+        slip(via(220.0, PX - 40.0, endx, b_go, span(4600, 4700)), 480.0, "GET /products/7").opacity(b_go * (1.0 - b_back))
+        obj_x := lerp(endx - 200.0, PX + 40.0, b_back)
+        obj_y := lerp(ly(y0, 26.0, 4), 560.0, b_back)
+        piece2 := group:
+            rect(obj_x, obj_y, 300.0, 90.0, hex("#FFF6E8"), radius=12.0)
+            text("{ id: 7,", size=22.0, font=MONO, color=ink()).translate(obj_x + 18.0, obj_y + 12.0)
+            text("  name: 'Mug' }", size=22.0, font=MONO, color=ink()).translate(obj_x + 18.0, obj_y + 48.0)
+            text("a JS object", size=18.0, font=SANS, color=soft()).translate(obj_x, obj_y + 100.0)
+        piece2.opacity(b_back * (1.0 - b_home))
+        json_x := lerp(PX - 80.0, 90.0, b_home)
+        json_y := lerp(560.0, 560.0, b_home)
+        piece3 := group:
+            slip(json_x, json_y, "{\"id\":7,\"name\":\"Mug\"}", kind=1)
+            clip_tab(json_x + 10.0, json_y, "application/json", color=mint())
+        piece3.opacity(b_home)
+        trail(PX + 40.0, 600.0, 400.0, 590.0, bend=0.0, color=mint(), amount=b_home)
+        note("1.2", "Return values")
+
+# ---------------------------------------------------------------- 1.3
+
+fn s13() -> Child $ Drawing:
+    y0 := code_y(PY)
+    x0 := PX + 28.0
+    names := ["params", "query", "headers", "cookie", "body", "set", "status"]
+    values := ["id: 7", "sort: 'price'", "Bearer ab12", "cart: c_19", "", "", ""]
+    tray_y := 700.0
+    unfold := beat(1)
+    drop := beat(2)
+    pick := beat(3)
+    group:
+        valley(.Dawn)
+        veil(0.5)
+        panel(PX, PY, 1120.0, 150.0, CONTEXT, size=CS)
+        mark(x0, y0, CS, 0, 22, 12, gold(), pick)
+        # the slip arrives, then comes apart
+        slip(lerp(-700.0, 160.0, beat(0)), 380.0, "GET /products/7?sort=price", extra="authorization: Bearer ab12 · cookie: cart=c_19").opacity(1.0 - unfold)
+        parts := ["7", "sort=price", "Bearer ab12", "cart=c_19"]
+        for i in 0..4:
+            fx := lerp(lerp(200.0 + f64(i) * 140.0, 200.0 + f64(i) * 300.0, unfold), 132.0 + f64(i) * 240.0, drop)
+            fy := lerp(lerp(400.0, 470.0, unfold), tray_y + 44.0, drop)
+            chip := group:
+                rect(fx, fy, f64(parts[i].chars().count()) * 13.2 + 30.0, 40.0, hex("#FFF6E8"), radius=6.0)
+                text(parts[i], size=22.0, font=MONO, color=ink()).translate(fx + 14.0, fy + 8.0)
+            chip.opacity(unfold * (1.0 - drop))
+        # the tray
+        rect(100.0, tray_y - 30.0, 1720.0, 160.0, Color::black().fade(0.3), radius=18.0)
+        text("context", size=20.0, weight=700.0, font=MONO, color=soft()).translate(120.0, tray_y - 64.0)
+        for i in 0..7:
+            lift := if i == 0: pick else: 0.0
+            slot(120.0 + f64(i) * 240.0, tray_y - 120.0 * lift, names[i], values[i], drop, tool=i >= 5, dim=if i > 0: pick else: 0.0, w=220.0)
+        stroke(Outline {}.move_to(230.0, tray_y - 130.0 * pick).line_to(cx(x0, CS, 25), ly(y0, CS, 0) + 40.0).trimmed(pick), dashed(3.0), solid(gold()))
+        note("1.3", "The context")
+
+# ---------------------------------------------------------------- 1.4
+
+fn s14() -> Child $ Drawing:
+    y0 := code_y(PY)
+    x0 := PX + 28.0
+    endx := cx(x0, CS, 38)
+    go := span(150, 700)
+    land := span(700, 1100)
+    born := beat(2)
+    back := span(6150, 6800)
+    home := span(6800, 7300)
+    tray_y := 680.0
+    group:
+        dawn()
+        term(if home > 0.9: [("$ curl -X POST /cart -d '{\"id\":99}'", cream()), ("409 Out of stock", red())] else: [("$ curl -X POST /cart -d '{\"id\":99}'", cream())])
+        panel(PX, PY, 1120.0, 300.0, STATUS, size=CS)
+        port(PX, 260.0, 1.0)
+        slip(via(220.0, PX - 40.0, endx, go, land), via(250.0, 270.0, ly(y0, CS, 0) - 10.0, go, land), "POST /cart", extra="{ id: 99 }").opacity(1.0 - span(1300, 1600))
+        mark(x0, y0, CS, 1, 2, 20, cream(), beat(1) * (1.0 - born))
+        text("×  not in stock", size=24.0, weight=700.0, font=SANS, color=red()).translate(cx(x0, CS, 25), ly(y0, CS, 1)).opacity(beat(1))
+        mark(x0, y0, CS, 2, 4, 34, red(), born)
+        slip(via(cx(x0, CS, 40), PX - 60.0, 100.0, back, home), via(ly(y0, CS, 2) - 6.0, 300.0, 250.0, back, home), "409 Out of stock", kind=2).opacity(born * (1.0 - home))
+        trail(cx(x0, CS, 40), ly(y0, CS, 2), 160.0, 260.0, bend=60.0, color=red(), amount=back)
+        rect(700.0, tray_y - 30.0, 1140.0, 160.0, Color::black().fade(0.3), radius=18.0)
+        slot(720.0, tray_y, "body", "{ id: 99 }", land)
+        slot(940.0, tray_y, "status", "", 0.0, tool=true)
+        slot(1160.0, tray_y, "params", "", 0.0, dim=1.0)
+        slot(1380.0, tray_y, "query", "", 0.0, dim=1.0)
+        slot(1600.0, tray_y, "headers", "…", 1.0, dim=1.0)
+        note("1.4", "Status and a POST")
+
+# ---------------------------------------------------------------- 1.5 to 1.7: the track
+
+TY := 600.0
+
+## The slip on the track at station position `pos`: cream before the
+## handler, mint after.
+fn rider(pos: f64, y: f64, amount: f64 = 1.0, tag: string = "") -> Child $ Drawing:
+    words := if pos >= 5.0: "200 OK" else: "GET /products/7"
+    x := sx(pos) - 40.0
+    group:
+        slip(x, y - 130.0, words, kind=if pos >= 5.0: 1 else: 0).opacity(amount)
+        if tag != "":
+            clip_tab(x + 10.0, y - 130.0, tag)
+        stroke(Outline {}.move_to(sx(pos), y - 80.0).line_to(sx(pos), y - 20.0), line(2.0), solid(cream().fade(0.5 * amount)))
+
+fn s15() -> Child $ Drawing:
+    pos := lerp(0.0, 4.6, span(2150, 3800)) + lerp(0.0, 3.4, span(4150, 5800))
+    ghost := span(6500, 7300)
+    group:
+        valley(.Dawn)
+        veil(0.55)
+        panel(lerp(PX, 120.0, beat(0)), lerp(PY, 140.0, beat(0)), lerp(1120.0, 760.0, beat(0)), 120.0, CONTEXT, size=lerp(CS, 20.0, beat(0)))
+        stroke(Outline {}.move_to(440.0, 260.0).quad_to(300.0, 400.0, sx(0.0), TY - 20.0).trimmed(beat(0)), dashed(2.0), solid(cream().fade(0.6)))
+        track(TY, drawn=beat(0), lit=if beat(1) > 0.0: pos else: -1.0, chute=beat(3))
+        gate(sx(3.0), TY - 10.0, span(2900, 3200))
+        if beat(1) > 0.0:
+            rider(pos, TY, amount=span(2150, 2300) * (1.0 - 0.6 * beat(3)))
+        slip(sx(2.0) - 40.0, lerp(TY - 130.0, TY + 130.0, ghost), "GET /oops", kind=2).opacity(beat(3) * (1.0 - 0.5 * span(7300, 7700)))
+        note("1.5", "Hooks: one request's timeline")
+
+fn s16() -> Child $ Drawing:
+    fly := beat(1)
+    pos := lerp(5.0, 8.0, span(4150, 5600))
+    tagged := pos >= 6.0
+    home := span(6150, 6900)
+    group:
+        valley(.Dawn)
+        veil(0.55)
+        panel(120.0, 140.0, 760.0, 160.0, HOOK, t=beat(0), size=24.0)
+        terminal(1260.0, 140.0, 560.0, 200.0, if home > 0.9: [("HTTP/1.1 200 OK", soft()), ("x-store: elysia", gold())] else: [("HTTP/1.1 200 OK", soft())])
+        track(TY, lit=if beat(2) > 0.0: pos else: 5.0)
+        gate(sx(3.0), TY - 10.0, 1.0)
+        trail(500.0, 210.0, sx(6.0), TY - 40.0, bend=-40.0, color=gold(), amount=fly)
+        hook(lerp(500.0, sx(6.0), fly), lerp(220.0, TY - 34.0, fly), amount=fly)
+        if beat(2) > 0.0 && home < 1.0:
+            rider(pos, TY, amount=1.0 - home, tag=if tagged: "x-store: elysia" else: "")
+        slip(lerp(sx(8.0) - 40.0, 1300.0, home), lerp(TY - 130.0, 360.0, home), "200 OK", kind=1).opacity(home)
+        note("1.6", "Adding a hook")
+
+fn s17() -> Child $ Drawing:
+    pos := lerp(3.0, 4.6, span(2150, 3300))
+    beam := span(3000, 3600)
+    grow := beat(2)
+    tray_y := 780.0
+    group:
+        valley(.Dawn)
+        veil(0.55)
+        panel(120.0, 130.0, 900.0, 160.0, DERIVE, t=beat(0), size=24.0)
+        track(560.0, lit=pos)
+        gate(sx(3.0), 550.0, 1.0)
+        text("checked", size=20.0, weight=700.0, font=SANS, color=gold()).translate(sx(3.0) - 34.0, 420.0).opacity(beat(1))
+        hook(sx(4.0), 526.0, amount=beat(0))
+        if beat(1) > 0.0:
+            rider(pos, 560.0)
+        rect(100.0, tray_y - 30.0, 1720.0, 160.0, Color::black().fade(0.3), radius=18.0)
+        slot(120.0, tray_y, "params", "id: 7", 1.0, dim=0.5)
+        slot(360.0, tray_y, "query", "", 1.0, dim=0.5)
+        slot(600.0, tray_y, "headers", "Bearer ab12", 1.0)
+        slot(840.0, tray_y, "cookie", "cart: c_19", 1.0, dim=0.5)
+        slot(1080.0, tray_y, "body", "", 1.0, dim=0.5)
+        stroke(Outline {}.move_to(700.0, tray_y).line_to(sx(4.0), 540.0).trimmed(beam), line(3.0), solid(gold().fade(0.8 * (1.0 - grow))))
+        piece4 := group:
+            slot(1320.0, tray_y, "shopper", "Ada (#17)", grow, tool=false, w=240.0)
+        piece4.opacity(grow)
+        stroke(Outline {}.move_to(sx(4.0), 540.0).quad_to(1500.0, 620.0, 1440.0, tray_y).trimmed(grow), line(3.0), solid(gold().fade(0.7)))
+        ghost_hover(1280.0, tray_y - 90.0 - 40.0 * (1.0 - beat(3)), "shopper: Shopper | null", amount=beat(3))
+        note("1.7", "derive")
+
+# ---------------------------------------------------------------- 1.8
+
+fn s18() -> Child $ Drawing:
+    widen := beat(2)
+    whole := beat(3)
+    dup := span(6800, 7500)
+    group:
+        valley(.Dawn)
+        veil(0.55)
+        # global: the outer ring
+        region(50.0, 120.0, 1820.0, 820.0, sky_blue(), words="global", glow_amount=whole).opacity(whole)
+        # the plugin region widens from auth.ts to the app that uses it
+        region(90.0, 170.0, lerp(820.0, 1740.0, widen), 640.0, gold(), words=if widen > 0.5: "plugin" else: "local", glow_amount=beat(1))
+        panel(120.0, 210.0, 760.0, 230.0, if widen > 0.5: PLUGIN else: LOCAL, file="auth.ts", size=19.0)
+        panel(1000.0, 210.0, 800.0, 230.0, APP, file="index.ts", size=21.0)
+        hook(820.0, 500.0, amount=beat(1))
+        # a route in index.ts and its shopper slot
+        text(".get('/orders')", size=22.0, font=MONO, color=cream()).translate(1040.0, 500.0)
+        slot(1040.0, 560.0, "shopper", "Ada (#17)", widen, w=260.0)
+        text(if widen > 0.5: "" else: "empty: the hook stays inside auth", size=20.0, font=SANS, color=soft()).translate(1320.0, 600.0).opacity(beat(1))
+        # a second .use(auth) merges into the first
+        piece5 := group:
+            rect(lerp(1500.0, 1060.0, dup), 335.0, 160.0, 40.0, hex("#FFF6E8").fade(0.9), radius=6.0)
+            text(".use(auth)", size=20.0, font=MONO, color=ink()).translate(lerp(1512.0, 1072.0, dup), 343.0)
+        piece5.opacity(whole * (1.0 - span(7500, 7800)))
+        text("named: runs once", size=22.0, weight=700.0, font=SANS, color=gold()).translate(1260.0, 340.0).opacity(span(7500, 7800))
+        note("1.8", "Plugins and scopes")
+
+# ---------------------------------------------------------------- 1.9
+
+fn s19() -> Child $ Drawing:
+    cut := beat(0)
+    press := beat(1)
+    two := beat(2)
+    run := span(6150, 7000)
+    rx := 860.0
+    ry := code_y(140.0)
+    group:
+        valley(.Dawn)
+        veil(0.55)
+        panel(100.0, 140.0, 680.0, 300.0, MACRO, file="auth.ts", size=21.0)
+        panel(rx - 28.0, 140.0, 1000.0, 220.0, if press > 0.5: ROUTES else: ROUTES_BARE, size=20.0)
+        seal(lerp(440.0, 700.0, cut), lerp(300.0, 400.0, cut), amount=cut * (1.0 - press))
+        for i in 0..3:
+            sy := ly(ry, 20.0, i64(i)) + 14.0
+            seal(lerp(700.0, rx + 1000.0 - 60.0, press), lerp(400.0, sy, press), r=lerp(34.0, 16.0, press), amount=press)
+            if press > 0.5:
+                mark(rx, ry, 20.0, i64(i), [16, 12, 17][i], 15, gold(), press)
+        piece6 := group:
+            text("/orders", size=24.0, weight=700.0, font=MONO, color=gold()).translate(60.0, 548.0)
+            track(600.0, lit=lerp(0.0, 4.0, run))
+            gate(sx(4.0), 590.0, 0.0)
+            seal(sx(4.0), 450.0, r=18.0)
+            hook(sx(4.0), 548.0)
+            text("/products", size=24.0, weight=700.0, font=MONO, color=cream()).translate(60.0, 748.0)
+            track(800.0, lit=lerp(0.0, 6.0, run))
+        piece6.opacity(two)
+        if run > 0.0:
+            p1 := lerp(0.0, 3.7, span(6150, 6700))
+            slip(sx(p1) - 40.0, 470.0, "GET /orders").opacity(1.0 - span(6700, 6900))
+            slip(lerp(sx(3.7), sx(0.0), span(6900, 7500)) - 40.0, 470.0, "401", kind=2).opacity(span(6700, 6900))
+            p2 := lerp(0.0, 6.0, run)
+            slip(sx(p2) - 40.0, 670.0, if p2 >= 5.0: "200 OK" else: "GET /products", kind=if p2 >= 5.0: 1 else: 0)
+        note("1.9", "Macros")
+
+# ---------------------------------------------------------------- 1.10
+
+fn s110() -> Child $ Drawing:
+    h := 820.0
+    measured := beat(0)
+    gather := beat(1)
+    group:
+        valley(.Dawn)
+        veil(0.5)
+        panel(120.0, 120.0, 560.0, h, STORE, size=12.5)
+        stroke(Outline {}.move_to(720.0, 140.0).line_to(720.0, 140.0 + (h - 40.0) * measured), line(3.0), solid(gold()))
+        for i in 0..12:
+            ty := 140.0 + f64(i) * (h - 40.0) / 11.0
+            if f64(i) / 11.0 <= measured:
+                stroke(Outline {}.move_to(708.0, ty).line_to(732.0, ty), line(2.0), solid(gold()))
+        text("still small", size=56.0, weight=800.0, font=SANS, color=gold()).translate(760.0, 140.0 + (h - 40.0) * measured - 40.0).opacity(measured)
+        # the act's objects, gathered
+        objs := group:
+            slip(1000.0, 560.0, "GET /products/7")
+            slot(1000.0, 650.0, "params", "id: 7", 1.0)
+            hook(1300.0, 700.0)
+            seal(1420.0, 680.0)
+            region(1520.0, 620.0, 260.0, 140.0, gold(), words="plugin")
+            slip(1320.0, 780.0, "409", kind=2)
+            slip(1440.0, 790.0, "200 OK", kind=1)
+        objs.translate(0.0, 60.0 * (1.0 - gather)).opacity(gather)
+        promises(330.0, [beat(2), 0.0, 0.0], x0=1060.0, gap=280.0)
+        note("1.10", "Verdict: ergonomic")
+
+pub fn all() -> List[fn() -> Child $ Drawing]:
+    [s11, s12, s13, s14, s15, s16, s17, s18, s19, s110]

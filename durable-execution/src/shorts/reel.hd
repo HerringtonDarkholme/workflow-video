@@ -62,7 +62,7 @@ fn tail() -> Time:
 pub fn short(
     name: string,
     voice: VoiceTrack,
-    art: Art,
+    art: *Art,
     sfx: Sfx,
     from: Time = Time::zero(),
     span: Time = Time::zero(),
@@ -82,7 +82,7 @@ pub fn short(
         end := if k + 1 < count: starts[k + 1] else: length
         let mut s: List[Time] = []
         let mut keys: List[string] = []
-        for w in voice.words:
+        for w in &voice.words:
             t := pre_ + w.span.start
             if t >= start && t < end:
                 s.push(t - start)
@@ -97,7 +97,7 @@ pub fn short(
                 start,
                 Clip::from_view(dur + hold, fn():
                     canvas(VW, VH):
-                        scene(name, sid, beat, art)
+                        scene(name, sid, beat.clone(), art)
                             .opacity(
                                 if k + 1 < count:
                                     1.0 - progress(dur, dur + hold, ease=.EaseInOut)
@@ -107,7 +107,7 @@ pub fn short(
                 )
             )
         )
-    pages := paginate(voice, pre_, 40)
+    pages := paginate(voice.clone(), pre_, 40)
     placed.push(
         at(
             Time::zero(),
@@ -118,7 +118,7 @@ pub fn short(
                     if t >= starts[j]:
                         k = j
                 let words = ""
-                for p in pages:
+                for p in pages.clone():
                     if t >= p.start && t < p.end:
                         words = p.words
                 canvas(VW, VH):
@@ -158,7 +158,7 @@ pub fn short(
     )
     for (uid, needle, nth, motif, gain) in sounds():
         if ids.contains(&uid):
-            match word_time(voice, uid, needle, nth=nth):
+            match word_time(voice.clone(), uid, needle, nth=nth):
                 .Some(t) =>
                     v = v.audio(
                         sfx.get(motif).gain_db(SE_GAIN + gain).at(pre_ + t - ms(pre(motif))),
@@ -167,21 +167,21 @@ pub fn short(
     v
 
 fn load!(name: string) -> Result[List[Video], PrepareError] $ Preparing:
-    art := load_art!(COVER)?
+    art := box(load_art!(COVER)?)
     voice := voiceover!(Voice::configured(VOICE), script(name), gap=ms(GAP))?
     let mut clips: List[AudioClip] = []
-    for m in MOTIFS:
+    for m in MOTIFS.clone():
         clips.push(audio_file!("assets/audio/se/${m}.wav")?)
     sfx := Sfx { clips: clips }
-    let mut out: List[Video] = [short(name, voice, art, sfx)]
+    let mut out: List[Video] = [short(name, voice.clone(), art, sfx.clone())]
     # variant 1: the sound alone; variants 2 on: the picture in 5 s chunks
-    out.push(short(name, voice, art, sfx, carrier=true))
+    out.push(short(name, voice.clone(), art, sfx.clone(), carrier=true))
     rate := Rate::new(30, 1)
     total := (lead() + voice.duration + tail()).ceil_to_frame(rate)
     let from = Time::zero()
     while from < total:
         span := if total - from < CHUNK: total - from else: CHUNK
-        out.push(short(name, voice, art, sfx, from=from, span=span))
+        out.push(short(name, voice.clone(), art, sfx.clone(), from=from, span=span))
         from = from + CHUNK
     .Ok(out)
 

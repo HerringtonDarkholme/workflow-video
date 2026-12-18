@@ -1,0 +1,83 @@
+## Playing scenes in order: each visit is a scene shown from a start time,
+## with its beats at given times. Consecutive visits overlap by `VT` and
+## cross over as view transitions (see `sc.hd`).
+
+use dep.nippo.{Clip, Placement, at, ms, progress}
+use super.sc.{DONE, NEVER, VT, Scene, Sc}
+use super.look.{H, ease, secs}
+use super.parts.Parts
+use super.field.Field
+use pkg.sketch.logos.Logos
+
+## One scene on screen: from `start` (ms), its beats at the given times
+## after `start` (DONE for beats played before this visit).
+@derive(Clone)
+pub struct Visit:
+    pub scene: usize
+    pub start: f64
+    pub beats: List[f64]
+
+## Builds a visit from (beat, absolute ms) pairs, in film order. A beat
+## the visit skips plays with the next one it has; beats before its first
+## have already happened.
+pub fn visit(scene: usize, start: f64, cues: List[(i64, f64)]) -> Visit:
+    let mut top: i64 = 0
+    let mut low: i64 = 1000
+    for (b, _) in cues.clone():
+        if b > top:
+            top = b
+        if b < low:
+            low = b
+    let mut beats: List[f64] = []
+    for n in 0..(top + 1):
+        let mut found = NEVER
+        if n < low:
+            found = DONE
+        else:
+            # this beat, or the first later beat the visit has
+            let mut best: i64 = 1000
+            for (b, at_ms) in cues.clone():
+                if b >= n && b < best:
+                    best = b
+                    found = at_ms - start
+        beats.push(found)
+    Visit { scene, start, beats }
+
+## The clips of `visits`, placed, for a timeline `length` ms long. The
+## first visit fades in over `fade_first` ms when it is laid over
+## something (the hook), or appears at once.
+pub fn play(scenes: &List[Scene], visits: &List[Visit], length: f64, p: *Parts, f: *Field, l: *Logos, fade_first: f64 = 0.0) -> List[Placement]:
+    let mut placed: List[Placement] = []
+    count := visits.len()
+    for k in 0..count:
+        v := visits[k].clone()
+        s := &scenes[v.scene]
+        has_next := k + 1 < count
+        end := if has_next: visits[k + 1].start else: length
+        shown := end - v.start + (if has_next: VT else: 0.0)
+        prev := if k > 0: scenes[visits[k - 1].scene].anchors.clone() else: []
+        next := if has_next: scenes[visits[k + 1].scene].anchors.clone() else: []
+        sc := Sc {
+            beats: v.beats.clone(),
+            out_at: if has_next: end - v.start else: NEVER,
+            prev,
+            next,
+            p,
+            f,
+            l,
+        }
+        draw := s.draw
+        fades := s.fades
+        first := k == 0
+        # after an opener (which doesn't fade), the scene rides up with the
+        # page that slides over the field: in step with the opener's slide,
+        # which starts 500 ms before this scene and lasts 1100 ms
+        riding := k > 0 && !scenes[visits[k - 1].scene].fades
+        clip := Clip::from_view(ms(i64(shown)), fn():
+            appear := if first: (if fade_first > 0.0: progress(0ms, ms(i64(fade_first)), ease=.EaseInOut) else: 1.0) else: (sc.entering() * 2.0).min(1.0)
+            vanish := if fades: 1.0 - sc.leaving() else: 1.0
+            drawn := draw(sc.clone()).opacity(appear * vanish)
+            if riding: drawn.translate(0.0, H * (1.0 - ease((secs() * 1000.0 + 500.0) / 1100.0))) else: drawn
+        )
+        placed.push(at(ms(i64(v.start)), clip))
+    placed

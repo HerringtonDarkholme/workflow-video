@@ -1,0 +1,186 @@
+## The film: the stage scenes (src/stage), each beat on a cue word of its
+## narration unit, handing over to each other as view transitions, with
+## the channel intro after the cold open.
+##
+## The cold open's first three units (el-001 to el-003) play the rebuilt
+## hook (src/hook/mod.hd), with its four sound effects; the el-004 scene
+## fades in over its end.
+##
+##     hd run --release -- render film --out review/film/elysia.mp4
+
+use dep.nippo.{
+    AudioClip,
+    Check,
+    Clip,
+    Footage,
+    Placement,
+    Still,
+    PrepareError,
+    Preparing,
+    Project,
+    Rate,
+    Target,
+    Time,
+    Video,
+    Voice,
+    VoiceTrack,
+    at,
+    audio_file,
+    canvas,
+    hex,
+    ms,
+    parallel,
+    prepare_footage,
+    series,
+    voiceover,
+}
+use dep.channel.intro.{PLATE, STING_GAIN, TAG_AT, TAG_GAIN, chosen}
+use dep.channel.film.{GAP, word_time}
+use pkg.film.narration.{VOICE, chapters}
+use pkg.sketch.logos
+use pkg.hook
+use pkg.stage.look
+use pkg.stage.parts
+use pkg.stage.field
+use pkg.stage.play
+use pkg.stage.scenes
+use pkg.stage.sc.Scene
+use self.narration
+use self.shots
+pub use self.{narration}
+
+## Silence before a chapter's first word, and after its last, in ms.
+fn lead(index: usize) -> Time:
+    ms(if index == 0: 600 else: 1000)
+
+pub let TAIL: i64 = 900
+## Neighbouring chapters cross-fade this long.
+pub let XFADE: i64 = 600
+## The first scene fades in over the hook this long.
+pub let FADE: i64 = 350
+
+## The units the hook plays instead of scenes.
+fn hooked() -> List[string]:
+    ["el-001", "el-002", "el-003"]
+
+## The visits of one chapter: each run of shots of the same scene, with its
+## beats at their cue words, in ms from the chapter's start.
+fn visits(index: usize, voice: VoiceTrack, ids: List[string], opened: bool) -> List[play.Visit]:
+    pre := lead(index)
+    skip := if opened: hooked() else: []
+    let mut runs: List[(usize, f64, List[(i64, f64)])] = []
+    let last = Time::zero()
+    let first = true
+    for (uid, needle, nth, scene, b) in shots.all():
+        if ids.contains(&uid) && !skip.contains(&uid):
+            t := if first && !opened:
+                Time::zero()
+            else if needle == "":
+                pre + voice.cue(uid).start
+            else:
+                match word_time(voice.clone(), uid, needle, nth=nth):
+                    .Some(w) => pre + w
+                    .None => last + ms(1500)
+            # never before the last cue, and a beat at least 0.3 s long
+            start := if t < last + ms(300) && !first: last + ms(300) else: t
+            at_ms := start.seconds() * 1000.0
+            n := runs.len()
+            if n > 0 && runs[n - 1]._0 == scene:
+                let (s, from, cues) = runs[n - 1].clone()
+                let mut more = cues
+                more.push((b, at_ms))
+                runs[n - 1] = (s, from, more)
+            else:
+                runs.push((scene, at_ms, [(b, at_ms)]))
+            last = start
+            first = false
+    [for (s, from, cues) in runs => play.visit(s, from, cues)]
+
+## One chapter: the page, the opening (the hook, in chapter 0), then the
+## scenes.
+fn chapter(index: usize, voice: VoiceTrack, ids: List[string], all: &List[Scene], opening: List[Clip], p: *parts.Parts, f: *field.Field, l: *logos.Logos) -> Clip:
+    length := lead(index) + voice.duration + ms(TAIL)
+    opened := !opening.is_empty()
+    vs := visits(index, voice, ids, opened)
+    total := length.seconds() * 1000.0
+    page := Clip::from_view(length, fn():
+        canvas(look.W, look.H):
+            look.backdrop()
+    )
+    let mut placed: List[Placement] = [at(Time::zero(), page)]
+    for c in opening:
+        placed.push(at(Time::zero(), c))
+    for c in play.play(all, &vs, total, p, f, l, fade_first=if opened: f64(FADE) else: 0.0):
+        placed.push(c)
+    parallel(placed)
+
+pub fn film(l: *logos.Logos, p: *parts.Parts, f: *field.Field, art: *hook.Art, sfx: hook.Sfx, voices: List[VoiceTrack], plate: Footage, sting: AudioClip, tag: AudioClip) -> Video:
+    all_ids := chapters()
+    every := scenes.all()
+    # the hook, up to where the el-004 scene has faded in over it
+    open_voice := voices[0].clone()
+    until := lead(0) + open_voice.cue("el-004").start + ms(FADE + 50)
+    hits := hook.hits(&open_voice, lead(0), &sfx)
+    let mut clips: List[Clip] = []
+    let mut offsets: List[Time] = []
+    let total = Time::zero()
+    let intro_at = Time::zero()
+    for i in 0..voices.len():
+        let ids: List[string] = [for s in all_ids[i].clone() => s.id]
+        let opening: List[Clip] = if i == 0: [hook.opening(art, &open_voice, lead(0), until, false)] else: []
+        c := chapter(i, voices[i].clone(), ids, &every, opening, p, f, l)
+        offsets.push(total + lead(i))
+        total = total + c.duration - ms(XFADE)
+        clips.push(c)
+        if i == 0:
+            # the channel intro, from its pre-rendered plate
+            ident := Clip::from_view(plate.duration, fn():
+                canvas(look.W, look.H):
+                    plate.play(width=look.W)
+            )
+            intro_at = total
+            total = total + ident.duration - ms(XFADE)
+            clips.push(ident)
+    reel := series(clips, overlap=ms(XFADE), transition=.Fade)
+    rate := Rate::new(30, 1)
+    let mut images: List[Still] = (*l).all()
+    for s in (*art).all():
+        images.push(s)
+    for s in (*p).all():
+        images.push(s)
+    for s in (*f).all():
+        images.push(s)
+    let v = Video::new(Target::landscape_1080p(), rate, reel.duration.ceil_to_frame(rate), hex("#FCFBFD"), look.fonts())
+        .picture(reel)
+        .images(images)
+        .verify([Check::no_missing_glyphs()])
+    v = v.audio(sting.gain_db(STING_GAIN).at(intro_at))
+    v = v.audio(tag.gain_db(TAG_GAIN).at(intro_at + ms(TAG_AT)))
+    for i in 0..voices.len():
+        v = v.audio(voices[i].audio().at(offsets[i]))
+    # the hook's sound effects: chapter 0 starts at 0, so its times hold
+    for (clip, t, gain) in hits:
+        v = v.audio(clip.gain_db(gain).at(t))
+    v
+
+fn build!() -> Result[List[Video], PrepareError] $ Preparing:
+    l := box(logos.load!()?)
+    p := box(parts.load!()?)
+    f := box(field.load!()?)
+    art := hook.load_art!(l)?
+    sfx := hook.load_sfx!()?
+    let mut voices: List[VoiceTrack] = []
+    for segments in chapters():
+        voices.push(voiceover!(Voice::configured(VOICE), segments, gap=ms(GAP))?)
+    plate := prepare_footage!(PLATE)?
+    sting := audio_file!("../channel/assets/audio/${chosen().sting}.wav")?
+    tag := audio_file!("../channel/assets/audio/tag.wav")?
+    .Ok([film(l, p, f, art, sfx, voices, plate, sting, tag)])
+
+pub fn project() -> Project:
+    Project {
+        name: "film",
+        about: "Elysia 2 crash course: the film (stage scenes timed to the narration)",
+        build: build,
+        fonts: look.fonts(),
+    }

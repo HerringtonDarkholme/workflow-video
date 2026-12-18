@@ -1,0 +1,431 @@
+## The film's objects, one shape per idea (docs/visual-design.md), in the
+## docs look. Each is drawn at a place with an `amount` (0 → 1, how far it
+## has appeared) so scenes can bring it in on its cue word.
+##
+## | idea | object |
+## | --- | --- |
+## | a request | a cream paper `slip` printed with its line |
+## | a response | a mint slip; an error response, a red slip |
+## | the server | the marble `archway` (the port) |
+## | the context | the `tray` of slots, with the gold tools `set` and `status` |
+## | the lifecycle | the `track` of nine stations, the rose `chute` to onError |
+## | a hook | the gold `hook` |
+## | a plugin | the marble `balustrade` ring around its code |
+## | a macro | the gold `seal` |
+## | a schema | the marble `mould`, round slot for a string, square for a number; values are `peg`s |
+## | a type | the blue dashed `ghost` |
+## | what Elysia reads | a scan line and the `switches` |
+## | the generated function | a stack of `tile`s, stamped `new Function` |
+## | the promises | three buds on one blossom branch (`promises`) |
+
+use dep.nippo.{Child, Color, Drawing, Outline, Point, blur, circle, ellipse, glow, group, hex, linear, path, rect, rounded_rect, stroke, text, tint}
+use super.look.{
+    MONO,
+    SANS,
+    SERIF,
+    blue,
+    blue_soft,
+    body,
+    card,
+    clamp01,
+    cream,
+    cream_edge,
+    dashed,
+    ease,
+    gold,
+    gold_soft,
+    hair,
+    ink,
+    lerp,
+    lilac,
+    line,
+    mint,
+    mint_soft,
+    mono_w,
+    muted,
+    out,
+    page,
+    red,
+    red_soft,
+    rose,
+    secs,
+    settle,
+    shadow,
+    toggle,
+    chip,
+    chip_c,
+    chip_h,
+    chip_w,
+    badge,
+    text_at,
+    text_c,
+    Icon,
+    solid,
+}
+use super.parts.{Part, Parts}
+
+## Slip kinds.
+pub let REQ: i64 = 0
+pub let RES: i64 = 1
+pub let ERR: i64 = 2
+pub let GREY: i64 = 3
+
+fn paper(kind: i64) -> Color:
+    match kind:
+        1 => mint_soft()
+        2 => red_soft()
+        3 => hex("#ECEAF2")
+        _ => cream()
+
+fn edge(kind: i64) -> Color:
+    match kind:
+        1 => mint()
+        2 => red()
+        3 => muted()
+        _ => cream_edge()
+
+# ---------------------------------------------------------------- slips
+
+## A slip's width for its words.
+pub fn slip_w(words: string, extra: List[string] = [], size: f64 = 28.0) -> f64:
+    let mut w = mono_w(words, size)
+    for e in extra.clone():
+        w = w.max(mono_w(e, size * 0.82))
+    w + size * 2.6
+
+## A slip's height.
+pub fn slip_h(extra: List[string] = [], size: f64 = 28.0) -> f64:
+    size * 2.3 + f64(extra.len()) * size * 1.25
+
+## A paper slip, a ticket: printed with a request or response line, and
+## optional smaller lines under it, with a perforated stub at its right
+## end. (x, y) is its top left; it turns about its centre.
+pub fn slip(x: f64, y: f64, words: string, kind: i64 = 0, extra: List[string] = [], size: f64 = 28.0, turn: f64 = 0.0, amount: f64 = 1.0) -> Child $ Drawing:
+    w := slip_w(words, extra=extra.clone(), size=size)
+    h := slip_h(extra=extra.clone(), size=size)
+    stub := x + w - size * 1.1
+    drawn := group:
+        shadow(x, y, w, h, r=6.0, amount=0.8)
+        rect(x, y, w, h, paper(kind), radius=6.0)
+        stroke(rounded_rect(x + 5.0, y + 5.0, w - 10.0, h - 10.0, radius=3.0), line(1.0), solid(edge(kind).fade(0.7)))
+        stroke(Outline {}.move_to(stub, y + 8.0).line_to(stub, y + h - 8.0), dashed(1.2, on=3.0, off=4.0), solid(edge(kind).fade(0.8)))
+        circle(x + w, y + h / 2.0, size * 0.32, page())
+        circle(x, y + h / 2.0, size * 0.32, page())
+        text_at(words, x + size * 0.9, y + size * 1.15, size=size, weight=600.0, font=MONO, color=ink())
+        for i in 0..extra.len():
+            text(extra[i], size=size * 0.82, weight=500.0, font=MONO, color=body()).translate(x + size * 0.9, y + size * 1.95 + f64(i) * size * 1.25)
+    turned := if turn != 0.0: drawn.rotate(turn, about=.Some(Point { x: x + w / 2.0, y: y + h / 2.0 })) else: drawn
+    turned.opacity(amount)
+
+## A point on a curved path from (x1, y1) to (x2, y2), bent by `bend`.
+pub fn along(x1: f64, y1: f64, x2: f64, y2: f64, bend: f64, t: f64) -> (f64, f64):
+    (lerp(x1, x2, t), lerp(y1, y2, t) + bend * 4.0 * t * (1.0 - t))
+
+## A dotted trail where something travelled, drawn to share `t`.
+pub fn trail(x1: f64, y1: f64, x2: f64, y2: f64, bend: f64 = 0.0, t: f64 = 1.0, color: Color = lilac()) -> Child $ Drawing:
+    o := Outline {}.move_to(x1, y1).quad_to((x1 + x2) / 2.0, (y1 + y2) / 2.0 + bend * 2.0, x2, y2)
+    stroke(o.trimmed(t), dashed(1.6, on=2.0, off=7.0), solid(color.fade(0.8)))
+
+## A small tab clipped to a slip's top edge: a content type or a header.
+pub fn tab(x: f64, y: f64, words: string, color: Color = gold(), amount: f64 = 1.0) -> Child $ Drawing:
+    chip(x, y - chip_h(24.0), words, color=color.mix(ink(), 0.3), size=24.0, font=MONO, amount=amount)
+
+# ---------------------------------------------------------------- the terminal and the port
+
+## A light terminal card: three dots, then lines in colour.
+pub fn terminal(x: f64, y: f64, w: f64, h: f64, lines: List[(string, Color)], size: f64 = 28.0) -> Child $ Drawing:
+    group:
+        card(x, y, w, h, r=14.0)
+        circle(x + 26.0, y + 24.0, 6.0, hex("#F3B6C8"))
+        circle(x + 46.0, y + 24.0, 6.0, hex("#F5DDA6"))
+        circle(x + 66.0, y + 24.0, 6.0, hex("#BCE8D4"))
+        for i in 0..lines.len():
+            let (words, color) = lines[i]
+            text(words, size=size, weight=500.0, font=MONO, color=color).translate(x + 26.0, y + 52.0 + f64(i) * size * 1.6)
+
+## The marble archway, the port, standing with its foot at (cx, bottom),
+## `h` tall, lit by `lit` (a warm glow in its doorway).
+pub fn archway(p: *Parts, cx: f64, bottom: f64, h: f64, lit: f64 = 0.0, amount: f64 = 1.0) -> Child $ Drawing:
+    w := h * 745.0 / 1110.0
+    group:
+        rect(cx - w * 0.2, bottom - h * 0.74, w * 0.4, h * 0.7, gold_soft().fade(0.45 * lit), radius=w * 0.2).look(glow(24.0 * lit, strength=0.6))
+        p.archway.at(cx, bottom - h / 2.0, w, amount=amount)
+
+# ---------------------------------------------------------------- the context tray
+
+## The tray's slots, left to right: five request parts, then the two tools.
+pub fn tray_names() -> List[string]:
+    ["params", "query", "headers", "cookie", "body", "set", "status"]
+
+## The x of slot `i` of a tray at x, and the slot widths.
+pub let SLOT: f64 = 176.0
+pub let TOOL: f64 = 112.0
+pub let TRAY_H: f64 = 132.0
+
+pub fn slot_x(x: f64, i: i64) -> f64:
+    if i < 5: x + 22.0 + f64(i) * (SLOT + 12.0) else: x + 22.0 + 5.0 * (SLOT + 12.0) + 14.0 + f64(i - 5) * (TOOL + 12.0)
+
+pub fn tray_w() -> f64:
+    22.0 * 2.0 + 5.0 * (SLOT + 12.0) + 14.0 + 2.0 * (TOOL + 12.0) - 12.0
+
+## The context tray at (x, y): a frosted white tray with five slots and two
+## gold tool bays, labelled underneath. `lift` raises a slot (destructuring
+## takes it out); `dim` greys one. Values are drawn by the scene.
+pub fn tray(x: f64, y: f64, dims: List[f64] = [], tools: f64 = 1.0, amount: f64 = 1.0) -> Child $ Drawing:
+    w := tray_w()
+    names := tray_names()
+    shown := group:
+        shadow(x, y, w, TRAY_H, r=22.0)
+        rect(x, y, w, TRAY_H, Color::white().fade(0.95), radius=22.0)
+        stroke(rounded_rect(x, y, w, TRAY_H, radius=22.0), line(1.5), solid(hair()))
+        for i in 0..7:
+            sx := slot_x(x, i64(i))
+            sw := if i < 5: SLOT else: TOOL
+            d := if i < dims.len(): dims[i] else: 0.0
+            tool := i >= 5
+            body_shown := group:
+                bay := rounded_rect(sx, y + 16.0, sw, 80.0, radius=12.0)
+                path(bay.clone(), linear(0.0, y + 16.0, 0.0, y + 96.0, if tool: [hex("#F6E3B4"), hex("#FBF1D8")] else: [hex("#ECE9F3"), hex("#F8F7FB")]))
+                stroke(rounded_rect(sx + 1.0, y + 17.5, sw - 2.0, 78.0, radius=11.0), line(2.0), solid(hex("#2A2140").fade(0.06))).look(blur(1.5)).clip_path(bay.clone())
+                stroke(bay, line(1.2), solid(if tool: gold().fade(0.5) else: hair()))
+                text_c(names[i], sx + sw / 2.0, y + 116.0, size=24.0, weight=600.0, font=MONO, color=if tool: gold().mix(ink(), 0.3) else: muted())
+            body_shown.opacity((1.0 - 0.7 * d) * (if tool: tools else: 1.0))
+    shown.opacity(amount)
+
+## The centre of slot `i` of a tray at (x, y), where its value sits.
+pub fn slot_c(x: f64, y: f64, i: i64) -> (f64, f64):
+    sw := if i < 5: SLOT else: TOOL
+    (slot_x(x, i) + sw / 2.0, y + 56.0)
+
+## The gold tools in their bays: the wrench (set) and the stamp (status).
+pub fn tools(p: *Parts, x: f64, y: f64, amount: f64 = 1.0, wiggle: f64 = 0.0) -> Child $ Drawing:
+    let (wx, wy) = slot_c(x, y, 5)
+    let (sx, sy) = slot_c(x, y, 6)
+    group:
+        p.wrench.at(wx, wy, 38.0, turn=0.5 + 0.15 * wiggle, amount=amount)
+        p.stamp_status.at(sx, sy, 58.0, turn=-0.1 * wiggle, amount=amount)
+
+# ---------------------------------------------------------------- the lifecycle track
+
+pub fn stations() -> List[string]:
+    ["request", "parse", "transform", "validate", "beforeHandle", "handler", "afterHandle", "mapResponse", "afterResponse"]
+
+pub let TX: f64 = 170.0
+pub let TSTEP: f64 = 197.0
+
+## The x of station `i` (fractional between stations).
+pub fn sx(i: f64) -> f64:
+    TX + TSTEP * i
+
+## The track at `y`: a hairline drawn to share `drawn`, nine hollow
+## stations (validate and handler larger), lit gold up to `lit`.
+pub fn track(y: f64, drawn: f64 = 1.0, lit: f64 = -1.0, labels: f64 = 1.0) -> Child $ Drawing:
+    names := stations()
+    end := lerp(sx(0.0) - 50.0, sx(8.0) + 50.0, drawn)
+    group:
+        rect(sx(0.0) - 50.0, y - 2.0, end - sx(0.0) + 50.0, 4.0, hair(), radius=2.0)
+        for i in 0..names.len():
+            x := sx(f64(i))
+            if x <= end + 1.0:
+                big := i == 3 || i == 5
+                r := if big: 16.0 else: 12.0
+                on := clamp01(lit - f64(i) + 1.0)
+                circle(x, y, r, Color::white())
+                circle(x, y, r, gold_soft().fade(on))
+                stroke(ellipse(x, y, r, r), line(if big: 2.2 else: 1.6), solid(lilac().mix(gold(), on)))
+                if on > 0.5:
+                    circle(x, y, r * 0.42, gold())
+                text_c(names[i], x, y + 44.0, size=if big: 27.0 else: 24.0, weight=if big: 700.0 else: 500.0, color=if big: ink() else: body())
+                    .opacity(labels)
+
+## The rose chute under the track, from the left end down to onError,
+## grown to share `open`.
+pub fn chute(p: *Parts, x: f64, y: f64, w: f64, open: f64 = 1.0) -> Child $ Drawing:
+    h := p.chute.h(w)
+    shown := group:
+        p.chute.box(x, y, w)
+        chip(x + w + 10.0, y + h - 52.0, "onError", color=red(), size=26.0, font=MONO, icon=.Dot)
+    shown.opacity(open).translate(0.0, -30.0 * (1.0 - open))
+
+# ---------------------------------------------------------------- hooks, plugins, macros
+
+## A gold hook hanging from a fine thread, its bend at (x, y), `h` tall.
+## `swing` turns it about the top of the thread.
+pub fn hook(p: *Parts, x: f64, y: f64, h: f64 = 110.0, amount: f64 = 1.0, swing: f64 = 0.0, thread: f64 = 160.0) -> Child $ Drawing:
+    w := h * 317.0 / 1099.0
+    top := y - h
+    hung := group:
+        stroke(Outline {}.move_to(x + w * 0.22, top - thread).line_to(x + w * 0.22, top + 8.0), line(1.2), solid(gold().fade(0.6)))
+        p.hook.at(x, y - h / 2.0, w)
+    hung.rotate(swing, about=.Some(Point { x: x + w * 0.22, y: top - thread })).opacity(amount)
+
+## The marble balustrade ring around a plugin, its centre at (cx, cy),
+## `w` wide, with a faint gold glow inside when its hooks act there.
+pub fn fence(p: *Parts, cx: f64, cy: f64, w: f64, glow_amount: f64 = 0.0, amount: f64 = 1.0) -> Child $ Drawing:
+    h := p.balustrade.h(w)
+    group:
+        path(ellipse(cx, cy + h * 0.06, w * 0.44, h * 0.34), solid(gold_soft().fade(0.75 * glow_amount))).look(glow(40.0 * glow_amount, strength=0.8))
+        p.balustrade.at(cx, cy, w, amount=amount)
+
+## A macro's seal: the gold medallion with its name, `r` in radius.
+pub fn seal(p: *Parts, cx: f64, cy: f64, words: string = "auth", r: f64 = 48.0, amount: f64 = 1.0, turn: f64 = 0.0) -> Child $ Drawing:
+    size := r * 0.52
+    shown := group:
+        p.medallion.at(cx, cy, r * 2.0)
+        text_c(words, cx, cy, size=size, weight=600.0, font=SERIF, color=hex("#8A5A12"))
+    shown.rotate(turn, about=.Some(Point { x: cx, y: cy })).opacity(amount)
+
+## A barrier on the track: the gold post with the striped arm, its foot at
+## (x, y). `open` 0 → 1 lifts the arm.
+pub fn barrier(p: *Parts, x: f64, y: f64, h: f64 = 96.0, arm: f64 = 150.0, open: f64 = 0.0, amount: f64 = 1.0) -> Child $ Drawing:
+    pw := h * 494.0 / 1123.0
+    hinge_y := y - h * 0.8
+    group:
+        p.barrier_arm.box(x, hinge_y - arm * 0.044, arm).rotate(-1.35 * open, about=.Some(Point { x: x + arm * 0.02, y: hinge_y })).opacity(amount)
+        p.barrier_post.at(x, y - h / 2.0, pw, amount=amount)
+
+# ---------------------------------------------------------------- schemas and types
+
+## The mould of `t.Object({ name: t.String(), price: t.Number() })`: the
+## marble plate, round slot (name) on the left, square (price) on the
+## right, `w` wide with its top left at (x, y). `bad` reddens the price slot.
+pub fn mould(p: *Parts, x: f64, y: f64, w: f64 = 360.0, bad: f64 = 0.0, second: string = "price", amount: f64 = 1.0) -> Child $ Drawing:
+    h := p.mould.h(w)
+    let (rx, ry) = mould_round(x, y, w)
+    let (qx, qy) = mould_square(x, y, w)
+    shown := group:
+        p.mould.box(x, y, w)
+        rect(qx - w * 0.175, qy - w * 0.175, w * 0.35, w * 0.35, red().fade(0.3 * bad), radius=8.0).look(glow(20.0 * bad, strength=0.8))
+        text_c("name", rx, y + h + 8.0 + 0.66 * (w * 0.065).max(24.0), size=(w * 0.065).max(24.0), weight=600.0, font=MONO, color=muted())
+        text_c(second, qx, y + h + 8.0 + 0.66 * (w * 0.065).max(24.0), size=(w * 0.065).max(24.0), weight=600.0, font=MONO, color=if bad > 0.5: red() else: muted())
+    shown.opacity(amount)
+
+## The centres of the mould's slots.
+pub fn mould_round(x: f64, y: f64, w: f64) -> (f64, f64):
+    (x + w * 0.268, y + w * 0.307)
+
+pub fn mould_square(x: f64, y: f64, w: f64) -> (f64, f64):
+    (x + w * 0.703, y + w * 0.307)
+
+## The mould as a type: the same shape, as a blue dashed ghost, no weight.
+pub fn ghost_mould(x: f64, y: f64, w: f64 = 360.0, second: string = "price", amount: f64 = 1.0) -> Child $ Drawing:
+    h := w * 728.0 / 1170.0
+    let (rx, ry) = mould_round(x, y, w)
+    let (qx, qy) = mould_square(x, y, w)
+    shown := group:
+        rect(x, y, w, h, blue_soft().fade(0.4), radius=w * 0.1)
+        stroke(rounded_rect(x, y, w, h, radius=w * 0.1), dashed(1.8), solid(blue()))
+        stroke(ellipse(rx, ry, w * 0.184, w * 0.184), dashed(1.6), solid(blue()))
+        stroke(rounded_rect(qx - w * 0.175, qy - w * 0.175, w * 0.35, w * 0.35, radius=8.0), dashed(1.6), solid(blue()))
+        text_c("name", rx, y + h + 8.0 + 0.66 * (w * 0.065).max(24.0), size=(w * 0.065).max(24.0), weight=600.0, font=MONO, color=blue())
+        text_c(second, qx, y + h + 8.0 + 0.66 * (w * 0.065).max(24.0), size=(w * 0.065).max(24.0), weight=600.0, font=MONO, color=blue())
+    shown.opacity(amount)
+
+## A peg, a value: round for a string, square for a number, with its value
+## printed on it, centred at (cx, cy), `w` wide.
+pub fn peg(p: *Parts, cx: f64, cy: f64, round: bool, words: string, w: f64 = 90.0, amount: f64 = 1.0, bad: f64 = 0.0) -> Child $ Drawing:
+    size := w * 0.2
+    shown := group:
+        (if round: p.peg_round else: p.peg_square).at(cx, cy, w)
+        if bad > 0.0:
+            stroke(rounded_rect(cx - w * 0.5, cy - w * 0.5, w, w, radius=w * 0.2), line(2.0), solid(red().fade(bad)))
+        text_c(words, cx, cy, size=size, weight=700.0, font=MONO, color=ink())
+    shown.opacity(amount)
+
+## A type hover as the blue dashed ghost: a shape with no weight.
+pub fn ghost(x: f64, y: f64, words: string, amount: f64 = 1.0, size: f64 = 28.0) -> Child $ Drawing:
+    w := mono_w(words, size) + 36.0
+    shown := group:
+        rect(x, y, w, size * 2.4, blue_soft().fade(0.7), radius=10.0)
+        stroke(rounded_rect(x, y, w, size * 2.4, radius=10.0), dashed(1.6), solid(blue()))
+        text_at(words, x + 18.0, y + size * 1.2, size=size, weight=600.0, font=MONO, color=blue())
+    shown.opacity(amount)
+
+## A gold wire from (x1, y1) to (x2, y2), drawn to share `t`, lit by `lit`,
+## with a bead travelling along it at `pulse` (0 → 1; none outside).
+pub fn wire(x1: f64, y1: f64, x2: f64, y2: f64, t: f64, lit: f64 = 0.0, bend: f64 = 0.0, pulse: f64 = -1.0, color: Color = gold()) -> Child $ Drawing:
+    o := Outline {}.move_to(x1, y1).quad_to((x1 + x2) / 2.0, (y1 + y2) / 2.0 + bend * 2.0, x2, y2)
+    let (bx, by) = along(x1, y1, x2, y2, bend, pulse)
+    group:
+        stroke(o.trimmed(t), line(1.6 + 1.2 * lit), solid(color.fade(0.45 + 0.55 * lit)))
+        circle(x1, y1, 4.0, color.fade(t))
+        if t >= 0.99:
+            circle(x2, y2, 4.0, color)
+        if pulse > 0.0 && pulse < 1.0:
+            circle(bx, by, 6.0, color).look(glow(12.0, strength=0.9))
+
+# ---------------------------------------------------------------- reading code, writing functions
+
+## The switches Elysia sets as it reads a handler, `ons` 0 → 1 each.
+pub fn switch_names() -> List[string]:
+    ["query", "headers", "body", "cookie", "set"]
+
+pub fn switches(x: f64, y: f64, ons: List[f64], gap: f64 = 176.0, amount: f64 = 1.0) -> Child $ Drawing:
+    names := switch_names()
+    k := 46.0 / 52.0
+    shown := group:
+        for i in 0..names.len():
+            bx := x + f64(i) * gap
+            toggle(bx + 46.0 - 48.0 * k, y, ons[i], words=names[i], s=k, size=25.0 / k)
+    shown.opacity(amount)
+
+## A tile of a generated function: one line of its code, on a frosted
+## row. `amount` drops it in from above.
+pub fn tile(x: f64, y: f64, words: string, w: f64 = 520.0, amount: f64 = 1.0, color: Color = hair(), size: f64 = 28.0) -> Child $ Drawing:
+    a := clamp01(amount)
+    shown := group:
+        rect(x, y, w, size * 2.3, Color::white().fade(0.92), radius=10.0)
+        stroke(rounded_rect(x, y, w, size * 2.3, radius=10.0), line(1.3), solid(color))
+        text_at(words, x + 22.0, y + size * 1.15, size=size, weight=500.0, font=MONO, color=ink())
+    shown.translate(0.0, -40.0 * (1.0 - out(a))).opacity(a)
+
+## The `new Function` stamp, slamming down onto (cx, cy) by `t`.
+pub fn press(p: *Parts, cx: f64, cy: f64, t: f64, w: f64 = 190.0) -> Child $ Drawing:
+    lift := 140.0 * (1.0 - settle(t))
+    size := w * 0.09
+    shown := group:
+        p.stamp_new.at(cx, cy - lift, w)
+        text_c("new Function", cx, cy - lift + w * 0.18 + 0.69 * size, size=size, weight=600.0, font=SERIF, color=hex("#8A5A12"))
+    shown.opacity(clamp01(t * 3.0))
+
+# ---------------------------------------------------------------- the promises
+
+## The three promises: buds on one blossom branch. `open` is how far each
+## has bloomed; `stars` marks one kept with a caveat (a petal still folded,
+## tagged *). The branch runs from (x, y) about 1100 wide by `k`.
+pub fn promises(p: *Parts, x: f64, y: f64, open: List[f64], stars: List[bool] = [false, false, false], tags: List[f64] = [1.0, 1.0, 1.0], k: f64 = 1.0, white: bool = false, amount: f64 = 1.0) -> Child $ Drawing:
+    words := ["ergonomic", "type-safe", "fast"]
+    bw := 1150.0 * k
+    # where each bud sits on the twig, measured on branch.png
+    fs := [0.27, 0.54, 0.81]
+    tops := [0.183, 0.180, 0.108]
+    s := secs()
+    shown := group:
+        p.branch.box(x, y, bw)
+        for i in 0..3:
+            bx := x + bw * fs[i]
+            by := y + bw * tops[i]
+            sway := 0.03 * (s * 1.3 + f64(i)).sin()
+            bud(p, bx, by, open[i], stars[i], k, white, sway)
+            tw := chip_w(words[i], size=26.0 * k)
+            ty := by + 34.0 * k
+            chip_c(bx, ty + chip_h(26.0 * k) / 2.0, words[i], color=body().mix(rose(), 0.6 * open[i]), size=26.0 * k, amount=tags[i])
+            if stars[i] && open[i] > 0.5:
+                star_k := clamp01(open[i] * 2.0 - 1.0) * tags[i]
+                badge(bx + tw / 2.0 + 26.0 * k, ty + chip_h(26.0 * k) / 2.0, "*", color=gold(), r=19.0 * k, amount=star_k)
+    shown.opacity(amount)
+
+## One bud on the branch at (x, y): closed, opening, then a blossom (with a
+## folded petal when kept with a caveat).
+fn bud(p: *Parts, x: f64, y: f64, open: f64, star: bool, k: f64, white: bool, sway: f64) -> Child $ Drawing:
+    closed := clamp01(1.0 - open * 2.0)
+    half := clamp01(1.0 - (open - 0.5).abs() * 3.0)
+    full := clamp01(open * 2.0 - 1.0)
+    bloom := if star: p.bloom_folded else if white: p.bloom_white else: p.bloom_pink
+    shown := group:
+        p.bud_closed.at(x, y - 26.0 * k, 46.0 * k, amount=closed)
+        p.bud_half.at(x, y - 30.0 * k, 56.0 * k, amount=half)
+        bloom.at(x, y - 36.0 * k, lerp(70.0, 120.0, full) * k, turn=0.2 * (1.0 - full), amount=full)
+        if full > 0.0:
+            circle(x, y - 36.0 * k, 50.0 * k * full, rose().fade(0.08 * full)).look(glow(40.0 * full, strength=0.6))
+    shown.rotate(sway, about=.Some(Point { x, y }))

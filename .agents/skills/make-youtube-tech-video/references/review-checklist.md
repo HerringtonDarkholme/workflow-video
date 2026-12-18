@@ -67,7 +67,12 @@
 - [ ] Check every scene boundary for one-frame gaps, overlaps, black frames, or ownership duplication.
 - [ ] Compare implemented outgoing/incoming frames and audio anchors against the transition map.
 - [ ] Render representative stills and changed ranges.
-- [ ] Inspect at least one mobile-scale preview.
+- [ ] Read every scene at phone size: shrink stills of each scene's busiest moments to 854×480
+      (`ffmpeg -i still.png -vf scale=854:480 small.png`). Every line of code and every label a
+      viewer needs must read there. At 1080p that means code ≥ 34 px, code on objects ≥ 28 px,
+      and labels ≥ 24 px, measured on screen after any camera zoom. A code card holds about 8
+      lines at most. Text that fails is a blocking defect: cut lines or stage the labels; don't
+      shrink further.
 - [ ] Confirm total video duration, audio tail, BGM fade, and output metadata.
 - [ ] Render the full episode only after the above items pass or the user explicitly requests it.
 

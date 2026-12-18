@@ -189,7 +189,7 @@ pub fn sentences(text: string) -> List[(usize, usize)]:
     end := Regex::new(r"[.?!][\"”)]?$").expect("a valid pattern")
     let start = 0
     for (i, word) in words.enumerate():
-        if end.is_match(word):
+        if end.is_match(word.clone()):
             out.push((start, i))
             start = i + 1
     if start < words.len():
@@ -203,15 +203,15 @@ fn capitalized(text: string) -> string:
         return text
     upper := chars[0].to_string().upper()
     chars.remove(0)
-    let rest: string = chars.iter().collect()
+    let rest: string = chars.into_iter().collect()
     upper + rest
 
 ## What a segment says, given every recorded text by id.
 pub fn said(segment: &Segment, texts: &Map[string, string]) -> Said:
     match segment:
-        .Line(id) => Said { id: id, text: texts[id], source: .None }
+        .Line(id) => Said { id: id, text: texts[&id], source: .None }
         .Cut(id, first, last, skip) =>
-            text := texts[id]
+            text := texts[&id]
             ranges := sentences(text)
             b := last.unwrap_or(ranges.len() - 1)
             w0 := ranges[first]._0 + skip

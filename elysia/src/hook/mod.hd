@@ -1,0 +1,707 @@
+## The cold open, rebuilt as the hook: el-001 to el-003, about 40 s, from
+## the owner's notes of 2026-12-17 ("the first 30 s is most important,
+## make every second count"). Every phrase changes the picture on its cue
+## word; only four sound effects play (the owner found more annoying); and
+## the art the narration names is shown: Elysia chan (illustration by
+## SaltyAom) and the Honkai Impact 3rd Elysia (official art, eyes always
+## barred, © HoYoverse). The handover is docs/handover-hook.md.
+##
+##     hd run --release -- render hook --out tmp/hook-raw.mp4
+
+use dep.nippo.{
+    AudioClip,
+    Check,
+    Child,
+    Clip,
+    Color,
+    Drawing,
+    Frame,
+    Outline,
+    Point,
+    PrepareError,
+    Preparing,
+    Project,
+    Rate,
+    Still,
+    Target,
+    Time,
+    Video,
+    Voice,
+    VoiceTrack,
+    audio_file,
+    blur,
+    canvas,
+    circle,
+    ellipse,
+    glow,
+    group,
+    hex,
+    linear,
+    ms,
+    now,
+    path,
+    prepare_image,
+    progress,
+    radial,
+    rect,
+    stroke,
+    text,
+    voiceover,
+}
+use dep.channel.kit.{Beat, norm}
+use dep.channel.cine.{pop}
+use dep.channel.film.{GAP}
+use pkg.film.narration.{VOICE, chapters}
+use pkg.sketch.logos
+use pkg.sketch.world
+use pkg.sketch.world.{H, MONO, SANS, SERIF, W, cream, gold, ink, line, rose, sky_blue, soft, solid, valley}
+
+## Silence before the first word, and after the last.
+pub let LEAD: i64 = 600
+pub let TAIL: i64 = 1200
+
+## The pictures the hook shows besides the logos.
+pub struct Art:
+    pub l: *logos.Logos
+    ## Elysia chan, rev 3, standing (illustration by SaltyAom).
+    pub stand: *Still
+    ## Elysia chan chibi, sitting, `><` (SaltyAom).
+    pub sit: *Still
+    ## Elysia chan chibi, standing (SaltyAom).
+    pub chibi: *Still
+    ## The Japanese Elysia wordmark from elysiajs.com.
+    pub jp: *Still
+    ## Honkai Impact 3rd's Elysia, a square crop of HoYoverse's wallpaper.
+    pub hi3: *Still
+
+impl Art:
+    pub fn all(&self) -> List[Still]:
+        [(*self.stand).clone(), (*self.sit).clone(), (*self.chibi).clone(), (*self.jp).clone(), (*self.hi3).clone()]
+
+# ---------------------------------------------------------------- helpers
+
+fn lerp(a: f64, b: f64, t: f64) -> f64:
+    a + (b - a) * t
+
+## 0 → 1 over `over` ms from `t`, eased in and out.
+fn ease(t: Time, over: i64 = 600) -> f64 $ Frame:
+    progress(t, t + ms(over), ease=.EaseInOut)
+
+## 0 → 1 over `over` ms from `t`, fast then settling.
+fn out(t: Time, over: i64 = 500) -> f64 $ Frame:
+    progress(t, t + ms(over), ease=.EaseOut)
+
+## Whether now is in [a, b).
+fn during(a: Time, b: Time) -> bool $ Frame:
+    now() >= a && now() < b
+
+## A shake that dies away over 600 ms from `t`.
+fn shake(t: Time, amount: f64) -> Point $ Frame:
+    if now() < t:
+        return Point { x: 0.0, y: 0.0 }
+    e := (now() - t).seconds()
+    k := amount * (-e * 7.0).exp()
+    Point { x: k * (e * 91.0).sin(), y: k * (e * 67.0).cos() }
+
+fn night() -> Child $ Drawing:
+    rect(0.0, 0.0, W, H, hex("#0B0D18"))
+    path(
+        Outline {}.move_to(0.0, 0.0).line_to(W, 0.0).line_to(W, H).line_to(0.0, H).close(),
+        radial(960.0, 560.0, 1100.0, [hex("#1E1A3A"), hex("#0B0D18")]),
+    )
+
+## Faint stars that drift: the night is alive, not a slide.
+fn stars(seed: f64) -> Child $ Drawing:
+    group:
+        for i in 0..60:
+            fi := f64(i)
+            x := ((fi * 137.5 + seed * 50.0) % 1920.0 + now().seconds() * (6.0 + (fi % 5.0) * 3.0)) % 1920.0
+            y := (fi * 71.3 + seed * 30.0) % 1080.0
+            twinkle := 0.35 + 0.3 * (now().seconds() * (1.0 + fi % 3.0) + fi).sin()
+            circle(x, y, 1.2 + (fi % 3.0) * 0.8, cream().fade(twinkle))
+
+## A label with an outline of dark so it reads over art.
+fn label(words: string, x: f64, y: f64, size: f64, color: Color, weight: f64 = 700.0, font: string = SANS) -> Child $ Drawing:
+    group:
+        text(words, size=size, weight=weight, font=font, color=Color::black().fade(0.55)).translate(x + 3.0, y + 4.0)
+        text(words, size=size, weight=weight, font=font, color=color).translate(x, y)
+
+## Small credit line, bottom left.
+fn credit(words: string, shown: f64) -> Child $ Drawing:
+    text(words, size=24.0, weight=600.0, font=SANS, color=cream().fade(0.85 * shown)).translate(40.0, 1026.0)
+
+# ---------------------------------------------------------------- el-001: the rumour
+
+fn bubble(x: f64, y: f64, words: string, shown: f64, flip: bool) -> Child $ Drawing:
+    w := f64(words.chars().count()) * 40.0 + 110.0
+    tail := if flip: Outline {}.move_to(x + w - 100.0, y + 100.0).line_to(x + w - 40.0, y + 150.0).line_to(x + w - 56.0, y + 100.0).close() else: Outline {}.move_to(x + 56.0, y + 100.0).line_to(x + 40.0, y + 150.0).line_to(x + 110.0, y + 100.0).close()
+    g := group:
+        rect(x, y, w, 130.0, cream(), radius=65.0)
+        path(tail.clone(), solid(cream()))
+        text(words, size=68.0, weight=800.0, font=SANS, color=ink()).translate(x + 55.0, y + 22.0)
+    g.scale(shown, about=.Some(Point { x: x + w * 0.5, y: y + 65.0 })).opacity(shown.min(1.0).max(0.0))
+
+## The lanes of the race, top to bottom.
+fn lanes(a: *Art) -> List[(*Still, string, f64)]:
+    l := a.l
+    [(l.go, "Go", 0.62), (l.java, "Java", 0.55), (l.rust, "Rust", 0.80)]
+
+fn rumour(a: *Art, b: Beat) -> Child $ Drawing:
+    t := now()
+    t_bun := b.t("bun")
+    t_ts := b.t("typescript")
+    t_fw := b.t("framework")
+    t_app := b.t("apparently")
+    t_go := b.t("go")
+    t_java := b.t("java")
+    t_hype := b.t("and", nth=1)
+    t_even := b.t("even")
+    t_rust := b.t("rust")
+    t_lang := b.t("language")
+    # whispers: three bubbles pop in on "you may have heard", fly off on "Bun"
+    gone := out(t_bun - ms(150), 350)
+    race_in := ease(t_app - ms(250), 500)
+    lang_in := ease(t_lang - ms(150), 450)
+    jolt := shake(t_rust, 26.0)
+    group:
+        night()
+        stars(1.0)
+        world := group:
+            if t < t_bun + ms(400):
+                bubble(lerp(180.0, -700.0, gone), lerp(170.0, 60.0, gone), "psst…", pop(ms(150)), false)
+                bubble(lerp(1060.0, 2100.0, gone), lerp(330.0, 200.0, gone), "did you hear?", pop(b.t("heard")), true)
+                bubble(lerp(330.0, 330.0, gone), lerp(660.0, 1300.0, gone), "Bun go brrr", pop(b.t("this")), false)
+            # Bun dashes in with speed lines, then makes way for its framework
+            if t >= t_bun - ms(100) && race_in < 1.0:
+                dash := out(t_bun - ms(100), 420)
+                aside := ease(t_ts - ms(100), 500)
+                bx := lerp(lerp(-600.0, 760.0, dash), 400.0, aside)
+                size := lerp(420.0, 300.0, aside)
+                g := group:
+                    for k in 0..7:
+                        fk := f64(k)
+                        len := 500.0 * (1.0 - dash) + 140.0
+                        rect(bx - len - 30.0, 440.0 + fk * 36.0 - 72.0, len, 8.0, cream().fade(0.5 * (1.0 - dash * 0.8)), radius=3.0)
+                    a.l.bun.draw(width=size).translate(bx, 540.0 - size * 0.5)
+                    # the arrow from Bun to its framework, and the framework itself
+                    if t >= t_ts:
+                        reach := out(t_ts, 500)
+                        x0 := bx + size + 30.0
+                        stroke(Outline {}.move_to(x0, 540.0).line_to(lerp(x0, 1230.0, reach), 540.0), line(5.0), solid(gold().fade(0.9)))
+                        text("TypeScript", size=44.0, weight=700.0, font=MONO, color=sky_blue()).translate(x0 + 60.0, 480.0).opacity(reach)
+                    if t >= t_fw:
+                        p := pop(t_fw)
+                        fw := group:
+                            a.l.elysia.draw(width=320.0).translate(1250.0, 380.0)
+                            text("web framework", size=44.0, weight=700.0, font=SANS, color=cream()).translate(1250.0, 720.0)
+                        fw.scale(p, about=.Some(Point { x: 1410.0, y: 540.0 })).look(glow(18.0 * (1.0 - out(t_fw, 900)), strength=0.8))
+                g.opacity(1.0 - race_in)
+            # the race: Elysia's bar passes Go, Java, then, slowly, Rust
+            if race_in > 0.0 && lang_in < 1.0:
+                race(a, race_in, t_go, t_java, t_hype, t_even, t_rust).opacity(1.0 - lang_in)
+            if lang_in > 0.0:
+                rewrite_machine(a, t_lang, b.t("rewritten")).opacity(lang_in)
+        world.translate(jolt.x, jolt.y)
+        # "Rust!": a flash and the slam
+        if t >= t_rust:
+            rect(0.0, 0.0, W, H, Color::white().fade(0.55 * (1.0 - out(t_rust, 260))))
+            slam := pop(t_rust)
+            label("RUST?!", 640.0, 170.0, 190.0, hex("#F74C00"), weight=900.0)
+                .scale(lerp(2.2, 1.0, slam), about=.Some(Point { x: 960.0, y: 280.0 }))
+                .look(glow(20.0, strength=0.6))
+                .opacity(out(t_rust, 90) * (1.0 - lang_in))
+
+fn race(a: *Art, shown: f64, t_go: Time, t_java: Time, t_hype: Time, t_even: Time, t_rust: Time) -> Child $ Drawing:
+    t := now()
+    x0 := 360.0
+    full := 1300.0
+    # Elysia's speed: off the line on "apparently", past Go on "Go", past
+    # Java on "Java", held breathless on "the hype", past Rust in slow motion.
+    v := lerp(0.0, 0.66, out(t_go - ms(450), 700)) + lerp(0.0, 0.06, out(t_java - ms(200), 400)) + lerp(0.0, 0.1, progress(t_even, t_rust, ease=.EaseIn))
+    hush := ease(t_hype, 400) * (1.0 - out(t_rust, 200))
+    zoom := lerp(1.0, 1.18, ease(t_hype, 1800))
+    rows := lanes(a)
+    knocked := [t_go + ms(250), t_java + ms(200), t_rust]
+    g := group:
+        text("requests per second", size=28.0, weight=600.0, font=SANS, color=cream().fade(0.6)).translate(x0, 170.0)
+        for i in 0..4:
+            y := 260.0 + f64(i) * 165.0
+            rect(x0, y, full, 96.0, cream().fade(0.06), radius=14.0)
+            if i < 3:
+                let (logo, name, val) = rows[i].clone()
+                hit := t >= knocked[i]
+                kick := if hit: out(knocked[i], 500) else: 0.0
+                color := soft().mix(hex("#5A5E70"), kick)
+                rect(x0, y, full * val * shown, 96.0, color.fade(0.75), radius=14.0)
+                logo.draw(width=86.0).translate(x0 - 120.0, y + 5.0).rotate(-0.5 * kick, about=.Some(Point { x: x0 - 77.0, y: y + 48.0 })).opacity(1.0 - 0.45 * kick)
+                text(name, size=30.0, weight=700.0, font=SANS, color=cream().fade(1.0 - 0.5 * kick)).translate(x0 + 24.0, y + 28.0)
+                if hit && i < 2:
+                    label("passed", x0 + full * val * shown - 150.0, y + 26.0, 30.0, gold()).opacity(out(knocked[i], 250) * (1.0 - out(knocked[i] + ms(900), 300)))
+            else:
+                bar := full * v * shown
+                rect(x0, y, bar, 96.0, gold(), radius=14.0).look(glow(16.0, strength=0.7))
+                a.l.elysia.draw(width=86.0).translate(x0 - 120.0, y + 5.0)
+                text("Elysia", size=30.0, weight=800.0, font=SANS, color=ink()).translate(x0 + 24.0, y + 28.0)
+                # speed streaks off the bar's front
+                for k in 0..4:
+                    fk := f64(k)
+                    rect(x0 + bar + 12.0 + fk * 28.0, y + 22.0 + fk * 14.0, 40.0 - fk * 6.0, 5.0, gold().fade(0.7 - fk * 0.15), radius=2.0)
+        # the race is the rumour, not data: the stamp the reality check peels off at 8:59
+        stamp := group:
+            rect(1300.0, 905.0, 440.0, 84.0, Color::black().fade(0.0), radius=10.0)
+            stroke(Outline {}.move_to(1310.0, 905.0).line_to(1730.0, 905.0).line_to(1730.0, 989.0).line_to(1310.0, 989.0).close(), line(5.0), solid(rose()))
+            text("citation needed?", size=44.0, weight=800.0, font=SANS, color=rose()).translate(1338.0, 918.0)
+        stamp.rotate(-0.06, about=.Some(Point { x: 1520.0, y: 947.0 })).scale(lerp(1.6, 1.0, pop(t_go - ms(300))), about=.Some(Point { x: 1520.0, y: 947.0 })).opacity(ease(t_go - ms(300), 150))
+        # the hush: everything dims to the Rust lane, and "the hype" hangs there
+        rect(0.0, 0.0, W, H, Color::black().fade(0.45 * hush))
+        if t >= t_hype:
+            label("“the hype”", 1180.0, 120.0, 64.0, rose(), weight=700.0, font=SERIF).opacity(ease(t_hype + ms(150), 400) * (1.0 - out(t_rust, 200))).rotate(-0.05, about=.Some(Point { x: 1350.0, y: 150.0 }))
+    g.scale(zoom, about=.Some(Point { x: 1000.0, y: 660.0 })).opacity(shown)
+
+## "The language everything gets rewritten in": files ride into a Rust
+## gear and come out as .rs, and a counter ticks up.
+fn rewrite_machine(a: *Art, start: Time, end: Time) -> Child $ Drawing:
+    t := now()
+    names := ["auth.go", "parser.py", "server.js", "bundler.ts", "grep.c", "linter.js", "cli.rb"]
+    spin := (t - start).seconds() * 2.4
+    every := ms(230)
+    let count = 0
+    group:
+        # the conveyor
+        rect(120.0, 640.0, 1680.0, 14.0, cream().fade(0.15), radius=7.0)
+        for i in 0..7:
+            enter := start + every * f64(i)
+            u := progress(enter, enter + ms(950))
+            if u > 0.0 && u < 1.0:
+                x := lerp(80.0, 1800.0, u)
+                done := x > 960.0
+                stem := names[i].split(".").collect::[List[string]]()[0]
+                card := if done: "$stem.rs" else: names[i]
+                color := if done: hex("#F74C00") else: soft()
+                squash := 1.0 - 0.6 * (1.0 - ((x - 960.0).abs() / 140.0).min(1.0))
+                c := group:
+                    rect(x - 95.0, 560.0, 190.0, 72.0, color.fade(0.9), radius=10.0)
+                    text(card, size=26.0, weight=700.0, font=MONO, color=ink()).translate(x - 80.0, 578.0)
+                c.scale(squash, about=.Some(Point { x, y: 596.0 }))
+        # the gear
+        gear := group:
+            for k in 0..12:
+                ang := f64(k) * 0.5236
+                rect(-18.0, -190.0, 36.0, 60.0, hex("#B7410E"), radius=6.0).rotate(ang, about=.Some(Point { x: 0.0, y: 0.0 }))
+            circle(0.0, 0.0, 150.0, hex("#B7410E"))
+            circle(0.0, 0.0, 120.0, hex("#2A1A14"))
+        gear.rotate(spin, about=.Some(Point { x: 0.0, y: 0.0 })).translate(960.0, 596.0)
+        a.l.rust.draw(width=150.0).translate(885.0, 521.0)
+        for i in 0..7:
+            if t >= start + every * f64(i) + ms(480):
+                count = count + 1
+        label("rewritten in Rust: ${count * 1000 + count * 37}", 560.0, 210.0, 64.0, cream(), weight=800.0)
+        text("(numbers made up. the vibe is real)", size=36.0, weight=600.0, font=SANS, color=cream().fade(0.85)).translate(660.0, 296.0)
+
+# ---------------------------------------------------------------- el-002: the doubt
+
+## A browser window, its address bar showing `url`.
+fn browser(url: string, caret: bool) -> Child $ Drawing:
+    group:
+        rect(150.0, 90.0, 1620.0, 900.0, Color::black().fade(0.45), radius=26.0).translate(10.0, 18.0)
+        rect(150.0, 90.0, 1620.0, 900.0, hex("#F7F3EE"), radius=26.0)
+        circle(196.0, 132.0, 10.0, hex("#FF5F57"))
+        circle(228.0, 132.0, 10.0, hex("#FEBC2E"))
+        circle(260.0, 132.0, 10.0, hex("#28C840"))
+        rect(320.0, 110.0, 1000.0, 46.0, hex("#E7E1D8"), radius=23.0)
+        text(if caret: "$url|" else: url, size=26.0, weight=500.0, font=MONO, color=ink()).translate(350.0, 117.0)
+
+## How much of "elysiajs.com" has been typed by `t`.
+fn typed(words: string, start: Time, per: i64) -> string $ Frame:
+    if now() < start:
+        return ""
+    n := usize(((now() - start).seconds() * 1000.0 / f64(per)).floor())
+    let out = ""
+    for (i, c) in words.chars().enumerate():
+        if i < n:
+            out = out + c.to_string()
+    out
+
+## A four-pointed sparkle, like the pink one on Elysia's pages.
+fn sparkle_star(x: f64, y: f64, r: f64, c: Color) -> Child $ Drawing:
+    q := r * 0.22
+    shape := Outline {}.move_to(x, y - r)
+        .line_to(x + q, y - q)
+        .line_to(x + r, y)
+        .line_to(x + q, y + q)
+        .line_to(x, y + r)
+        .line_to(x - q, y + q)
+        .line_to(x - r, y)
+        .line_to(x - q, y - q)
+        .close()
+    path(shape, solid(c))
+
+## The docs, as they really look (elysiajs.com/docs, "At a glance"): a plain
+## dark docs page under a starry pink-and-teal nebula. On "sparkle" its pink
+## four-point sparkle pops, and smaller ones twinkle round it.
+fn docs_page(t_spark: Time) -> Child $ Drawing:
+    t := now()
+    pw := 1620.0
+    ph := 810.0
+    whole := Outline {}.move_to(0.0, 0.0).line_to(pw, 0.0).line_to(pw, ph).line_to(0.0, ph).close()
+    group:
+        rect(0.0, 0.0, pw, ph, hex("#0F0E1A"))
+        # the nebula across the top
+        path(whole.clone(), radial(1080.0, 40.0, 520.0, [hex("#5B2A63").fade(0.85), hex("#0F0E1A").fade(0.0)]))
+        path(whole.clone(), radial(1460.0, 110.0, 420.0, [hex("#1E5560").fade(0.8), hex("#0F0E1A").fade(0.0)]))
+        path(whole.clone(), radial(760.0, 20.0, 380.0, [hex("#25306A").fade(0.7), hex("#0F0E1A").fade(0.0)]))
+        # stars and dotted star trails
+        for i in 0..46:
+            fi := f64(i)
+            x := (fi * 211.7) % pw
+            y := (fi * 57.3) % (ph * 0.45)
+            tw := 0.3 + 0.35 * (t.seconds() * (1.5 + fi % 3.0) + fi).sin()
+            circle(x, y, 1.0 + (fi % 3.0) * 0.6, cream().fade(tw))
+        for j in 0..4:
+            fx := 620.0 + f64(j) * 260.0
+            for d in 0..9:
+                circle(fx, 8.0 + f64(d) * 14.0, 1.4, cream().fade(0.25))
+        # the sidebar
+        rect(36.0, 30.0, 300.0, 52.0, hex("#1A1928"), radius=14.0)
+        text("Search", size=22.0, weight=500.0, font=SANS, color=soft().fade(0.7)).translate(64.0, 42.0)
+        text("Getting started", size=24.0, weight=800.0, font=SANS, color=cream()).translate(48.0, 120.0)
+        rect(40.0, 162.0, 296.0, 46.0, rose().fade(0.18), radius=12.0)
+        text("At a glance", size=22.0, weight=600.0, font=SANS, color=rose()).translate(60.0, 172.0)
+        let items: List[string] = ["Quick start", "Table of content", "Key concept"]
+        for (k, item) in items.iter().enumerate():
+            text(item.clone(), size=22.0, weight=500.0, font=SANS, color=soft().fade(0.75)).translate(60.0, 224.0 + f64(k) * 46.0)
+        text("Essential", size=24.0, weight=800.0, font=SANS, color=cream()).translate(48.0, 380.0)
+        let more: List[string] = ["Route", "Handler", "Plugin", "Life cycle", "Validation"]
+        for (k, item) in more.iter().enumerate():
+            text(item.clone(), size=22.0, weight=500.0, font=SANS, color=soft().fade(0.75)).translate(60.0, 430.0 + f64(k) * 46.0)
+        # the page itself
+        text("Docs  ›  Getting started  ›  At a glance", size=22.0, weight=500.0, font=SANS, color=soft().fade(0.8)).translate(560.0, 44.0)
+        text("At a glance", size=76.0, weight=600.0, font=SERIF, color=cream()).translate(560.0, 96.0)
+        text("Elysia is an ergonomic web framework for building backend servers.", size=26.0, weight=500.0, font=SANS, color=soft().fade(0.85)).translate(560.0, 214.0)
+        text("Let's start with a small server.", size=26.0, weight=500.0, font=SANS, color=soft().fade(0.85)).translate(560.0, 262.0)
+        rect(560.0, 320.0, 900.0, 300.0, hex("#16152A"), radius=20.0)
+        stroke(Outline {}.move_to(580.0, 320.0).line_to(1440.0, 320.0), line(2.0), solid(rose().fade(0.25)))
+        text("import { Elysia } from 'elysia'", size=26.0, weight=500.0, font=MONO, color=cream()).translate(600.0, 350.0)
+        text("new Elysia()", size=26.0, weight=500.0, font=MONO, color=rose()).translate(600.0, 420.0)
+        text("    .get('/', 'Hello Elysia')", size=26.0, weight=500.0, font=MONO, color=sky_blue()).translate(600.0, 462.0)
+        text("    .listen(3000)", size=26.0, weight=500.0, font=MONO, color=cream()).translate(600.0, 504.0)
+        # "sparkle": the big pink one pops at the heart of the nebula
+        if t >= t_spark:
+            p := pop(t_spark)
+            spin := 0.25 * (t - t_spark).seconds()
+            sparkle_star(1170.0, 70.0, 64.0 * p, rose())
+                .rotate(spin, about=.Some(Point { x: 1170.0, y: 70.0 }))
+                .look(glow(24.0, strength=1.2))
+            # the small ones stay in the open nebula, clear of the heading and text
+            let spots: List[(f64, f64, f64)] = [(1290.0, 36.0, 20.0), (1380.0, 128.0, 14.0), (1470.0, 52.0, 22.0), (1060.0, 28.0, 12.0), (1250.0, 160.0, 12.0), (1560.0, 140.0, 16.0), (1540.0, 24.0, 12.0)]
+            for (k, spot) in spots.iter().enumerate():
+                let (sx, sy, r) = *spot
+                fk := f64(k)
+                pk := pop(t_spark + ms(i64(70.0 + fk * 55.0)))
+                tw := 0.6 + 0.4 * (t.seconds() * 7.0 + fk * 1.3).sin()
+                sparkle_star(sx, sy, r * pk * tw, if k % 2 == 0: rose() else: cream())
+                    .look(glow(10.0, strength=0.9))
+
+## The Honkai card: official art, eyes barred, credited.
+fn honkai_card(a: *Art, b: Beat, cx: f64, cy: f64, size: f64) -> Child $ Drawing:
+    t := now()
+    k := size / 1400.0
+    x := cx - size * 0.5
+    y := cy - size * 0.5
+    group:
+        rect(x - 14.0, y - 14.0, size + 28.0, size + 28.0, gold(), radius=18.0).look(glow(20.0, strength=0.5))
+        a.hi3.draw(width=size).translate(x, y)
+        # the bar over her eyes: part of the card, so she is never shown without it
+        rect(x + 490.0 * k, y + 425.0 * k, 420.0 * k, 125.0 * k, Color::black(), radius=4.0)
+        text("Elysia, Honkai Impact 3rd · art © HoYoverse", size=24.0, weight=600.0, font=SANS, color=cream().fade(0.9)).translate(x, y + size + 22.0)
+
+fn beep(x: f64, y: f64, start: Time) -> Child $ Drawing:
+    p := pop(start)
+    group:
+        if now() >= start:
+            label("BEEP!", x, y, 84.0, hex("#FF3B5C"), weight=900.0)
+                .rotate(-0.12, about=.Some(Point { x: x + 120.0, y: y + 50.0 }))
+                .scale(lerp(1.6, 1.0, p), about=.Some(Point { x: x + 120.0, y: y + 50.0 }))
+                .opacity(1.0 - out(start + ms(1400), 300))
+
+fn doubt(a: *Art, b: Beat) -> Child $ Drawing:
+    t := now()
+    t_name := b.t("name")
+    t_land := b.t("landing")
+    t_fox := b.t("fox")
+    t_docs := b.t("docs")
+    t_spark := b.t("sparkle")
+    t_yes := b.t("yes")
+    t_ely := b.t("elysia")
+    t_mi := b.t("mihoyos")
+    t_imp := b.t("impact")
+    t_check := b.t("doublechecking")
+    t_gacha := b.t("gacha")
+    drop_in := out(b.t("so") - ms(250), 500)
+    url := if t < t_docs - ms(150): typed("elysiajs.com", b.t("actually"), 55) else: "elysiajs.com/docs"
+    freeze := ease(t_yes, 250)
+    gacha := ease(t_gacha - ms(300), 400)
+    tilt := lerp(-0.08, 0.0, drop_in)
+    g := group:
+        night()
+        stars(2.0)
+        win := group:
+            browser(url, t < t_docs - ms(150) && (t.seconds() * 2.0) % 1.0 < 0.5)
+            page := group:
+                # the name: the real wordmark, with sparkles
+                if t < t_land + ms(700):
+                    p := pop(t_name)
+                    named := group:
+                        rect(0.0, 0.0, 1620.0, 810.0, hex("#FFF6FB"))
+                        a.jp.draw(width=900.0).translate(360.0, 150.0)
+                            .scale(lerp(0.0, 1.0, p), about=.Some(Point { x: 810.0, y: 400.0 }))
+                        for k in 0..9:
+                            fk := f64(k)
+                            s := out(b.t("anime") + ms(i64(fk * 60.0)), 500)
+                            ang := fk * 0.7
+                            circle(810.0 + (ang.cos() * 520.0) * s, 400.0 + (ang.sin() * 300.0) * s, 10.0 * (1.0 - s * 0.6), rose().fade(1.0 - s * 0.5))
+                    named.opacity(1.0 - ease(t_land, 600))
+                # the landing page: a painted valley, panning
+                if t >= t_land:
+                    pan := (t - t_land).seconds() * 30.0
+                    valley(.Dawn).scale(0.9).translate(-120.0 - pan, -120.0).opacity(ease(t_land, 600))
+                    a.jp.draw(width=420.0).translate(80.0, 40.0).opacity(ease(t_land + ms(300), 500))
+                # the fox girl rises into it, waving
+                if t >= t_fox - ms(100):
+                    rise := pop(t_fox - ms(100))
+                    wave := 0.03 * (t.seconds() * 5.0).sin()
+                    a.stand.draw(height=760.0).translate(1080.0, lerp(820.0, 70.0, rise))
+                        .rotate(wave, about=.Some(Point { x: 1240.0, y: 800.0 }))
+                # the docs: the real-looking docs page slides in, and sparkles
+                if t >= t_docs - ms(150):
+                    page_in := out(t_docs - ms(150), 350)
+                    docs_page(t_spark).translate(lerp(1620.0, 0.0, page_in), 0.0)
+                # "and yes": frozen, dimmed
+                rect(0.0, 0.0, 1620.0, 810.0, hex("#0B0D18").fade(0.88 * freeze))
+                # the gacha summon
+                if t >= t_gacha - ms(300):
+                    summon(a, t_gacha).opacity(gacha)
+            page.clip(1620.0, 810.0).translate(150.0, 176.0)
+        win.translate(0.0, lerp(-1100.0, 0.0, drop_in)).rotate(tilt, about=.Some(Point { x: 960.0, y: 540.0 }))
+        # double-checking the address: a magnifier slides along the bar
+        if t >= t_check - ms(200) && t < t_gacha:
+            m := ease(t_check - ms(200), 900)
+            mx := lerp(420.0, 700.0, m)
+            lens := group:
+                stroke(ellipse(mx, 133.0, 64.0, 64.0), line(8.0), solid(gold()))
+                rect(mx + 40.0, 180.0, 18.0, 90.0, gold(), radius=9.0).rotate(-0.7, about=.Some(Point { x: mx + 49.0, y: 180.0 }))
+                text("…right?", size=40.0, weight=700.0, font=SANS, color=gold()).translate(mx + 90.0, 190.0)
+            lens.opacity(out(t_check - ms(200), 250))
+        # the Honkai card swings in over the frozen page
+        if t >= t_ely - ms(250) && t < t_gacha:
+            slide := progress(t_ely - ms(250), t_ely + ms(550), ease=.Bezier(0.2, 0.9, 0.3, 1.0))
+            held := (t - t_ely).seconds().max(0.0)
+            honkai_card(a, b.clone(), 1180.0, 520.0, 620.0)
+                .scale(1.0 + 0.012 * held, about=.Some(Point { x: 1180.0, y: 520.0 }))
+                .rotate(lerp(0.12, -0.03, slide) + 0.008 * (held * 1.3).sin(), about=.Some(Point { x: 1180.0, y: 520.0 }))
+                .translate(lerp(1150.0, 0.0, slide), 6.0 * (held * 1.7).sin())
+                .opacity(1.0 - ease(t_gacha - ms(400), 300))
+            # the name, half-censored the way the beeps are
+            censored := group:
+                label("Mi", 210.0, 760.0, 64.0, cream(), weight=800.0)
+                if t >= t_mi:
+                    rect(290.0, 770.0, 170.0, 64.0, Color::black(), radius=6.0)
+                label("’s Honkai", 470.0, 760.0, 64.0, cream(), weight=800.0)
+                if t >= t_imp:
+                    rect(790.0, 770.0, 230.0, 64.0, Color::black(), radius=6.0)
+            censored.opacity(out(t_ely, 400) * (1.0 - ease(t_gacha - ms(400), 300)))
+            beep(180.0, 360.0, t_mi)
+            beep(560.0, 520.0, t_imp)
+        credit(if t >= t_ely - ms(250) && t < t_gacha: "" else: "Elysia chan illustrations: SaltyAom (elysiajs.com)", if t >= t_fox - ms(100): 1.0 else: 0.0)
+    g
+
+## The gacha pull: rays, five stars, and an SSR... it's the mascot.
+fn summon(a: *Art, start: Time) -> Child $ Drawing:
+    t := now()
+    spin := (t - start).seconds() * 0.4
+    group:
+        path(
+            Outline {}.move_to(0.0, 0.0).line_to(1620.0, 0.0).line_to(1620.0, 810.0).line_to(0.0, 810.0).close(),
+            radial(810.0, 405.0, 900.0, [hex("#FFF2C7"), hex("#FF9EC8"), hex("#6E5BC7")]),
+        )
+        rays := group:
+            for k in 0..16:
+                ang := f64(k) * 0.3927
+                path(Outline {}.move_to(0.0, 0.0).line_to(1400.0, -90.0).line_to(1400.0, 90.0).close(), solid(Color::white().fade(0.18))).rotate(ang, about=.Some(Point { x: 0.0, y: 0.0 }))
+        rays.rotate(spin, about=.Some(Point { x: 0.0, y: 0.0 })).translate(810.0, 405.0)
+        for i in 0..5:
+            s := pop(start + ms(120 + i64(i) * 110))
+            if t >= start + ms(120 + i64(i) * 110):
+                text("★", size=90.0, font=SANS, color=gold()).translate(470.0 + f64(i) * 140.0, 60.0)
+                    .scale(s, about=.Some(Point { x: 515.0 + f64(i) * 140.0, y: 115.0 }))
+                    .look(glow(14.0, strength=0.8))
+        if t >= start + ms(700):
+            p := pop(start + ms(700))
+            a.sit.draw(height=480.0).translate(650.0, 250.0).scale(p, about=.Some(Point { x: 810.0, y: 500.0 }))
+            label("SSR", 1060.0, 300.0, 120.0, hex("#FFD54A"), weight=900.0).scale(p, about=.Some(Point { x: 1160.0, y: 360.0 })).look(glow(18.0, strength=0.7))
+
+# ---------------------------------------------------------------- el-003: the question
+
+fn question(a: *Art, b: Beat) -> Child $ Drawing:
+    t := now()
+    t_ser := b.t("serious")
+    t_weeb := b.t("weeb")
+    split := ease(b.t("so") - ms(300), 500)
+    weeb := out(t_weeb, 400)
+    jolt := shake(t_weeb, 14.0)
+    group:
+        night()
+        # the left: serious. grey, slow, a benchmark and a server
+        left := group:
+            rect(0.0, 0.0, 960.0, H, hex("#1A1E26"))
+            for i in 0..5:
+                h := 90.0 + f64((i * 53) % 130)
+                rect(180.0 + f64(i) * 120.0, 760.0 - h, 80.0, h, hex("#5A6170"), radius=6.0)
+            stroke(Outline {}.move_to(150.0, 762.0).line_to(810.0, 762.0), line(3.0), solid(hex("#5A6170")))
+            for r in 0..3:
+                rect(260.0, 250.0 + f64(r) * 70.0, 440.0, 54.0, hex("#2C323E"), radius=8.0)
+                circle(300.0, 277.0 + f64(r) * 70.0, 9.0, hex("#7FD18B").fade(0.5 + 0.5 * (t.seconds() * 3.0 + f64(r)).sin()))
+            label("serious", 300.0, 120.0, 96.0, hex("#D7DCE4"), weight=600.0, font=SERIF).opacity(out(t_ser, 500))
+        left.opacity(split).scale(lerp(1.0, 1.06, ease(t_ser, 2500)), about=.Some(Point { x: 480.0, y: 540.0 }))
+        # the right: weeb. pink, loud, bouncing
+        right := group:
+            path(
+                Outline {}.move_to(960.0, 0.0).line_to(W, 0.0).line_to(W, H).line_to(960.0, H).close(),
+                linear(960.0, 0.0, W, H, [hex("#FFB3D9"), hex("#C9A7FF"), hex("#9FD4FF")]),
+            )
+            if t >= t_weeb:
+                for k in 0..18:
+                    fk := f64(k)
+                    s := out(t_weeb + ms(i64(fk * 25.0)), 900)
+                    ang := fk * 0.349
+                    text(if k % 3 == 0: "♡" else: "★", size=40.0 + (fk % 4.0) * 10.0, font=SANS, color=Color::white().fade(1.0 - s * 0.6))
+                        .translate(1440.0 + ang.cos() * 420.0 * s, 540.0 + ang.sin() * 420.0 * s)
+                a.stand.draw(height=700.0).translate(1500.0, lerp(1100.0, 330.0, pop(t_weeb)))
+                a.sit.draw(height=300.0).translate(1010.0, lerp(1100.0, 700.0, pop(t_weeb + ms(150))))
+                a.jp.draw(width=520.0).translate(1010.0, 80.0).opacity(weeb)
+                label("WEEB", 1050.0, 380.0, 170.0, Color::white(), weight=900.0)
+                    .scale(lerp(2.0, 1.0, pop(t_weeb)), about=.Some(Point { x: 1250.0, y: 470.0 }))
+                    .look(glow(22.0, strength=0.7))
+        right.opacity(split * lerp(0.35, 1.0, weeb)).translate(jolt.x, jolt.y)
+        # the divider, and the question across it
+        rect(956.0, 0.0, 8.0, H * split, gold()).look(glow(12.0, strength=0.8))
+        q := out(b.t("here"), 400)
+        circle(960.0, 540.0, 86.0, hex("#0B0D18").fade(q))
+        label("?", 918.0, 448.0, 140.0, gold(), weight=900.0).opacity(q).scale(lerp(1.6, 1.0, pop(b.t("here"))), about=.Some(Point { x: 960.0, y: 540.0 }))
+        credit(if t >= t_weeb: "Elysia chan illustrations: SaltyAom (elysiajs.com)" else: "", 1.0)
+
+# ---------------------------------------------------------------- the hook
+
+## One unit's words, timed on the hook's clock.
+fn beat_of(voice: &VoiceTrack, uid: string, lead: Time) -> Beat:
+    span := voice.cue(uid)
+    let mut starts: List[Time] = []
+    let mut keys: List[string] = []
+    for w in &voice.words:
+        if w.span.start >= span.start && w.span.start < span.end:
+            starts.push(lead + w.span.start)
+            keys.push(norm(w.display))
+    Beat { dur: lead + span.end, starts, keys }
+
+pub struct Sfx:
+    pub whoosh: AudioClip
+    pub pop: AudioClip
+    pub impact: AudioClip
+    pub sparkle: AudioClip
+    pub tick: AudioClip
+    pub scratch: AudioClip
+    pub gacha: AudioClip
+    pub swell: AudioClip
+
+## The hook's four sound effects, timed on the clock of `voice` (which
+## starts with el-001 to el-003; its first word at `lead`). Sound only where
+## the joke needs it: the owner's note of 2026-12-17 found more annoying.
+pub fn hits(voice: &VoiceTrack, lead: Time, sfx: &Sfx) -> List[(AudioClip, Time, f64)]:
+    b1 := beat_of(voice, "el-001", lead)
+    b2 := beat_of(voice, "el-002", lead)
+    b3 := beat_of(voice, "el-003", lead)
+    [
+        (sfx.impact.clone(), b1.t("rust"), -8.0),
+        (sfx.scratch.clone(), b2.t("yes"), -4.0),
+        (sfx.gacha.clone(), b2.t("gacha") - ms(300), -8.0),
+        (sfx.sparkle.clone(), b3.t("weeb") + ms(80), -8.0),
+    ]
+
+## The hook's pictures for el-001 to el-003, `length` long, on the clock of
+## `voice` (its first word at `lead`). The film plays this as its cold open,
+## cut where its next shot fades in; the hook alone fades it out at the end.
+pub fn opening(a: *Art, voice: &VoiceTrack, lead: Time, length: Time, fade_out: bool) -> Clip:
+    b1 := beat_of(voice, "el-001", lead)
+    b2 := beat_of(voice, "el-002", lead)
+    b3 := beat_of(voice, "el-003", lead)
+    s2 := lead + voice.cue("el-002").start
+    s3 := lead + voice.cue("el-003").start
+    Clip::from_view(length, fn():
+        t := now()
+        canvas(W, H):
+            if t < s2:
+                rumour(a, b1.clone()).opacity(1.0 - out(s2 - ms(250), 250))
+            else if t < s3:
+                doubt(a, b2.clone()).opacity(1.0 - out(s3 - ms(200), 200))
+            else:
+                question(a, b3.clone()).opacity(if fade_out: 1.0 - out(length - ms(500), 500) else: 1.0)
+    )
+
+fn hook(a: *Art, voice: VoiceTrack, sfx: Sfx) -> Video:
+    lead := ms(LEAD)
+    length := lead + voice.duration + ms(TAIL)
+    hits := hits(&voice, lead, &sfx)
+    clip := opening(a, &voice, lead, length, true)
+    rate := Rate::new(30, 1)
+    let mut images: List[Still] = a.l.all()
+    for s in a.all():
+        images.push(s)
+    let v = Video::new(Target::landscape_1080p(), rate, length.ceil_to_frame(rate), hex("#0B0D18"), world.fonts())
+        .picture(clip)
+        .images(images)
+        .verify([Check::no_missing_glyphs()])
+        .audio(voice.audio().at(lead))
+    for (clip, at, gain) in hits:
+        v = v.audio(clip.gain_db(gain).at(at))
+    v
+
+## The hook's art, beside the logos `l`.
+pub fn load_art!(l: *logos.Logos) -> Result[*Art, PrepareError] $ Preparing:
+    .Ok(box(
+        Art {
+            l,
+            stand: box(prepare_image!("assets/art/mascot-stand.png")?),
+            sit: box(prepare_image!("assets/art/chibi-sit.png")?),
+            chibi: box(prepare_image!("assets/art/chibi-still.png")?),
+            jp: box(prepare_image!("assets/art/jp-wordmark.png")?),
+            hi3: box(prepare_image!("assets/art/hi3-elysia-square.jpg")?),
+        },
+    ))
+
+## The hook's sound effects (assets/sfx/, made by scripts/hook_sfx.py).
+pub fn load_sfx!() -> Result[Sfx, PrepareError] $ Preparing:
+    .Ok(Sfx {
+        whoosh: audio_file!("assets/sfx/whoosh.wav")?,
+        pop: audio_file!("assets/sfx/pop.wav")?,
+        impact: audio_file!("assets/sfx/impact.wav")?,
+        sparkle: audio_file!("assets/sfx/sparkle.wav")?,
+        tick: audio_file!("assets/sfx/tick.wav")?,
+        scratch: audio_file!("assets/sfx/scratch.wav")?,
+        gacha: audio_file!("assets/sfx/gacha.wav")?,
+        swell: audio_file!("assets/sfx/swell.wav")?,
+    })
+
+fn build!() -> Result[List[Video], PrepareError] $ Preparing:
+    a := load_art!(box(logos.load!()?))?
+    segments := chapters()[0].clone()
+    voice := voiceover!(Voice::configured(VOICE), [segments[0].clone(), segments[1].clone(), segments[2].clone()], gap=ms(GAP))?
+    sfx := load_sfx!()?
+    .Ok([hook(a, voice, sfx)])
+
+pub fn project() -> Project:
+    Project {
+        name: "hook",
+        about: "Elysia 2: the rebuilt cold open (el-001 to el-003), about 40 s",
+        build: build,
+        fonts: world.fonts(),
+    }

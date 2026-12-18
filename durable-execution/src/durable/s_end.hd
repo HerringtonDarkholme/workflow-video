@@ -58,50 +58,50 @@ await waitFor("warehouse-ready")
 // phase 3 · needs: order, payment
 await ship(order, payment)"""
 
-pub fn scene(n: i64, b: Beat, art: Art) -> Child $ Drawing:
+pub fn scene(n: i64, b: Beat, art: *Art) -> Child $ Drawing:
     group:
         if n == 47:
-            s047(b, art)
+            s047(b.clone(), art)
         else if n == 48:
-            s048(b)
+            s048(b.clone())
         else if n == 49:
-            s049(b)
+            s049(b.clone())
         else if n == 50:
-            s050(b)
+            s050(b.clone())
         else if n == 51:
-            s051(b, art)
+            s051(b.clone(), art)
         else if n == 52:
-            s052(b)
+            s052(b.clone())
         else if n == 53:
-            s053(b)
+            s053(b.clone())
         else if n == 54:
-            s054(b)
+            s054(b.clone())
         else if n == 55:
-            s055(b)
+            s055(b.clone())
         else if n == 56:
-            s056(b)
+            s056(b.clone())
         else if n == 57:
-            s057(b)
+            s057(b.clone())
         else if n == 58:
-            s058(b, art)
+            s058(b.clone(), art)
         else if n == 59:
-            s059(b, art)
+            s059(b.clone(), art)
         else if n == 60:
-            s060(b)
+            s060(b.clone())
         else if n == 61:
-            s061(b, art)
+            s061(b.clone(), art)
         else if n == 62:
-            s062(b)
+            s062(b.clone())
         else if n == 63:
-            s063(b)
+            s063(b.clone())
         else if n == 64:
-            s064(b, art)
+            s064(b.clone(), art)
         else if n == 65:
-            s065(b, art)
+            s065(b.clone(), art)
         else if n == 66:
-            s066(b)
+            s066(b.clone())
         else if n == 67:
-            s067(b, art)
+            s067(b.clone(), art)
 
 fn violet() -> Color:
     hex("#8C7CFF")
@@ -136,7 +136,7 @@ fn band(
 # ---------------------------------------------------------------- ch07
 
 ## Strategy C: capture the execution.
-fn s047(b: Beat, art: Art) -> Child $ Drawing:
+fn s047(b: Beat, art: *Art) -> Child $ Drawing:
     snap := b.on("capture", or=0.6)
     group:
         host(art.confident, b.at(0.0))
@@ -216,7 +216,7 @@ fn s048(b: Beat) -> Child $ Drawing:
             .translate(96.0, 710.0)
             .opacity(b.on("free", or=0.65))
         chips(
-            b,
+            b.clone(),
             [
                 ("a storage format", "storage"),
                 ("stable identities", "stable"),
@@ -280,7 +280,7 @@ fn s050(b: Beat) -> Child $ Drawing:
     group:
         heading("Hybrids exist, too.", size=66.0, shown=b.at(0.0))
         flow(
-            b,
+            b.clone(),
             [
                 ("restore a snapshot", "box", "done", "restore"),
                 ("replay what came after", "play", "done", "replay"),
@@ -297,14 +297,14 @@ fn s050(b: Beat) -> Child $ Drawing:
             480.0,
             1730.0,
             "Recovery starts from the last usable saved state, not the crash.",
-            b.on("last usable", or=0.4),
+            b.clone().on("last usable", or=0.4),
             size=32.0,
         )
         label("snapshots cost", color=amber(), size=18.0)
             .translate(96.0, 640.0)
             .opacity(b.on("cost", or=0.6))
         chips(
-            b,
+            b.clone(),
             [
                 ("capture time", "capture"),
                 ("storage", "storage"),
@@ -321,13 +321,13 @@ fn s050(b: Beat) -> Child $ Drawing:
             1730.0,
             ["Restoring a local snapshot can't undo something a remote service already did."],
             color=red(),
-            on=b.on("undo", or=0.9),
+            on=b.clone().on("undo", or=0.9),
         )
 
 # ---------------------------------------------------------------- ch08
 
 ## The machinery underneath every strategy.
-fn s051(b: Beat, art: Art) -> Child $ Drawing:
+fn s051(b: Beat, art: *Art) -> Child $ Drawing:
     jobs := [
         ("accept durably", "accept"),
         ("hand to a worker", "hand"),
@@ -359,7 +359,7 @@ fn s051(b: Beat, art: Art) -> Child $ Drawing:
                 .translate(cx - 50.0, cy - 20.0)
         g.opacity(b.at(0.05))
         chips(
-            b,
+            b.clone(),
             [
                 ("a separate service", "separate"),
                 ("a library + your database", "library"),
@@ -450,7 +450,7 @@ fn s053(b: Beat) -> Child $ Drawing:
         )
         arrow(740.0, 470.0, 1100.0, 470.0, sky().fade(0.8), drawn=acc)
         service(1120.0, 330.0, 706.0, 300.0, "payment service", "charge accepted · pay_7", acc)
-        ledger_gap(b, 680.0, b.on("before the result", or=0.85))
+        ledger_gap(b.clone(), 680.0, b.clone().on("before the result", or=0.85))
 
 ## The execution ledger with a red "not committed" tile.
 fn ledger_gap(b: Beat, y: f64, gap: f64) -> Child $ Drawing:
@@ -495,7 +495,7 @@ fn s054(b: Beat) -> Child $ Drawing:
             label("the gap", color=red(), size=18.0).translate(920.0, 610.0)
         k.opacity(gap)
         chips(
-            b,
+            b.clone(),
             [("replay", "replay"), ("graphs", "graphs"), ("snapshots", "snapshots")],
             96.0,
             680.0,
@@ -510,7 +510,7 @@ fn s054(b: Beat) -> Child $ Drawing:
             x=96.0,
             width=1730.0,
             color=amber().mix(fg(), 0.4),
-            shown=b.on("none", or=0.8),
+            shown=b.clone().on("none", or=0.8),
         )
 
 fn green_() -> Color:
@@ -564,7 +564,7 @@ fn s056(b: Beat) -> Child $ Drawing:
     group:
         heading("Three conditions", size=70.0, kick="for the key to work", shown=b.at(0.0))
         checklist(
-            b,
+            b.clone(),
             [
                 ("Durable before the effect happens", "durable"),
                 ("The same across retries", "same"),
@@ -582,7 +582,7 @@ fn s056(b: Beat) -> Child $ Drawing:
             1730.0,
             ["Generating a key, or checking a local flag, isn't enough on its own."],
             color=amber(),
-            on=b.on("generating", or=0.85),
+            on=b.clone().on("generating", or=0.85),
         )
 
 ## Different systems, different boundaries.
@@ -590,7 +590,7 @@ fn s057(b: Beat) -> Child $ Drawing:
     group:
         heading("Systems choose differently", size=60.0, shown=b.at(0.0))
         cards(
-            b,
+            b.clone(),
             [
                 Card {
                     title: "Retry + dedupe",
@@ -637,17 +637,17 @@ fn s057(b: Beat) -> Child $ Drawing:
             750.0,
             1730.0,
             "Each is stronger inside its boundary. None covers an arbitrary third-party API.",
-            b.on("none of them", or=0.85),
+            b.clone().on("none of them", or=0.85),
             size=30.0,
         )
 
 ## "Exactly once": once at which boundary?
-fn s058(b: Beat, art: Art) -> Child $ Drawing:
+fn s058(b: Beat, art: *Art) -> Child $ Drawing:
     group:
         host(art.caution, b.at(0.0))
         heading("“Exactly once”", size=76.0, kick="once at which boundary?", shown=b.at(0.0))
         cards(
-            b,
+            b.clone(),
             [
                 Card { title: "One accepted workflow", icon: "doc", cue: "accepted", tag: "b.01" },
                 Card {
@@ -681,12 +681,12 @@ fn s058(b: Beat, art: Art) -> Child $ Drawing:
         )
         label("four different promises", color=magenta(), size=20.0)
             .translate(96.0, 780.0)
-            .opacity(b.on("four", or=0.85))
+            .opacity(b.clone().on("four", or=0.85))
 
 # ---------------------------------------------------------------- ch10
 
 ## The gentler case: a wait recorded, a worker released.
-fn s059(b: Beat, art: Art) -> Child $ Drawing:
+fn s059(b: Beat, art: *Art) -> Child $ Drawing:
     rec := b.on("records", or=0.4)
     rel := b.on("released", or=0.7, over=2600)
     group:
@@ -710,7 +710,7 @@ fn s059(b: Beat, art: Art) -> Child $ Drawing:
         g := group:
             tab_panel(760.0, 330.0, 1066.0, 300.0, "Wait record", mint(), tag="order-42")
             chips(
-                b,
+                b.clone(),
                 [("an event", "event"), ("a deadline", "deadline"), ("a callback", "callback")],
                 800.0,
                 420.0,
@@ -775,7 +775,7 @@ fn s060(b: Beat) -> Child $ Drawing:
             .opacity(b.on("useful", or=0.9))
 
 ## The payoff: the execution can move, and wait on nothing.
-fn s061(b: Beat, art: Art) -> Child $ Drawing:
+fn s061(b: Beat, art: *Art) -> Child $ Drawing:
     a := b.on("one machine", or=0.3)
     z := b.on("nothing running", or=0.42)
     c := b.on("different one", or=0.52)
@@ -901,7 +901,7 @@ fn s063(b: Beat) -> Child $ Drawing:
             tile(810.0, 380.0, 460.0, 100.0, "deploy · v2", icon="code", size=24.0, color=sky())
         g.opacity(b.on("started", or=0.2))
         cards(
-            b,
+            b.clone(),
             [
                 Card {
                     title: "Replay",
@@ -936,7 +936,7 @@ fn s063(b: Beat) -> Child $ Drawing:
             body_size=22.0,
         )
         chips(
-            b,
+            b.clone(),
             [
                 ("pin old deployments", "pinning"),
                 ("versioning", "versioning"),
@@ -954,7 +954,7 @@ fn s063(b: Beat) -> Child $ Drawing:
             .opacity(b.on("remove", or=0.9))
 
 ## What is actually durable? And durable isn't successful.
-fn s064(b: Beat, art: Art) -> Child $ Drawing:
+fn s064(b: Beat, art: *Art) -> Child $ Drawing:
     group:
         host(art.deadpan, b.at(0.0), x=1440.0, y=330.0, width=460.0)
         heading(
@@ -964,7 +964,7 @@ fn s064(b: Beat, art: Art) -> Child $ Drawing:
             shown=b.at(0.0),
         )
         cards(
-            b,
+            b.clone(),
             [
                 Card {
                     title: "Standard",
@@ -991,7 +991,7 @@ fn s064(b: Beat, art: Art) -> Child $ Drawing:
         )
         label("same syntax · different guarantee", color=magenta(), size=18.0)
             .translate(96.0, 550.0)
-            .opacity(b.on("syntax", or=0.4))
+            .opacity(b.clone().on("syntax", or=0.4))
         statement(
             "Durable doesn't mean successful.",
             size=44.0,
@@ -1002,7 +1002,7 @@ fn s064(b: Beat, art: Art) -> Child $ Drawing:
             shown=b.on("successful", or=0.55),
         )
         flow(
-            b,
+            b.clone(),
             [
                 ("charged", "card", "done", "payment"),
                 ("ship failed", "", "fail", "shipping fails"),
@@ -1018,7 +1018,7 @@ fn s064(b: Beat, art: Art) -> Child $ Drawing:
 # ---------------------------------------------------------------- ch12
 
 ## The summary table.
-fn s065(b: Beat, art: Art) -> Child $ Drawing:
+fn s065(b: Beat, art: *Art) -> Child $ Drawing:
     rows := [
         ("Explicit state", "the next step", "read it", "explicit"),
         ("Replay", "results", "run the code again", "replay"),
@@ -1090,7 +1090,7 @@ fn s066(b: Beat) -> Child $ Drawing:
             g.translate(14.0 * (1.0 - o), 0.0).opacity(0.25 + 0.75 * o)
 
 ## The one thing to remember, and the three questions.
-fn s067(b: Beat, art: Art) -> Child $ Drawing:
+fn s067(b: Beat, art: *Art) -> Child $ Drawing:
     data := b.on("into data", or=0.25)
     thanks := b.on("thanks", or=0.85)
     group:
@@ -1110,7 +1110,7 @@ fn s067(b: Beat, art: Art) -> Child $ Drawing:
             size=30.0,
         )
         cards(
-            b,
+            b.clone(),
             [
                 Card { title: "What does it save?", icon: "db", tag: "q.1", cue: "saves" },
                 Card { title: "How does it resume?", icon: "play", tag: "q.2", cue: "resumes" },
@@ -1131,7 +1131,7 @@ fn s067(b: Beat, art: Art) -> Child $ Drawing:
         )
         label("those three answers are its data model", color=mint(), size=20.0)
             .translate(96.0, 730.0)
-            .opacity(b.on("data model", or=0.75))
+            .opacity(b.clone().on("data model", or=0.75))
         g := group:
             text("Thanks for watching!", size=56.0, weight=800.0, font=ITALIC, color=fg())
                 .translate(96.0, 790.0)

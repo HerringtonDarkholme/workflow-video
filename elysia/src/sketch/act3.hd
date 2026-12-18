@@ -1,0 +1,215 @@
+## Act 3, Fast, as silent 8 s sketches. Elysia reads the handler (a scan
+## line and switches), writes a function (a stack of tiles), at a moment on
+## a time axis; then the chart gets its sources.
+
+use dep.nippo.{Child, Color, Drawing, Outline, circle, ellipse, glow, group, hex, rect, rounded_rect, stroke, text}
+use super.world.{MONO, SANS, SERIF, Hour, cream, dashed, gold, ink, line, mint, red, sky_blue, soft, solid, terminal, valley, veil, note}
+use super.kit.{beat, clock, lerp, panel, promises, span, stamp, switches, tile}
+use super.open.{rumour_chart}
+use super.logos.{Logos, badge}
+
+fn dusk(amount: f64 = 0.55) -> Child $ Drawing:
+    group:
+        valley(.Dusk)
+        veil(amount)
+
+fn magnifier(x: f64, y: f64) -> Child $ Drawing:
+    group:
+        circle(x, y, 90.0, Color::white().fade(0.12))
+        stroke(ellipse(x, y, 90.0, 90.0), line(8.0), solid(gold()))
+        stroke(Outline {}.move_to(x + 64.0, y + 64.0).line_to(x + 140.0, y + 140.0), line(14.0), solid(gold()))
+
+## A small time axis: the chart's date sits before Elysia 2.
+fn dates(y: f64, amount: f64) -> Child $ Drawing:
+    body := group:
+        stroke(Outline {}.move_to(300.0, y).line_to(1500.0, y), line(3.0), solid(cream().fade(0.7)))
+        circle(560.0, y, 12.0, soft())
+        text("Feb 2025: the chart", size=22.0, weight=600.0, font=SANS, color=cream()).translate(480.0, y + 20.0)
+        circle(1240.0, y, 14.0, gold()).look(glow(14.0, strength=0.8))
+        text("Elysia 2 (RC)", size=22.0, weight=700.0, font=SANS, color=gold()).translate(1170.0, y + 20.0)
+    body.opacity(amount)
+
+# ---------------------------------------------------------------- 3.1
+
+fn s31(l: *Logos) -> Child $ Drawing:
+    group:
+        dusk()
+        rumour_chart(l, 640.0, 1300.0, [1.0, 1.0, 1.0, 1.0])
+        stamp("citation needed?", 1130.0, 200.0, 1.0)
+        text("TechEmpower Round 23 · JSON serialization · Feb 2025", size=26.0, font=SANS, color=cream()).translate(300.0, 830.0).opacity(beat(1))
+        magnifier(lerp(1900.0, 900.0, beat(1)), 842.0)
+        dates(950.0, beat(2))
+        note("3.1", "Back to the rumour")
+
+# ---------------------------------------------------------------- 3.2
+
+fn scan(x: f64, y: f64, h: f64, amount: f64) -> Child $ Drawing:
+    rect(x, y, 6.0, h, gold().fade(amount)).look(glow(24.0, strength=0.9))
+
+fn s32() -> Child $ Drawing:
+    sweep := span(2150, 3800)
+    sweep2 := span(6150, 7200)
+    group:
+        dusk()
+        panel(160.0, 180.0, 1000.0, 120.0, "({ query }) => search(query.q)", size=40.0)
+        scan(lerp(180.0, 1160.0, sweep), 170.0, 140.0, if sweep > 0.0 && sweep < 1.0: 1.0 else: 0.0)
+        switches(160.0, 360.0, [beat(2), 0.0, 0.0, 0.0, 0.0])
+        panel(160.0, 560.0, 1000.0, 120.0, "({ body }) => save(body)", size=40.0).opacity(beat(3))
+        scan(lerp(180.0, 1160.0, sweep2), 550.0, 140.0, if sweep2 > 0.0 && sweep2 < 1.0: 1.0 else: 0.0)
+        switches(160.0, 740.0, [0.0, 0.0, span(6700, 7000), 0.0, 0.0]).opacity(beat(3))
+        note("3.2", "Elysia reads your code")
+
+# ---------------------------------------------------------------- 3.3
+
+## A stack of tiles: each row is (code, colour, how far it has dropped).
+fn stack(x: f64, y: f64, rows: List[(string, Color, f64)], w: f64 = 680.0) -> Child $ Drawing:
+    group:
+        let mut at = y
+        for r in rows.clone():
+            let (words, color, t) = r
+            if t > 0.0:
+                tile(x, at - 140.0 * (1.0 - t), words, color, amount=t, w=w)
+                at = at + 66.0 * t
+
+fn s33() -> Child $ Drawing:
+    hover := span(800, 1300) * (1.0 - span(1400, 1900))
+    sealed := beat(3)
+    group:
+        dusk()
+        text("route A: ({ query })", size=26.0, weight=700.0, font=MONO, color=gold()).translate(140.0, 170.0)
+        stack(140.0, 230.0, [
+            ("function route(c) {", cream(), beat(0)),
+            ("  c.query = parseQuery(c.url)", gold(), beat(0)),
+            ("  c.body = await parseBody(c.request)", gold(), beat(2)),
+            ("  check(schema, c.body)", gold(), span(4500, 5300)),
+            ("  return handler(c)", cream(), beat(0)),
+            ("}", cream(), beat(0)),
+        ])
+        tile(860.0, 300.0, "  c.body = await parseBody(…)", soft(), amount=hover * 0.6, w=440.0)
+        text("route B: ({ body })", size=26.0, weight=700.0, font=MONO, color=gold()).translate(1000.0, 170.0).opacity(beat(1))
+        stack(1000.0, 230.0, [
+            ("function route(c) {", cream(), beat(1)),
+            ("  c.body = await parseBody(c.request)", gold(), beat(1)),
+            ("  return handler(c)", cream(), beat(1)),
+            ("}", cream(), beat(1)),
+        ], w=760.0)
+        stamp("new Function", 380.0, 700.0, sealed)
+        stamp("new Function", 1240.0, 600.0, sealed)
+        text("sketch: the film prints Elysia's real route(c)", size=20.0, font=SANS, color=soft()).translate(140.0, 860.0)
+        note("3.3", "It writes a function for the route")
+
+# ---------------------------------------------------------------- 3.4
+
+## One lane of the time axis: build, start, first request, later. The
+## phase where the function is written (`at`) stretches and holds the stamp.
+fn lane(y: f64, name: string, at: i64, amount: f64) -> Child $ Drawing:
+    phases := ["build", "start", "first request", "later"]
+    base := [180.0, 160.0, 160.0, 220.0]
+    body := group:
+        text(name, size=24.0, weight=700.0, font=MONO, color=gold()).translate(80.0, y + 14.0)
+        let mut x = 440.0
+        for i in 0..4:
+            w := base[i] + (if i64(i) == at: 220.0 else: 0.0)
+            rect(x, y, w - 8.0, 56.0, (if i64(i) == at: gold() else: sky_blue()).fade(0.3), radius=8.0)
+            stroke(rounded_rect(x, y, w - 8.0, 56.0, radius=8.0), line(2.0), solid(if i64(i) == at: gold() else: sky_blue()))
+            text(phases[i], size=18.0, font=SANS, color=cream()).translate(x + 12.0, y + 16.0)
+            if i64(i) == at:
+                rect(x + w - 90.0, y + 8.0, 70.0, 40.0, gold(), radius=6.0)
+                text("fn", size=22.0, weight=800.0, font=MONO, color=ink()).translate(x + w - 70.0, y + 14.0)
+                text("[measured]", size=18.0, font=SANS, color=soft()).translate(x + 12.0, y + 64.0)
+            x = x + w
+    body.translate(40.0 * (1.0 - amount), 0.0).opacity(amount)
+
+fn s34() -> Child $ Drawing:
+    group:
+        dusk(0.6)
+        stroke(Outline {}.move_to(440.0, 230.0).line_to(1820.0, 230.0), line(3.0), solid(cream().fade(0.7 * beat(0))))
+        text("time →", size=22.0, font=SANS, color=cream()).translate(1700.0, 190.0).opacity(beat(0))
+        lane(300.0, "default", 2, beat(1))
+        lane(480.0, "precompile: true", 1, beat(2))
+        lane(660.0, "AOT plugin", 0, beat(3))
+        note("3.4", "When the function is built")
+
+# ---------------------------------------------------------------- 3.5
+
+fn s35(l: *Logos) -> Child $ Drawing:
+    base := 620.0
+    # the chart on Elysia's own site, every row of a web framework people
+    # name (TechEmpower R23, JSON serialization): 160 px a million
+    names := ["Axum", "Elysia", "Echo", "Fastify", "Hono", "Fiber", "Rocket", "Gin", "Spring", "Express"]
+    marks := [l.rust, l.elysia, l.go, l.fastify, l.hono, l.go, l.rust, l.go, l.java, l.express]
+    values := ["2.71M", "1.84M", "0.86M", "0.84M", "0.74M", "0.54M", "0.54M", "0.50M", "0.33M", "0.22M"]
+    heights := [434.0, lerp(1300.0, 294.0, beat(0)), 137.0, 135.0, 118.0, 87.0, 87.0, 80.0, 53.0, 36.0]
+    runtimes := ["Rust", "Bun", "Go", "Node", "Node", "Go", "Rust", "Go", "Java", "Node"]
+    plate_colors := [hex("#C9734A"), hex("#F3E3C3"), hex("#7FD6E8"), hex("#6FA86A"), hex("#6FA86A"), hex("#7FD6E8"), hex("#C9734A"), hex("#7FD6E8"), hex("#E8A15A"), hex("#6FA86A")]
+    # the rows Elysia beats that the rumour named: Go, Java, and Rocket
+    beaten := [false, false, true, false, false, true, true, true, true, false]
+    peel := span(800, 1500)
+    half := beat(1)
+    plates := beat(2)
+    top := base - 294.0
+    group:
+        dusk(0.6)
+        stroke(Outline {}.move_to(130.0, base).line_to(1300.0, base), line(2.0), solid(soft().fade(0.6)))
+        # Elysia's height, carried across the chart
+        stroke(Outline {}.move_to(150.0, top).line_to(150.0 + 1150.0 * half, top), dashed(3.0), solid(gold().fade(0.8)))
+        for i in 0..10:
+            bx := 150.0 + f64(i) * 116.0
+            fill := if i == 1: gold() else if beaten[i]: soft().mix(mint(), half).fade(0.55 + 0.35 * half) else: soft().fade(0.55)
+            rect(bx, base - heights[i], 84.0, heights[i], fill, radius=8.0)
+            badge(marks[i], bx + 14.0, base + 28.0, names[i], size=56.0, lit=if i == 1: 1.0 else: 0.0)
+            text(values[i], size=20.0, font=MONO, color=soft()).translate(bx + 4.0, base - heights[i] - 30.0).opacity(beat(0))
+            # its runtime, on a plate under its name
+            plate := group:
+                rect(bx, base + 132.0, 100.0, 34.0, plate_colors[i], radius=6.0)
+                text(runtimes[i], size=18.0, weight=700.0, font=SANS, color=ink()).translate(bx + 12.0, base + 138.0)
+            plate.opacity(plates)
+        # Rust both ways: Axum over Elysia, Rocket far under it
+        stroke(rounded_rect(146.0, base - 438.0, 92.0, 438.0, radius=10.0), line(4.0), solid(red().fade(half)))
+        stroke(rounded_rect(146.0 + 6.0 * 116.0, base - 91.0, 92.0, 91.0, radius=10.0), line(4.0), solid(mint().fade(half)))
+            .look(glow(16.0 * half, strength=0.8))
+        text("“beats Rust”: half true", size=40.0, weight=800.0, font=SANS, color=gold()).translate(560.0, 150.0).opacity(half)
+        stamp("citation needed?", 380.0 + 300.0 * peel, 260.0 - 300.0 * peel, 1.0).opacity(1.0 - peel)
+        text("TechEmpower R23, JSON serialization, Feb 2025", size=24.0, font=SANS, color=cream()).translate(160.0, base + 200.0).opacity(peel)
+        quote := group:
+            rect(1360.0, 240.0, 480.0, 300.0, hex("#FBF8F1"), radius=14.0)
+            text("“not better performance, but much lower memory usage and startup times”", size=28.0, font=SERIF, color=ink(), max_width=420.0).translate(1390.0, 270.0)
+            text("Elysia 2 release notes", size=20.0, font=SANS, color=ink().fade(0.6)).translate(1390.0, 480.0)
+        quote.translate(0.0, 60.0 * (1.0 - beat(3))).opacity(beat(3))
+        dates(930.0, beat(3))
+        note("3.5", "The honest answer")
+
+# ---------------------------------------------------------------- 3.6
+
+fn s36() -> Child $ Drawing:
+    bundle := beat(1)
+    lit := beat(2)
+    rest := 1.0 - 0.7 * lit
+    speed := lerp(0.006, 0.0015, bundle)
+    group:
+        valley(.Night)
+        veil(0.35 + 0.3 * lit)
+        scene := group:
+            terminal(120.0, 160.0, 720.0, 230.0, [("Error: out of stock", red()), ("  at route (eval:14:9)", gold()), ("  at handle (elysia)", soft())])
+            stroke(Outline {}.move_to(520.0, 262.0).quad_to(760.0, 200.0, 960.0, 230.0).trimmed(beat(0)), line(3.0), solid(gold()))
+            tile(960.0, 180.0, "function route(c) {", cream(), w=420.0, amount=beat(0))
+            tile(960.0, 246.0, "  c.body = await parseBody(…)", gold(), w=420.0, amount=beat(0))
+            tile(960.0, 312.0, "  return handler(c)", cream(), w=420.0, amount=beat(0))
+            rect(1460.0, 200.0, 300.0, 140.0, Color::black().fade(0.4), radius=12.0)
+            text("cart.ts (yours)", size=22.0, font=MONO, color=soft()).translate(1480.0, 220.0)
+            text("not pointed at", size=18.0, font=SANS, color=soft()).translate(1480.0, 260.0)
+            # the type bundle into the editor
+            for i in 0..14:
+                sy := 480.0 + f64(i) * 30.0
+                stroke(Outline {}.move_to(1800.0, sy).quad_to(1300.0, sy, 860.0, 660.0 + f64(i % 5) * 6.0).trimmed(bundle), dashed(2.0), solid(sky_blue().fade(0.7)))
+            rect(120.0, 520.0, 740.0, 300.0, Color::black().fade(0.5), radius=14.0)
+            text("editor", size=20.0, font=MONO, color=soft()).translate(140.0, 540.0)
+            spinner := stroke(ellipse(0.0, 0.0, 40.0, 40.0).trimmed(0.7), line(8.0), solid(sky_blue()))
+            spinner.rotate(clock() * speed, about=.None).translate(240.0, 670.0)
+            text("Checking types…", size=30.0, font=SANS, color=cream()).translate(310.0, 650.0)
+        scene.opacity(rest)
+        promises(560.0, [1.0, 1.0, lit], stars=[false, true, true], x0=660.0, gap=300.0).opacity(lit)
+        note("3.6", "Verdict: fast, with costs")
+
+pub fn all(l: *Logos) -> List[fn() -> Child $ Drawing]:
+    [fn(): s31(l), s32, s33, s34, fn(): s35(l), s36]

@@ -1,0 +1,289 @@
+## Act 2, Type-safe, as silent 8 s sketches. The schema is a mould with
+## shaped slots; values are pegs; a type is the mould's blue ghost.
+
+use dep.nippo.{Child, Color, Drawing, Outline, circle, group, hex, rect, rounded_rect, stroke, text}
+use super.world.{MONO, SANS, Hour, cream, dashed, gold, ink, line, mint, red, sky_blue, soft, solid, squiggle, valley, veil, note}
+use super.kit.{
+    beat,
+    code_y,
+    cx,
+    gap_line,
+    gate,
+    ghost_hover,
+    lerp,
+    ly,
+    mark,
+    mould,
+    panel,
+    peg,
+    promises,
+    seal,
+    slip,
+    span,
+    src,
+    sx,
+    track,
+    trail,
+    wire,
+}
+
+BARE := """.post('/products', ({ body }) => createProduct(body))"""
+
+SCHEMA := """.post('/products', {
+  body: t.Object({
+    name: t.String(),
+    price: t.Number({ minimum: 0 })
+  })
+}, ({ body }) => createProduct(body))"""
+
+RENAMED := """.post('/products', {
+  body: t.Object({
+    name: t.String(),
+    cost: t.Number({ minimum: 0 })
+  })
+}, ({ body }) => createProduct(body))"""
+
+HANDLER_BAD := """}, ({ body }) => {
+  body.prise
+  return createProduct(body)
+})"""
+
+HANDLER_OK := """}, ({ body }) => {
+  body.price
+  return createProduct(body)
+})"""
+
+EDEN := """import { treaty } from '@elysia/eden'
+import type { App } from '../server'
+
+const api = treaty<App>('localhost:3000')
+const { data, error } = await api.products.post({
+  name: 'Mug', price: 12
+})"""
+
+SWITCH := """switch (error?.status) {
+  case 401: return login()
+  case 409: return soldOut()
+  case 422: return fixForm()
+  default:  return retryLater()
+}"""
+
+fn day(amount: f64 = 0.5) -> Child $ Drawing:
+    group:
+        valley(.Day)
+        veil(amount)
+
+## A small blank place a wire can reach: a card with a name.
+fn place(x: f64, y: f64, w: f64, h: f64, words: string, lit: f64) -> Child $ Drawing:
+    group:
+        rect(x, y, w, h, Color::black().fade(0.35), radius=12.0)
+        stroke(rounded_rect(x, y, w, h, radius=12.0), dashed(2.0), solid(soft().mix(gold(), lit)))
+        text(words, size=20.0, weight=700.0, font=SANS, color=cream()).translate(x + 16.0, y + 12.0)
+
+## A fork: a trunk splitting into branches, one per case.
+fn fork(x: f64, y: f64, cases: List[string], spread: f64) -> Child $ Drawing:
+    group:
+        stroke(Outline {}.move_to(x, y).line_to(x, y + 60.0), line(3.0), solid(cream().fade(0.8)))
+        for i in 0..cases.len():
+            ex := x + (f64(i) - f64(cases.len() - 1) / 2.0) * 180.0 * spread
+            stroke(Outline {}.move_to(x, y + 60.0).quad_to(ex, y + 70.0, ex, y + 150.0), line(3.0), solid(cream().fade(0.8)))
+            text(cases[i], size=20.0, weight=700.0, font=MONO, color=cream()).translate(ex - 30.0, y + 160.0).opacity(spread)
+
+# ---------------------------------------------------------------- 2.1
+
+fn s21() -> Child $ Drawing:
+    lift := beat(1)
+    grow := beat(2)
+    pulse := span(6200, 6600) * (1.0 - span(6600, 7200))
+    mx := lerp(400.0, 800.0, lift)
+    my := lerp(220.0, 440.0, lift)
+    group:
+        day()
+        panel(120.0, 140.0, 760.0, 250.0, if beat(0) > 0.5: SCHEMA else: BARE, size=22.0)
+        mark(148.0, code_y(140.0), 22.0, 1, 2, 30, gold(), beat(0) * (1.0 - lift))
+        place(120.0, 700.0, 300.0, 160.0, "validate", pulse)
+        gate(270.0, 840.0, 0.0)
+        place(1300.0, 140.0, 460.0, 160.0, "editor: handler", pulse)
+        gap_line(1300.0, 440.0, 880.0)
+        place(1420.0, 560.0, 400.0, 220.0, "client: web/cart.ts", pulse)
+        place(560.0, 720.0, 260.0, 170.0, "docs page", pulse)
+        mould(mx, my).opacity(lift)
+        wire(mx + 40.0, my + 150.0, 420.0, 760.0, grow, lit=pulse)
+        wire(mx + 320.0, my + 20.0, 1300.0, 240.0, grow, lit=pulse)
+        wire(mx + 320.0, my + 110.0, 1420.0, 660.0, grow, lit=pulse)
+        wire(mx + 160.0, my + 150.0, 690.0, 720.0, grow, lit=pulse)
+        note("2.1", "One schema")
+
+# ---------------------------------------------------------------- 2.2
+
+fn s22() -> Child $ Drawing:
+    TY := 760.0
+    arrive := beat(0)
+    meet := beat(1)
+    bounce := beat(2)
+    second := span(6150, 7600)
+    mx := sx(3.0) - 160.0
+    my := 300.0
+    group:
+        day(0.55)
+        track(TY, lit=lerp(0.0, 3.0, arrive) + lerp(0.0, 2.0, span(6900, 7600)))
+        mould(mx, my)
+        stroke(Outline {}.move_to(sx(3.0), my + 150.0).line_to(sx(3.0), TY - 80.0), dashed(2.0), solid(gold().fade(0.6)))
+        gate(sx(3.0), TY - 10.0, span(6700, 7000))
+        # the bad slip
+        slip(lerp(-400.0, sx(2.0) - 120.0, arrive), TY - 140.0, "POST /products", extra="{ name: 'Mug', price: 'free' }").opacity(1.0 - bounce)
+        peg(lerp(sx(2.0), mx + 85.0, meet), lerp(TY - 160.0, my + 70.0, meet), true, "Mug").opacity(meet * (1.0 - bounce))
+        peg(lerp(sx(2.0) + 80.0, mx + 232.0, meet), lerp(TY - 160.0, my + 70.0 - 40.0 * meet, meet), true, "free").opacity(meet * (1.0 - bounce))
+        mould(mx, my, bad=meet * (1.0 - span(6150, 6400))).opacity(meet)
+        slip(lerp(sx(2.0) - 120.0, 60.0, bounce), lerp(TY - 140.0, 440.0, bounce), "422 problem+json", kind=2, extra="\"property\": \"/price\"").opacity(bounce * (1.0 - second))
+        # the good slip
+        slip(lerp(-300.0, sx(5.0) - 60.0, second), TY - 140.0, "POST /products", extra="{ name: 'Mug', price: 12 }").opacity(second)
+        peg(mx + 232.0, my + 70.0, false, "12").opacity(span(6400, 6700))
+        note("2.2", "Job 1: the runtime check")
+
+# ---------------------------------------------------------------- 2.3
+
+fn s23() -> Child $ Drawing:
+    x0 := 148.0
+    y0 := code_y(180.0)
+    fixed := beat(3)
+    gx := 520.0
+    gy := 470.0
+    group:
+        day(0.55)
+        mould(1460.0, 160.0)
+        panel(120.0, 180.0, 900.0, 200.0, if fixed > 0.5: HANDLER_OK else: HANDLER_BAD, size=28.0)
+        wire(1460.0, 230.0, cx(x0, 28.0, 8), y0 - 6.0, beat(0), lit=1.0, bend=-60.0)
+        mark(x0, y0, 28.0, 0, 6, 4, sky_blue(), beat(1))
+        mould(gx, gy, ghost=true).opacity(beat(1))
+        ghost_hover(gx, gy - 70.0, "body: { name: string; price: number }", amount=beat(1))
+        if beat(2) > 0.0 && fixed < 0.5:
+            squiggle(cx(x0, 28.0, 7), ly(y0, 28.0, 1) + 36.0, 95.0)
+        peg(lerp(gx + 420.0, gx + 232.0, fixed), lerp(gy + 70.0, gy + 70.0, fixed), false, if fixed > 0.5: "price" else: "prise", color=if fixed > 0.5: cream() else: hex("#FFB3C0")).opacity(beat(2))
+        text("no slot called prise", size=22.0, weight=700.0, font=SANS, color=red()).translate(gx + 380.0, gy + 120.0).opacity(beat(2) * (1.0 - fixed))
+        note("2.3", "Job 2: the handler's type")
+
+# ---------------------------------------------------------------- 2.4
+
+fn s24() -> Child $ Drawing:
+    cross := beat(1)
+    drop := beat(2)
+    rename := beat(3)
+    cx0 := 1088.0
+    cy0 := code_y(160.0)
+    group:
+        day(0.55)
+        panel(80.0, 160.0, 760.0, 260.0, if rename > 0.5: RENAMED else: SCHEMA, file="server.ts", size=20.0)
+        mark(108.0, code_y(160.0, file="server.ts"), 20.0, 3, 4, 5, red(), rename)
+        gap_line(960.0, 160.0, 880.0)
+        panel(1060.0, 160.0, 800.0, 260.0, EDEN, file="web/cart.ts", size=18.0)
+        # only the ghost crosses
+        mould(lerp(260.0, 1300.0, cross), 520.0, ghost=true, second=if rename > 0.5: "cost" else: "price").opacity(cross)
+        trail(420.0, 600.0, 1300.0, 600.0, bend=-40.0, color=sky_blue(), amount=cross)
+        text("type only", size=22.0, weight=700.0, font=SANS, color=sky_blue()).translate(860.0, 480.0).opacity(cross * (1.0 - drop))
+        # api. autocomplete, from the same routes
+        routes := ["products", "cart", "orders", "me"]
+        for i in 0..4:
+            ry := code_y(160.0, file="web/cart.ts") + 4.5 * 27.0 + 40.0 + f64(i) * 44.0 * drop
+            rect(1440.0, ry, 220.0, 42.0, sky_blue().fade(if i == 0: 0.35 else: 0.15), radius=6.0).opacity(drop * (1.0 - rename))
+            text(routes[i], size=20.0, font=MONO, color=sky_blue()).translate(1456.0, ry + 9.0).opacity(drop * (1.0 - rename))
+        # after the rename, the client's price no longer fits
+        peg(1700.0, 640.0, false, "price", color=hex("#FFB3C0")).opacity(rename)
+        if rename > 0.3:
+            squiggle(cx(1088.0, 18.0, 15), ly(code_y(160.0, file="web/cart.ts"), 18.0, 5) + 22.0, 110.0)
+        note("2.4", "Job 3: the client, with Eden")
+
+# ---------------------------------------------------------------- 2.5
+
+fn s25() -> Child $ Drawing:
+    born := beat(0)
+    cross := beat(1)
+    split := beat(2)
+    group:
+        day(0.55)
+        seal(240.0, 240.0)
+        panel(120.0, 340.0, 700.0, 90.0, "return status(409, 'Out of stock')", size=20.0)
+        mould(160.0, 520.0)
+        gate(560.0, 660.0, 0.0)
+        gap_line(960.0, 160.0, 880.0)
+        codes := ["401", "409", "422"]
+        starts := [(300.0, 220.0), (620.0, 370.0), (600.0, 560.0)]
+        for i in 0..3:
+            let (fx, fy) = starts[i]
+            tx := lerp(fx, 1120.0 + f64(i) * 90.0, cross)
+            ty := lerp(fy, 230.0, cross)
+            bx := 1240.0 + f64(i) * 180.0
+            slip(lerp(tx, bx - 40.0, split), lerp(ty, 760.0, split), codes[i], kind=2).opacity(born)
+        ghost_hover(1080.0, 150.0, "error.status: 401 | 409 | 422", amount=cross)
+        panel(1080.0, 330.0, 760.0, 260.0, SWITCH, size=20.0).opacity(split)
+        fork(1420.0, 610.0, ["401", "409", "422", "default"], split).opacity(split)
+        note("2.5", "Errors are typed too")
+
+# ---------------------------------------------------------------- 2.6
+
+fn s26() -> Child $ Drawing:
+    press := beat(1)
+    lift := beat(2)
+    rows := [("GET", "/products"), ("POST", "/products"), ("POST", "/cart"), ("GET", "/orders"), ("GET", "/me")]
+    group:
+        day(0.45)
+        panel(100.0, 140.0, 520.0, 160.0, """new Elysia()
+  .use(openapi())
+  .post('/products', ...)""", size=22.0)
+        mark(128.0, code_y(140.0), 22.0, 1, 2, 15, gold(), beat(0))
+        wire(620.0, 210.0, 900.0, 300.0, beat(0), lit=1.0)
+        # the page
+        page := group:
+            rect(900.0, 260.0, 900.0, 620.0, hex("#FBF8F1"), radius=14.0)
+            rect(920.0, 280.0, 860.0, 40.0, hex("#E9E3D6"), radius=20.0)
+            text("localhost:3000/openapi", size=20.0, font=MONO, color=ink()).translate(944.0, 288.0)
+            for i in 0..rows.len():
+                let (m, p) = rows[i]
+                ry := 340.0 + f64(i) * 100.0
+                rect(920.0, ry, 860.0, 84.0, hex("#EFEAE0"), radius=10.0).opacity(lift)
+                rect(936.0, ry + 20.0, 90.0, 44.0, if m == "GET": sky_blue() else: gold(), radius=8.0).opacity(lift)
+                text(m, size=20.0, weight=800.0, font=MONO, color=ink()).translate(948.0, ry + 30.0).opacity(lift)
+                text(p, size=24.0, font=MONO, color=ink()).translate(1046.0, ry + 26.0).opacity(lift)
+        page.scale(lerp(0.96, 1.0, lift))
+        # the print: the mould and the red slips press down onto the page
+        mould(lerp(300.0, 1400.0, press), lerp(520.0, 430.0, press)).opacity(1.0 - 0.6 * lift)
+        slip(lerp(160.0, 1560.0, press), lerp(760.0, 620.0, press), "401", kind=2).opacity(1.0 - 0.3 * lift)
+        slip(lerp(260.0, 1640.0, press), lerp(800.0, 620.0, press), "409", kind=2).opacity(1.0 - 0.3 * lift)
+        slip(lerp(360.0, 1720.0, press), lerp(760.0, 620.0, press), "422", kind=2).opacity(1.0 - 0.3 * lift)
+        note("2.6", "Job 4: the docs")
+
+# ---------------------------------------------------------------- 2.7
+
+fn s27() -> Child $ Drawing:
+    fall := beat(1)
+    snap := beat(2)
+    mx := 300.0
+    my := 470.0
+    group:
+        day(0.55)
+        promises(250.0, [1.0, beat(3), 0.0], stars=[false, true, false], x0=1160.0, gap=250.0)
+        mould(mx, my)
+        place(120.0, 760.0, 240.0, 110.0, "validate", 1.0)
+        place(620.0, 420.0, 300.0, 120.0, "handler", 1.0)
+        place(680.0, 760.0, 240.0, 110.0, "docs", 1.0)
+        place(1380.0, 560.0, 420.0, 300.0, "client", 1.0)
+        gap_line(1200.0, 440.0, 880.0)
+        wire(mx + 40.0, my + 150.0, 240.0, 760.0, 1.0, lit=1.0)
+        wire(mx + 320.0, my + 20.0, 620.0, 470.0, 1.0, lit=1.0)
+        wire(mx + 200.0, my + 150.0, 800.0, 760.0, 1.0, lit=1.0)
+        wire(mx + 320.0, my + 110.0, lerp(1380.0, 1180.0, snap), 680.0, 1.0, lit=1.0 - snap)
+        if snap > 0.0:
+            wire(1220.0, 680.0, 1380.0, 680.0, 1.0, lit=0.0, color=soft())
+        ghost_hover(1400.0, 600.0, "401 | 409 | 422")
+        # a thrown error falls off every wire
+        text("throw new Error('db down')", size=20.0, font=MONO, color=red()).translate(640.0, 500.0).opacity(fall)
+        rect(760.0, lerp(540.0, 900.0, fall), 26.0, 26.0, red()).rotate(fall * 2.0, about=.None).opacity(fall)
+        stroke(Outline {}.move_to(560.0, 910.0).line_to(1100.0, 910.0), line(3.0), solid(red().fade(0.8 * fall)))
+        text("onError", size=20.0, weight=800.0, font=MONO, color=red()).translate(1110.0, 896.0).opacity(fall)
+        # the network fails: an undeclared 503 falls to default
+        slip(lerp(1240.0, 1420.0, snap), lerp(640.0, 790.0, span(5000, 5600)), "503", kind=3).opacity(snap)
+        text("default:", size=20.0, weight=700.0, font=MONO, color=cream()).translate(1560.0, 800.0).opacity(snap)
+        note("2.7", "Verdict: type-safe")
+
+pub fn all() -> List[fn() -> Child $ Drawing]:
+    [s21, s22, s23, s24, s25, s26, s27]

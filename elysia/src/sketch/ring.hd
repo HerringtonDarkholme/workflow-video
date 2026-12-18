@@ -1,0 +1,89 @@
+## "Run everywhere": the runtimes' logos on a ring around the Elysia mark,
+## after Elysia's own landing page. The ring spins; when the narration names
+## a runtime, the ring turns it to the front, lights it, and the same
+## Request slip goes in and the same Response comes out.
+
+use dep.nippo.{Child, Drawing, Frame, Outline, circle, ellipse, glow, group, hex, path, stroke, text}
+use super.world.{SANS, cream, dashed, gold, line, soft, solid, note}
+use super.kit.{beat, clock, lerp, slip, span}
+use super.logos.{Logos, ring_names}
+
+let TAU: f64 = 6.283185
+
+## A hexagon of radius `r` at (x, y), pointy at the top.
+fn hexagon(x: f64, y: f64, r: f64) -> Outline:
+    let mut o = Outline {}.move_to(x, y - r)
+    for k in 1..6:
+        a := TAU * f64(k) / 6.0
+        o = o.line_to(x + r * a.sin(), y - r * a.cos())
+    o.close()
+
+## One runtime on the ring: its hexagon, logo and name. `depth` is 0 at the
+## back and 1 at the front; `lit` lights it gold and lifts it.
+fn runtime(l: *Logos, i: usize, x: f64, y: f64, depth: f64, lit: f64) -> Child $ Drawing:
+    names := ring_names()
+    let (name, detail) = names[i]
+    s := lerp(0.62, 1.0, depth) * (1.0 + 0.4 * lit)
+    r := 46.0 * s
+    body := group:
+        path(hexagon(x, y, r), solid(hex("#1A1C28")))
+        stroke(hexagon(x, y, r), line(2.0 + 2.0 * lit), solid(soft().fade(0.5).mix(gold(), lit)))
+        l.ring[i].draw(width=60.0 * s).translate(x - 30.0 * s, y - 30.0 * s)
+        text(name, size=22.0 * s, weight=700.0, font=SANS, color=cream().mix(gold(), lit)).translate(x - f64(name.chars().count()) * 6.0 * s, y + r + 8.0)
+        if detail != "":
+            text(detail, size=16.0 * s, font=SANS, color=soft()).translate(x - f64(detail.chars().count()) * 4.2 * s, y + r + 36.0 * s)
+    body.look(glow(28.0 * lit, strength=0.8)).opacity(lerp(0.3, 1.0, depth))
+
+## The ring at angle `turn`: runtime `i` sits at angle turn + i·τ/n, and
+## angle 0 is the front, at the bottom middle. `lit(i)` says how lit each is.
+pub fn ring(l: *Logos, turn: f64, lits: List[f64], cx: f64 = 960.0, cy: f64 = 500.0, rx: f64 = 760.0, ry: f64 = 300.0) -> Child $ Drawing:
+    n := l.ring.len()
+    group:
+        stroke(ellipse(cx, cy, rx, ry), line(2.0), solid(soft().fade(0.35)))
+        # the back half, behind the mark
+        for i in 0..n:
+            a := turn + TAU * f64(i) / f64(n)
+            if a.cos() < 0.0:
+                runtime(l, i, cx + rx * a.sin(), cy + ry * a.cos(), (1.0 + a.cos()) / 2.0, lits[i])
+        # the Elysia mark, with its own tilted ring
+        stroke(ellipse(cx, cy, 150.0, 150.0), dashed(2.0), solid(soft().fade(0.5)))
+        l.elysia.draw(width=240.0).translate(cx - 120.0, cy - 128.0)
+        tilt := stroke(ellipse(0.0, 0.0, 330.0, 60.0), line(2.0), solid(hex("#B9B4E6").fade(0.8)))
+        tilt.rotate(-0.32 + 0.04 * (clock() * 0.001).sin(), about=.None).translate(cx, cy)
+        # the front half
+        for i in 0..n:
+            a := turn + TAU * f64(i) / f64(n)
+            if a.cos() >= 0.0:
+                runtime(l, i, cx + rx * a.sin(), cy + ry * a.cos(), (1.0 + a.cos()) / 2.0, lits[i])
+
+## How lit runtime `i` is: Bun on beat 1, Node.js on beat 2, Cloudflare
+## Workers on beat 3.
+fn lit(i: usize) -> f64 $ Frame:
+    match i:
+        0 => beat(1) * (1.0 - beat(2))
+        1 => beat(2) * (1.0 - beat(3))
+        3 => beat(3)
+        _ => 0.0
+
+## The same Request goes in from the front, and the same Response comes
+## back out, while the runtime at the front holds.
+fn exchange(at: i64) -> Child $ Drawing:
+    go := span(at, at + 600)
+    back := span(at + 700, at + 1300)
+    group:
+        slip(900.0, lerp(860.0, 690.0, go), "Request").opacity(go * (1.0 - span(at + 600, at + 700)))
+        slip(890.0, lerp(690.0, 860.0, back), "Response", kind=1).opacity(span(at + 600, at + 700) * (1.0 - span(at + 1300, at + 1400)))
+
+pub fn anywhere(l: *Logos) -> Child $ Drawing:
+    free := -2.6 + clock() * 0.0005
+    step := TAU / 14.0
+    settled := lerp(lerp(0.0, -step, beat(2)), -3.0 * step, beat(3))
+    turn := lerp(free, settled, beat(1))
+    lits := [for i in 0..14 => lit(i)]
+    group:
+        circle(960.0, 500.0, 900.0, hex("#151827"))
+        ring(l, turn, lits.clone()).opacity(beat(0))
+        exchange(2900)
+        exchange(4900)
+        exchange(6900)
+        note("R2", "Runs anywhere")

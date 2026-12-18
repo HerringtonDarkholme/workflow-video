@@ -1,0 +1,1292 @@
+## Act 1, Ergonomic, second half: derive, the bad actor, plugins and
+## scopes, macros, the rule of thumb, the verdict (el-014 to el-017).
+##
+## Shared elements (anchors), so each cut is a view transition:
+##
+## | anchor | what | scenes |
+## | --- | --- | --- |
+## | "title" | the heading | all |
+## | "track" | the lifecycle track (act1a's box) | 1.6 → 1.7 ↔ 1.7b |
+## | "code" | the derive card, then the auth plugin's card | 1.6 → 1.7 ↔ 1.7b → 1.8a → 1.8 |
+## | "gate", "derive_hook" | validate's barrier, derive's hook | 1.7 ↔ 1.7b |
+## | "fence" | the plugin's balustrade | 1.8a → 1.8 |
+## | "app" | the app that uses the plugin: a chip, then index.ts | 1.8a → 1.8 |
+## | "routes" | the routes card | 1.9a → 1.9 |
+## | "check" | the login check, pasted, then wrapped as a macro | 1.9a → 1.9 |
+## | "seal" | the macro's seal | 1.9 → 1.10 ↔ 1.10a |
+## | "hook", "fence" | the act's objects in the verdict and the rule | 1.10 ↔ 1.10a |
+
+use dep.nippo.{Child, Color, Drawing, Frame, Outline, Point, blur, circle, ellipse, glow, group, hex, linear, path, rect, rounded_rect, stroke, text}
+use super.look.{
+    M,
+    MONO,
+    SANS,
+    SERIF,
+    W,
+    Icon,
+    bar,
+    blue,
+    blue_soft,
+    body,
+    card,
+    chip,
+    chip_c,
+    chip_h,
+    chip_w,
+    clamp01,
+    code_card,
+    code_top,
+    cream,
+    cream_edge,
+    cross,
+    dashed,
+    ease,
+    gold,
+    gold_soft,
+    hair,
+    ink,
+    lerp,
+    lilac,
+    lines,
+    line,
+    ly,
+    mark,
+    mint,
+    mint_soft,
+    muted,
+    out,
+    page,
+    red,
+    rose,
+    secs,
+    settle,
+    shadow,
+    solid,
+    src,
+    text_at,
+    text_c,
+    tick,
+    typed,
+}
+use super.kit.{ERR, REQ, RES, SLOT, along, barrier, fence, hook, promises, seal, slip, slip_w, slot_c, slot_x, track, tray, tray_w, TRAY_H, TSTEP, sx}
+use super.act1a.{TRACK_Y, title, title_area, track_area}
+use super.sc.{Area, Scene, Sc, area}
+
+# ---------------------------------------------------------------- small helpers
+
+## The fractional part of x.
+fn frac(x: f64) -> f64:
+    x - x.floor()
+
+## 0 → 1 → 0 over x in [0, 1].
+fn bump(x: f64) -> f64:
+    if x <= 0.0 || x >= 1.0: 0.0 else: (3.14159265 * x).sin()
+
+## A recessed bay, like the tray's: a soft gradient well with an inner
+## shadow and a rim. `warm` tints it gold, `edge` colours its rim.
+fn bay(x: f64, y: f64, w: f64, h: f64, r: f64 = 12.0, warm: f64 = 0.0, edge: Color = hair()) -> Child $ Drawing:
+    o := rounded_rect(x, y, w, h, radius=r)
+    top := hex("#ECE9F3").mix(hex("#F6E3B4"), warm)
+    bottom := hex("#F8F7FB").mix(hex("#FBF1D8"), warm)
+    group:
+        path(o.clone(), linear(0.0, y, 0.0, y + h, [top, bottom]))
+        stroke(rounded_rect(x + 1.0, y + 1.5, w - 2.0, h - 2.0, radius=r - 1.0), line(2.0), solid(hex("#2A2140").fade(0.07))).look(blur(1.5)).clip_path(o.clone())
+        stroke(o.clone(), line(1.2), solid(edge))
+
+## The shopper the derive finds: a cream ticket, "Ada (#17)", with a
+## perforated inner edge.
+fn shopper_card(x: f64, y: f64, amount: f64 = 1.0, k: f64 = 1.0) -> Child $ Drawing:
+    w := 240.0 * k
+    h := 60.0 * k
+    o := rounded_rect(x, y, w, h, radius=9.0 * k)
+    shown := group:
+        rect(x, y + 3.0, w, h, hex("#4B3F7A").fade(0.10), radius=9.0 * k).look(blur(7.0))
+        path(o.clone(), linear(0.0, y, 0.0, y + h, [hex("#FFF9EC"), cream()]))
+        stroke(rounded_rect(x + 1.2, y + 1.2, w - 2.4, h - 2.4, radius=8.0 * k), line(1.2), solid(Color::white().fade(0.85)))
+        stroke(o.clone(), line(1.3), solid(cream_edge()))
+        stroke(rounded_rect(x + 6.0 * k, y + 6.0 * k, w - 12.0 * k, h - 12.0 * k, radius=5.0 * k), dashed(1.2, on=5.0, off=4.0), solid(cream_edge().fade(0.8)))
+        text_c("Ada (#17)", x + w / 2.0, y + h / 2.0, size=28.0 * k, weight=600.0, font=MONO, color=ink())
+    shown.opacity(amount)
+
+## A short sans caption on a chip, rising in.
+fn caption(words: string, x: f64, y: f64, amount: f64, color: Color = body(), size: f64 = 26.0) -> Child $ Drawing:
+    chip(x, y, words, color=color, size=size).translate(0.0, 10.0 * (1.0 - amount)).opacity(amount)
+
+## A caption centred on x.
+fn caption_c(words: string, x: f64, y: f64, amount: f64, color: Color = body(), size: f64 = 26.0) -> Child $ Drawing:
+    caption(words, x - chip_w(words, size=size) / 2.0, y, amount, color=color, size=size)
+
+## A word struck out in red as it lands: what Elysia doesn't make you write.
+fn struck(words: string, x: f64, y: f64, amount: f64, strike: f64, size: f64 = 30.0) -> Child $ Drawing:
+    chip(x, y, words, color=body(), size=size, icon=if strike > 0.5: Icon.Cross else: Icon.Plain, strike=strike).translate(0.0, 14.0 * (1.0 - amount)).opacity(amount)
+
+# ---------------------------------------------------------------- 1.7 derive
+
+DERIVE := """.derive(({ headers }) => ({
+  shopper: findShopper(headers.authorization)
+}))"""
+
+## The derive card sits where 1.6's hook card was, grown so its code reads
+## on a phone, so the code changes in place.
+let DX: f64 = 810.0
+let DY: f64 = 196.0
+let DW: f64 = 1000.0
+let DH: f64 = 213.0
+let DS: f64 = 34.0
+
+fn derive_area() -> Area:
+    area(DX, DY, DW, DH)
+
+# 1.6's hook, which the derive card replaces.
+HOOK := """.onAfterHandle(({ set }) => {
+  set.headers['x-store'] = 'elysia'
+})"""
+
+## The derive card: 1.6's hook code stays, dimmed, until derive types in.
+fn derive_card(typing: f64) -> Child $ Drawing:
+    top := code_top(DY)
+    group:
+        card(DX, DY, DW, DH)
+        src(DX + 32.0, top, HOOK, size=DS).opacity(0.5 * (1.0 - clamp01(typing * 4.0)))
+        src(DX + 32.0, top, typed(DERIVE, typing), size=DS)
+
+## Validate's barrier, just before the station.
+let GATE_X: f64 = 735.0
+
+fn gate_area() -> Area:
+    area(GATE_X - 25.0, TRACK_Y - 90.0, 160.0, 95.0)
+
+fn gate(sc: &Sc, open: f64, amount: f64) -> Child $ Drawing:
+    sc.el("gate", gate_area(), barrier(sc.p, GATE_X, TRACK_Y + 4.0, h=86.0, arm=118.0, open=open, amount=amount))
+
+## Derive's hook on beforeHandle, on a thread short enough to hang below
+## the code card.
+fn dhook_x() -> f64:
+    sx(4.0) - 4.0
+
+let DTHREAD: f64 = 100.0
+
+fn dhook_area() -> Area:
+    area(dhook_x() - 20.0, TRACK_Y - 220.0, 60.0, 200.0)
+
+## The context tray, small, under the track; derive adds a slot at its end.
+let TK: f64 = 1.0
+let TX7: f64 = 170.0
+let TY7: f64 = 760.0
+
+fn tray7_area() -> Area:
+    area(TX7, TY7, tray_w() * TK, TRAY_H * TK)
+
+## Where a point of the full-size tray drawn at (TX7, TY7) lands, scaled.
+fn tk(x: f64, y: f64) -> (f64, f64):
+    (TX7 + (x - TX7) * TK, TY7 + (y - TY7) * TK)
+
+## The new slot's box, after the tray.
+fn pod_x() -> f64:
+    TX7 + tray_w() * TK + 14.0
+
+fn pod(grow: f64, filled: f64, glow_amount: f64) -> Child $ Drawing:
+    x := pod_x()
+    w := 250.0 * out(grow)
+    h := TRAY_H * TK
+    shown := group:
+        shadow(x, TY7, w, h, r=18.0, amount=grow)
+        card(x, TY7, w, h, r=18.0)
+        stroke(rounded_rect(x, TY7, w, h, radius=18.0), line(1.6), solid(gold().fade(0.55 * glow_amount)))
+        bay(x + 14.0, TY7 + 13.0, w - 28.0, 66.0, r=10.0, warm=0.5 + 0.5 * glow_amount, edge=gold().fade(0.35 + 0.4 * (1.0 - filled)))
+        text_c("shopper", x + w / 2.0, TY7 + 13.0 + 66.0 + (h - 13.0 - 66.0) / 2.0, size=24.0, weight=700.0, font=MONO, color=gold().mix(ink(), 0.35))
+    shown.opacity(clamp01(grow * 3.0))
+
+let SLIP7_W: f64 = 418.0
+
+## The slip riding the track on the way back to derive: (x of its left end, opacity).
+fn ride7(sc: &Sc) -> f64 $ Frame:
+    a := out(sc.b(5, d=200.0, len=1500.0))
+    c := ease(sc.b(10, len=2400.0))
+    stop := dhook_x() - SLIP7_W - 12.0
+    if c > 0.0: lerp(stop, sx(8.0) + 60.0, c) else: lerp(sx(0.0) - SLIP7_W - 60.0, stop, a)
+
+## The request's slip in 1.7, and its width.
+fn slip7(x: f64, amount: f64) -> Child $ Drawing:
+    slip(x, TRACK_Y - 132.0, "GET /orders", extra=["authorization: Bearer ada"], size=28.0, amount=amount)
+
+## The x-store hook 1.6 hung on afterHandle: it stays where it was.
+fn store_hook(sc: &Sc) -> Child $ Drawing:
+    hook(sc.p, sx(6.0), TRACK_Y - 22.0, h=96.0, thread=170.0)
+
+## Beats (el-014). First visit: 0 the track and the x-store hook stay from
+## 1.6; 1 "context" the tray rises; 2 "derive" the card types in where the
+## hook card was; 3 "runs" derive's hook flies to beforeHandle; 4
+## "validation" validate's gate rises and an arrow says "right after".
+## Then 1.7b. Back: 5 "back" a request rides in, the gate lifts, it stops
+## at the hook; 6 "reads" a beam reads the headers slot; 7 "looks" the
+## shopper is found; 8 "now" a new slot grows on the tray and takes it; 9
+## "typed" its type hovers; 10 "every" the request rides on, and every
+## station downstream gets shopper.
+pub fn derive() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        y := TRACK_Y
+        top := code_top(DY)
+        fly := out(sc.b(3, len=1100.0))
+        hx := lerp(DX + 40.0, dhook_x(), fly)
+        hy := lerp(top + 40.0, y - 22.0, fly)
+        sx0 := ride7(&sc)
+        passing := clamp01(1.0 - ((sx0 + SLIP7_W - 60.0) - GATE_X).abs() / 260.0)
+        read := sc.b(6, len=500.0) * (1.0 - sc.b(8, len=400.0))
+        let (hdx, hdy) = slot_c(TX7, TY7, 2)
+        let (bx, by) = tk(hdx, hdy)
+        let (hsx, hsy) = tk(slot_x(TX7, 2), TY7 + 16.0)
+        found := settle(sc.b(7, len=700.0))
+        drop := ease(sc.b(8, d=350.0, len=900.0))
+        cx0 := dhook_x() + 40.0
+        cy0 := y - 172.0
+        px := pod_x() + 5.0
+        cardx := lerp(cx0, px, drop)
+        cardy := lerp(cy0, TY7 + 16.0, drop) - 60.0 * (4.0 * drop * (1.0 - drop))
+        ck := lerp(1.0, 0.96, drop)
+        swing := 0.12 * bump(sc.lin(6, len=900.0)) * (sc.t() / 140.0).sin()
+        head := sx0 + SLIP7_W - 40.0
+        lit := if sc.on(5): ((head - sx(0.0)) / TSTEP).min(8.0) else: -1.0
+        group:
+            title(&sc, "Your own data: derive")
+            sc.el("track", track_area(), track(y, lit=lit))
+            # the card is drawn over the x-store hook's thread, which hangs from it
+            store_hook(&sc)
+            sc.el("code", derive_area(), derive_card(sc.b(2, len=900.0)))
+            mark(DX + 32.0, top, DS, 0, 0, 7, gold(), sc.b(3) * (1.0 - sc.b(5)))
+            mark(DX + 32.0, top, DS, 1, 2, 43, gold(), sc.b(7) * (1.0 - sc.b(9)))
+            # the tray of the context
+            sc.el("tray", tray7_area(), tray(TX7, TY7).translate(0.0, 30.0 * (1.0 - sc.b(1))).opacity(sc.b(1)))
+            # validate's gate: right after it, derive
+            gate(&sc, (if sc.on(5): ease(passing * 1.6) else: 0.0), sc.b(4, len=600.0))
+            arc_after(sc.b(4, d=300.0, len=700.0) * (1.0 - sc.b(5, len=400.0)))
+            sc.el("derive_hook", dhook_area(), hook(sc.p, hx, hy, h=96.0, thread=DTHREAD * fly, swing=swing, amount=sc.b(3, len=250.0)))
+            # the request, back from 1.7b
+            if sc.on(5):
+                slip7(sx0, sc.b(5, len=300.0) * (1.0 - sc.b(10, d=1900.0, len=400.0)))
+                tick(sx(3.0) + 40.0, y + 100.0, 18.0, t=sc.b(5, d=1100.0, len=400.0)).opacity(sc.b(5, d=1100.0, len=300.0) * (1.0 - sc.b(10, len=400.0)))
+            # reading the headers slot
+            beam(dhook_x() + 10.0, y + 10.0, bx, by, read)
+            stroke(rounded_rect(hsx, hsy, SLOT * TK, 80.0 * TK, radius=10.0), line(2.6), solid(gold().fade(read)))
+            # the shopper, found, then dropped into the new slot
+            pod(sc.b(8, len=600.0), drop, bump(sc.lin(8, d=1000.0, len=900.0)))
+            shopper_card(cardx, cardy, amount=found, k=ck)
+            caption("found by findShopper", cx0 + 260.0, cy0 + 6.0, sc.b(7, d=200.0) * (1.0 - sc.b(8, len=400.0)), color=gold().mix(ink(), 0.3))
+            # its type, and every handler downstream
+            type_hover(pod_x() - 172.0, TY7 + TRAY_H + 24.0, sc.b(9, len=600.0))
+            for i in 0..4:
+                k := 5 + i
+                downstream(sx(f64(k)), y + 64.0, sc.b(10, d=500.0 + 420.0 * f64(i), len=450.0))
+    Scene {
+        name: "1.7 derive",
+        anchors: [("title", title_area()), ("track", track_area()), ("code", derive_area()), ("gate", gate_area()), ("derive_hook", dhook_area()), ("tray", tray7_area())],
+        draw,
+    }
+
+## "Right after validate": a gold arc from validate to the hook, with a note.
+fn arc_after(amount: f64) -> Child $ Drawing:
+    y := TRACK_Y
+    shown := group:
+        stroke(Outline {}.move_to(sx(3.0) + 8.0, y - 28.0).quad_to((sx(3.0) + dhook_x()) / 2.0, y - 120.0, dhook_x() - 6.0, y - 40.0).trimmed(amount), line(2.2), solid(gold()))
+        caption_c("runs right after validate", sx(3.5) - 60.0, y - 182.0, amount, color=gold().mix(ink(), 0.35))
+    shown.opacity(clamp01(amount * 2.0))
+
+## A gold beam from the hook down to a slot, with a bead running along it.
+fn beam(x1: f64, y1: f64, x2: f64, y2: f64, amount: f64) -> Child $ Drawing:
+    o := Outline {}.move_to(x1, y1).quad_to((x1 + x2) / 2.0 + 60.0, (y1 + y2) / 2.0, x2, y2 - 30.0)
+    u := frac(secs() * 1.4)
+    let (bx, by) = along(x1, y1, x2, y2 - 30.0, 0.0, u)
+    shown := group:
+        stroke(o.trimmed(clamp01(amount * 1.4)), dashed(2.2, on=6.0, off=6.0), solid(gold()))
+        circle(bx + 30.0 * 4.0 * u * (1.0 - u), by, 6.0, gold()).look(glow(10.0, strength=0.9))
+    shown.opacity(amount)
+
+## The type of the new slot: shopper is a Shopper, or null.
+fn type_hover(x: f64, y: f64, amount: f64) -> Child $ Drawing:
+    words := "shopper: Shopper | null"
+    shown := group:
+        stroke(Outline {}.move_to(pod_x() + 125.0, TY7 + TRAY_H * TK).line_to(pod_x() + 125.0, y), dashed(1.4, on=4.0, off=4.0), solid(blue()))
+        chip(x, y, words, color=blue(), size=28.0, font=MONO)
+    shown.translate(0.0, 12.0 * (1.0 - amount)).opacity(amount)
+
+## A small blue tag over a station downstream: shopper is there, typed.
+fn downstream(x: f64, y: f64, amount: f64) -> Child $ Drawing:
+    shown := group:
+        stroke(Outline {}.move_to(x, y).line_to(x, TRACK_Y + 16.0), dashed(1.2, on=3.0, off=3.0), solid(blue().fade(0.6)))
+        chip_c(x, y + chip_h(24.0) / 2.0, "shopper", color=blue(), size=24.0, font=MONO)
+    shown.translate(0.0, -10.0 * (1.0 - amount)).opacity(amount)
+
+# ---------------------------------------------------------------- 1.7b The bad actor
+
+## The derive card stays where it is, dimmed, while the bad actor plays:
+## shrunk, its code would be too small to read on a phone.
+fn small_code_area() -> Area:
+    derive_area()
+
+## Where the junk hits: the shield in front of the gate.
+let SHIELD_X: f64 = 640.0
+
+fn shield_y() -> f64:
+    TRACK_Y - 72.0
+
+fn junk() -> List[string]:
+    ["price: \"free\"", "<script>", "'; DROP TABLE", "10 MB of ???"]
+
+## Beats (el-014, inside 1.7): 0 "say" the ghost floats in holding its
+## junk; 1 "lobs" it fans the junk out, menacing; 2 "route" the schema's
+## shield rises in front of the gate; 3 "junk" each slip is thrown, hits
+## the shield, flashes 422 and tumbles away; 4 "never" derive's hook and
+## the handler stay clean; 5 "nice" the ghost frowns, sweats and shrinks
+## away off the left edge.
+pub fn bad_actor() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        t := sc.t()
+        y := TRACK_Y
+        come := out(sc.b(0, len=1400.0))
+        leave := ease(sc.b(5, d=1300.0, len=1600.0))
+        mood := sc.b(5, len=600.0)
+        gx := lerp(-220.0, 205.0, come) + lerp(0.0, -480.0, leave)
+        gy := 330.0 + 12.0 * (t / 520.0).sin() + 50.0 * leave
+        gs := lerp(1.0, 0.45, leave)
+        spread := sc.b(1, len=900.0)
+        hits := hit_glow(&sc)
+        clean := sc.b(4, len=700.0)
+        items := junk()
+        group:
+            title(&sc, "A bad actor")
+            sc.el("track", track_area(), track(y, lit=-1.0))
+            store_hook(&sc)
+            sc.el("code", small_code_area(), derive_card(1.0).opacity(lerp(1.0, 0.45, sc.b(0, len=600.0))))
+            gate(&sc, 0.0, 1.0)
+            sc.el("derive_hook", dhook_area(), hook(sc.p, dhook_x(), y - 22.0, h=96.0, thread=DTHREAD))
+            # derive and the handler, untouched
+            path(ellipse(dhook_x() + 6.0, y - 70.0, 70.0 * clean, 70.0 * clean), solid(mint_soft().fade(0.55 * clean))).look(glow(24.0, strength=0.6))
+            tick(dhook_x() + 50.0, y - 150.0, 16.0, t=clean).opacity(clean)
+            tick(sx(5.0), y - 50.0, 16.0, t=sc.b(4, d=250.0, len=700.0)).opacity(sc.b(4, d=250.0, len=500.0))
+            caption_c("never reaches derive, or your handler", sx(4.5) + 60.0, y + 70.0, sc.b(4, d=400.0), color=mint().mix(ink(), 0.35))
+            # the schema's shield
+            shield(SHIELD_X, shield_y(), sc.b(2, len=800.0), hits)
+            caption_c("the route's schema", SHIELD_X - 60.0, TRACK_Y + 70.0, sc.b(2, d=300.0, len=600.0), color=gold().mix(ink(), 0.35))
+            # the junk: held, fanned, thrown, bounced
+            for i in 0..4:
+                junk_slip(&sc, i64(i), items[i].clone(), gx, gy, gs, spread, leave)
+            ghost_actor(gx, gy, gs, mood, t, come)
+            dots(gx + 60.0 * gs, gy - 150.0 * gs, sc.b(5, d=500.0, len=400.0) * (1.0 - leave))
+    Scene {
+        name: "1.7b The bad actor",
+        anchors: [("title", title_area()), ("track", track_area()), ("code", small_code_area()), ("gate", gate_area()), ("derive_hook", dhook_area())],
+        draw,
+    }
+
+## When junk slip `i` is thrown: ms into the scene.
+fn throw_at(sc: &Sc, i: i64) -> f64:
+    sc.at(3) + 200.0 + 420.0 * f64(i)
+
+let FLIGHT: f64 = 520.0
+let TUMBLE: f64 = 1100.0
+
+## How hard the shield is being hit, 0 → 1, for its pulse.
+fn hit_glow(sc: &Sc) -> f64 $ Frame:
+    let mut g = 0.0
+    for i in 0..4:
+        u := (sc.t() - throw_at(sc, i64(i)) - FLIGHT) / 380.0
+        g = g.max(bump(u))
+    g
+
+## One junk slip: in the ghost's hand, fanned out, then thrown at the
+## shield, where it flashes 422 and tumbles away.
+fn junk_slip(sc: &Sc, i: i64, words: string, gx: f64, gy: f64, gs: f64, spread: f64, leave: f64) -> Child $ Drawing:
+    t := sc.t()
+    fi := f64(i)
+    wob := 0.05 * (t / 230.0 + fi * 1.7).sin()
+    hx := gx + (60.0 + 10.0 * fi + 70.0 * spread) * gs
+    hy := gy + (-120.0 + 64.0 * fi - 18.0 * spread * (1.5 - fi)) * gs
+    turn := (-0.16 + 0.08 * fi) * (1.0 - 0.4 * spread) + wob
+    f := clamp01((t - throw_at(sc, i)) / FLIGHT)
+    g := clamp01((t - throw_at(sc, i) - FLIGHT) / TUMBLE)
+    w := slip_w(words, size=28.0)
+    tx := SHIELD_X - 66.0 - w
+    ty := shield_y() - 40.0 + 14.0 * fi
+    let (fx, fy) = along(hx, hy, tx, ty, -90.0, out(f))
+    bx := fx - 260.0 * g
+    by := fy - 120.0 * g + 520.0 * g * g
+    x := if f < 1.0: fx else: bx
+    yy := if f < 1.0: fy else: by
+    spin := turn + (if f < 1.0: 0.6 * f else: 0.6 - 3.2 * g)
+    held := if f > 0.0: 1.0 else: 1.0 - leave
+    group:
+        slip(x, yy, words, kind=REQ, size=28.0, turn=spin, amount=(1.0 - g) * held)
+        if f >= 1.0:
+            flash422(SHIELD_X - 100.0 + 22.0 * fi, shield_y() - 130.0 - 50.0 * g, bump(g * 1.3))
+
+## A red 422 that flashes where junk hits.
+fn flash422(x: f64, y: f64, amount: f64) -> Child $ Drawing:
+    shown := chip_c(x + 46.0, y + 23.0, "422", color=red(), size=28.0, font=MONO, weight=800.0, icon=Icon.Cross)
+    shown.scale(lerp(0.7, 1.0, amount), about=.Some(Point { x: x + 46.0, y: y + 23.0 })).opacity(amount)
+
+## The schema's shield, gold, in front of the gate; it pulses when hit.
+fn shield(x: f64, y: f64, amount: f64, hit: f64) -> Child $ Drawing:
+    w := 58.0
+    o := Outline {}.move_to(x - w, y - 58.0)
+        .quad_to(x, y - 74.0, x + w, y - 58.0)
+        .line_to(x + w, y - 4.0)
+        .quad_to(x + w, y + 42.0, x, y + 66.0)
+        .quad_to(x - w, y + 42.0, x - w, y - 4.0)
+        .close()
+    inner := Outline {}.move_to(x - w + 9.0, y - 50.0)
+        .quad_to(x, y - 63.0, x + w - 9.0, y - 50.0)
+        .line_to(x + w - 9.0, y - 6.0)
+        .quad_to(x + w - 9.0, y + 33.0, x, y + 54.0)
+        .quad_to(x - w + 9.0, y + 33.0, x - w + 9.0, y - 6.0)
+        .close()
+    shown := group:
+        path(o.clone(), solid(gold_soft())).look(glow(14.0 + 26.0 * hit, strength=0.5 + 0.5 * hit))
+        stroke(o.clone(), line(3.0), solid(gold()))
+        stroke(inner.clone(), line(1.4), solid(gold().fade(0.6)))
+        stroke(Outline {}.move_to(x - 20.0, y + 2.0).line_to(x - 5.0, y + 18.0).line_to(x + 22.0, y - 16.0), line(5.0), solid(gold().mix(ink(), 0.25)))
+    k := settle(amount) * (1.0 + 0.1 * hit)
+    shown.scale(k.max(0.001), about=.Some(Point { x, y })).opacity(clamp01(amount * 2.0))
+
+## The bad actor: a purple ghost, scowling, then frowning and sweating as
+## `mood` goes 0 → 1. Centred on (x, y), `s` its scale.
+fn ghost_actor(x: f64, y: f64, s: f64, mood: f64, t: f64, amount: f64) -> Child $ Drawing:
+    r := 72.0 * s
+    bottom := y + 96.0 * s
+    wav := 7.0 * s * (t / 170.0).sin()
+    dip := 22.0 * s
+    body_o := Outline {}.move_to(x - r, y)
+        .cubic_to(x - r, y - r * 1.36, x + r, y - r * 1.36, x + r, y)
+        .line_to(x + r, bottom)
+        .quad_to(x + r * 0.75, bottom - dip + wav, x + r * 0.5, bottom)
+        .quad_to(x + r * 0.25, bottom - dip - wav, x, bottom)
+        .quad_to(x - r * 0.25, bottom - dip + wav, x - r * 0.5, bottom)
+        .quad_to(x - r * 0.75, bottom - dip - wav, x - r, bottom)
+        .close()
+    fill := hex("#A08BE6")
+    edge := hex("#6B55B8")
+    # eyes look at the gate, then down
+    look_x := 4.0 * s * (1.0 - mood)
+    look_y := 5.0 * s * mood
+    ey := y - r * 0.12
+    # brows: inner ends low (a scowl), then high (worry)
+    inner := y - r * lerp(0.28, 0.56, mood)
+    outer := y - r * lerp(0.46, 0.34, mood)
+    my := y + r * 0.36
+    wobble := 4.0 * s * mood * (t / 55.0).sin()
+    mouth := Outline {}.move_to(x - 17.0 * s, my + 6.0 * s)
+        .quad_to(x - 8.0 * s, my - 8.0 * s + wobble, x, my - 2.0 * s)
+        .quad_to(x + 8.0 * s, my - 8.0 * s - wobble, x + 17.0 * s, my + 6.0 * s)
+    shown := group:
+        path(ellipse(x, bottom + 26.0 * s, r * 0.9, 9.0 * s), solid(hex("#4B3F7A").fade(0.10)))
+        path(body_o.clone(), solid(fill.fade(0.9)))
+        stroke(body_o.clone(), line(2.4 * s), solid(edge))
+        path(ellipse(x - r * 0.42, y - r * 0.62, r * 0.2, r * 0.13), solid(Color::white().fade(0.45)))
+        # the arm that throws
+        path(ellipse(x + r * 1.0, y + r * 0.3, 18.0 * s, 12.0 * s), solid(fill))
+        stroke(ellipse(x + r * 1.0, y + r * 0.3, 18.0 * s, 12.0 * s), line(2.0 * s), solid(edge))
+        for side in 0..2:
+            d := if side == 0: -1.0 else: 1.0
+            ex := x + d * r * 0.34
+            path(ellipse(ex, ey, 14.0 * s, 16.0 * s), solid(Color::white()))
+            circle(ex + look_x, ey + look_y + 2.0 * s, 6.5 * s, ink())
+            stroke(Outline {}.move_to(ex + d * 18.0 * s, outer).line_to(ex - d * 10.0 * s, inner), line(3.6 * s), solid(edge))
+        stroke(mouth.clone(), line(3.0 * s), solid(edge))
+        # cheeks of embarrassment
+        path(ellipse(x - r * 0.55, y + r * 0.22, 10.0 * s, 6.0 * s), solid(rose().fade(0.35 * mood)))
+        path(ellipse(x + r * 0.55, y + r * 0.22, 10.0 * s, 6.0 * s), solid(rose().fade(0.35 * mood)))
+        # a sweat drop
+        drop(x + r * 0.82, y - r * 0.7 + 10.0 * s * mood, s, mood)
+    shown.opacity(amount)
+
+fn drop(x: f64, y: f64, s: f64, amount: f64) -> Child $ Drawing:
+    o := Outline {}.move_to(x, y - 14.0 * s)
+        .quad_to(x + 11.0 * s, y + 2.0 * s, x + 7.0 * s, y + 8.0 * s)
+        .quad_to(x, y + 14.0 * s, x - 7.0 * s, y + 8.0 * s)
+        .quad_to(x - 11.0 * s, y + 2.0 * s, x, y - 14.0 * s)
+        .close()
+    shown := group:
+        path(o.clone(), solid(blue_soft()))
+        stroke(o.clone(), line(1.6 * s), solid(blue()))
+    shown.opacity(amount)
+
+## A thought bubble: "...".
+fn dots(x: f64, y: f64, amount: f64) -> Child $ Drawing:
+    shown := group:
+        rect(x, y - 41.0, 84.0, 44.0, hex("#4B3F7A").fade(0.09), radius=22.0).look(blur(7.0))
+        path(rounded_rect(x, y - 44.0, 84.0, 44.0, radius=22.0), linear(0.0, y - 44.0, 0.0, y, [Color::white(), hex("#F4F2F9")]))
+        stroke(rounded_rect(x, y - 44.0, 84.0, 44.0, radius=22.0), line(1.3), solid(hair()))
+        circle(x - 4.0, y + 8.0, 6.0, Color::white())
+        stroke(ellipse(x - 4.0, y + 8.0, 6.0, 6.0), line(1.2), solid(hair()))
+        for i in 0..3:
+            circle(x + 22.0 + 20.0 * f64(i), y - 22.0, 4.5, muted())
+    shown.opacity(amount)
+
+# ---------------------------------------------------------------- 1.8a and 1.8: the plugin
+
+# The auth code, growing in the app.
+GROW := """.derive(({ headers }) => ({
+  shopper: findShopper(headers.authorization)
+}))
+.post('/login', ({ body }) => signIn(body))
+.post('/logout', ({ cookie }) => signOut(cookie))"""
+
+# The same code as a plugin: just another Elysia app.
+PLUG := """export const auth = new Elysia({ name: 'auth' })
+  .derive(({ headers }) => ({
+    shopper: findShopper(headers.authorization)
+  }))
+  .post('/login', ({ body }) => signIn(body))"""
+
+LOCAL := """export const auth = new Elysia({ name: 'auth' })
+  .derive(({ headers }) => ({
+    shopper: findShopper(headers.authorization)
+  }))"""
+
+SCOPED := """export const auth = new Elysia({ name: 'auth' })
+  .derive('plugin', ({ headers }) => ({
+    shopper: findShopper(headers.authorization)
+  }))"""
+
+APP := """import { auth } from './auth'
+new Elysia()
+  .use(auth)
+  .get('/me', ({ shopper }) => shopper)"""
+
+APP2 := """import { auth } from './auth'
+new Elysia()
+  .use(auth)
+  .use(auth)
+  .get('/me', ({ shopper }) => shopper)"""
+
+## The plugin's card, standing in its balustrade: wide, so its 49-column
+## lines read at CODE size.
+let AX: f64 = 110.0
+let AY: f64 = 180.0
+let AW: f64 = 1080.0
+let AH: f64 = 399.0
+let AS: f64 = 34.0
+
+fn auth_area() -> Area:
+    area(AX, AY, AW, AH)
+
+## The balustrade around it.
+let FX: f64 = 650.0
+let FW: f64 = 1240.0
+
+fn fh() -> f64:
+    FW * 449.0 / 1282.0
+
+## The front rail starts just under the card's fifth line of code.
+fn ftop() -> f64:
+    code_top(AY, file="auth.ts") + 5.0 * AS * 1.5 + 2.0 - 0.52 * fh()
+
+fn fence_area() -> Area:
+    area(FX - FW / 2.0, ftop(), FW, fh())
+
+## The ring in two halves, so the card stands inside it: the back rail
+## behind the card, the front rail in front.
+fn ring(sc: &Sc, front: bool, glow_amount: f64, amount: f64) -> Child $ Drawing:
+    h := fh()
+    cut := ftop() + 0.52 * h
+    drawn := fence(sc.p, FX, ftop() + h / 2.0, FW, glow_amount=glow_amount, amount=amount)
+    clip := if front: rounded_rect(FX - FW, cut, FW * 2.0, h + 200.0) else: rounded_rect(FX - FW, ftop() - 200.0, FW * 2.0, cut - ftop() + 200.0)
+    risen := drawn.clip_path(clip).translate(0.0, 50.0 * (1.0 - amount))
+    sc.el("fence", fence_area(), risen)
+
+## The plugin's card: code `a`, then `b` as `swap` goes 0 → 1, in file `file`.
+fn auth_card(a: string, b: string, swap: f64, file: string) -> Child $ Drawing:
+    top := code_top(AY, file="auth.ts")
+    cx0 := AX + 32.0
+    group:
+        card(AX, AY, AW, AH)
+        rect(AX + 6.0, AY + 6.0, AW - 12.0, AH - 12.0, page(), radius=14.0)
+        card(AX, AY, AW, AH)
+        text("auth.ts", size=24.0, weight=500.0, font=MONO, color=muted()).translate(AX + 32.0, AY + 20.0).opacity(if file == "auth.ts": 1.0 else: swap)
+        text(file, size=24.0, weight=500.0, font=MONO, color=muted()).translate(AX + 32.0, AY + 20.0).opacity(if file == "auth.ts": 0.0 else: 1.0 - swap)
+        stroke(Outline {}.move_to(AX + 20.0, AY + 54.0).line_to(AX + AW - 20.0, AY + 54.0), line(1.0), solid(hair()))
+        src(cx0, top, a, size=AS).opacity(1.0 - swap)
+        src(cx0, top, b, size=AS).opacity(swap)
+
+## The words on the ring's plaque.
+fn plaque(words: string, amount: f64, color: Color = hex("#6B55B8")) -> Child $ Drawing:
+    text_c(words, FX, ftop() + 0.755 * fh(), size=28.0, weight=600.0, font=MONO, color=color).opacity(amount)
+
+## The app that uses the plugin, bottom right.
+let IX: f64 = 930.0
+let IY: f64 = 690.0
+let IW: f64 = 880.0
+let IH: f64 = 350.0
+let IS: f64 = 34.0
+
+fn app_area() -> Area:
+    area(IX, IY, IW, IH)
+
+## The app's card: index.ts, with a second use(auth) as `twice` goes 0 → 1.
+fn app_card(twice: f64) -> Child $ Drawing:
+    group:
+        code_card(IX, IY, IW, IH, APP, file="index.ts", size=IS).opacity(1.0 - twice)
+        code_card(IX, IY, IW, IH, APP2, file="index.ts", size=IS).opacity(twice)
+
+## The right-hand column, beside the fence.
+let COL: f64 = 1310.0
+
+## In 1.8a the apps are file chips on the right.
+fn chip_y(i: i64) -> f64:
+    640.0 + 84.0 * f64(i)
+
+let CHIP_X: f64 = 1310.0
+let CHIP_W: f64 = 520.0
+let CHIP_H: f64 = 66.0
+
+fn chip_area() -> Area:
+    area(CHIP_X, chip_y(0), CHIP_W, CHIP_W * IH / IW)
+
+fn file_chip(x: f64, y: f64, words: string, lit: f64, amount: f64) -> Child $ Drawing:
+    shown := group:
+        card(x, y, CHIP_W, CHIP_H, r=16.0)
+        stroke(rounded_rect(x, y, CHIP_W, CHIP_H, radius=16.0), line(1.6), solid(gold().fade(0.6 * lit)))
+        bay(x + 10.0, y + 10.0, 64.0, CHIP_H - 20.0, r=10.0, warm=lit)
+        text_at(words, x + 88.0, y + CHIP_H / 2.0, size=26.0, weight=500.0, font=MONO, color=body())
+    shown.translate(24.0 * (1.0 - amount), 0.0).opacity(amount)
+
+## A dotted leader from the end of a line of code to a label in the column.
+fn leader(x: f64, y: f64, amount: f64, color: Color) -> Child $ Drawing:
+    stroke(Outline {}.move_to(x, y).line_to(lerp(x, COL - 10.0, amount), y), dashed(1.6, on=3.0, off=6.0), solid(color.fade(0.7 * amount)))
+
+## Beats (el-015, first part): 0 the derive card becomes the auth code,
+## growing line by line; 1 "next" the next service asks for it; 2
+## "plugin" a balustrade rises around the code: a plugin; 3 "reuse" small
+## copies of it fly to three files and projects; 4 "elysia" the code is
+## just another Elysia app; 5 "routes" its routes and hooks light; 6
+## "plug" the store's file plugs it in with use.
+pub fn what_plugin() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        swap := sc.b(4, len=600.0)
+        grow := sc.lin(0, d=200.0, len=2200.0)
+        cx0 := AX + 32.0
+        top := code_top(AY, file="auth.ts")
+        risen := sc.b(2, len=900.0)
+        files := ["store/index.ts", "admin/index.ts", "another-project/app.ts"]
+        roles := sc.b(5, len=500.0)
+        group:
+            title(&sc, "What a plugin is")
+            ring(&sc, false, 0.5 * risen, risen)
+            sc.el("code", auth_area(), auth_card(typed(GROW, 0.4 + 0.6 * grow), PLUG, swap, "index.ts"))
+            mark(cx0, top, AS, 0, 0, 49, gold(), swap * (1.0 - roles))
+            mark(cx0, top, AS, 1, 2, 27, lilac(), roles * 1.4)
+            mark(cx0, top, AS, 4, 2, 43, gold(), sc.b(5, d=500.0))
+            ring(&sc, true, 0.5 * risen, risen)
+            plaque("plugin: auth", sc.b(2, d=500.0))
+            # what it is: an app, with its own hooks and routes
+            caption("just another Elysia app", COL, 192.0, sc.b(4, d=300.0), color=rose(), size=28.0)
+            leader(cx0 + 29.0 * AS * 0.6 + 14.0, ly(top, AS, 1) + AS * 0.6, roles, hex("#6B55B8"))
+            caption("its hooks", COL, ly(top, AS, 1) - 4.0, roles, color=hex("#6B55B8"))
+            leader(cx0 + 45.0 * AS * 0.6 + 14.0, ly(top, AS, 4) + AS * 0.6, sc.b(5, d=500.0, len=500.0), gold())
+            caption("its routes", COL, ly(top, AS, 4) - 4.0, sc.b(5, d=500.0, len=500.0), color=gold().mix(ink(), 0.3))
+            # the next service wants it too
+            want := sc.b(1, len=600.0) * (1.0 - sc.b(3, len=400.0))
+            arrowish(CHIP_X - 12.0, chip_y(1) + CHIP_H / 2.0, AX + AW + 16.0, AY + 210.0, sc.b(1, d=300.0, len=800.0) * (1.0 - sc.b(3, len=400.0)))
+            caption("wants it too", CHIP_X + 84.0, chip_y(2) + 4.0, sc.b(1, d=500.0) * (1.0 - sc.b(3, len=400.0)), color=muted())
+            # copies of the plugin fly to three files
+            for i in 0..3:
+                fi := i64(i)
+                arrive := out(sc.b(3, d=250.0 * f64(i), len=900.0))
+                lit := sc.b(6, len=500.0) * (if i == 0: 1.0 else: 0.0)
+                if i == 0:
+                    sc.el("app", chip_area(), file_chip(CHIP_X, chip_y(0), files[0].clone(), lit, sc.b(3, len=500.0)))
+                else if i == 1:
+                    file_chip(CHIP_X, chip_y(fi), files[i].clone(), 0.0, want.max(sc.b(3, len=500.0)))
+                else:
+                    file_chip(CHIP_X, chip_y(fi), files[i].clone(), 0.0, sc.b(3, d=200.0 * f64(i), len=500.0))
+                mx := lerp(FX, CHIP_X + 42.0, arrive)
+                my := lerp(AY + AH - 30.0, chip_y(fi) + CHIP_H / 2.0, arrive) - 120.0 * 4.0 * arrive * (1.0 - arrive)
+                sc.p.balustrade.at(mx, my, lerp(220.0, 64.0, arrive), amount=clamp01(arrive * 3.0))
+            caption("reuse across files and projects", CHIP_X, chip_y(0) - 62.0, sc.b(3, d=600.0), color=gold().mix(ink(), 0.3))
+            # plug it in
+            use_w := chip_w(".use(auth)", size=24.0, font=MONO, weight=700.0)
+            chip(CHIP_X + CHIP_W - use_w - 11.0, chip_y(0) + (CHIP_H - chip_h(24.0)) / 2.0, ".use(auth)", color=rose(), size=24.0, font=MONO, weight=700.0, amount=sc.b(6, d=300.0))
+            wire_to(FX + FW * 0.38, AY + AH - 40.0, CHIP_X, chip_y(0) + CHIP_H / 2.0, sc.b(6, len=800.0), 0.0)
+    Scene {
+        name: "1.8a What a plugin is",
+        anchors: [("title", title_area()), ("code", auth_area()), ("fence", fence_area()), ("app", chip_area())],
+        draw,
+    }
+
+## A dashed grey arrow: something wants something.
+fn arrowish(x1: f64, y1: f64, x2: f64, y2: f64, t: f64) -> Child $ Drawing:
+    group:
+        stroke(Outline {}.move_to(x1, y1).quad_to((x1 + x2) / 2.0, y1 - 50.0, x2, y2).trimmed(t), dashed(2.0, on=7.0, off=6.0), solid(muted()))
+        if t > 0.98:
+            path(Outline {}.move_to(x2 - 2.0, y2).line_to(x2 + 14.0, y2 - 8.0).line_to(x2 + 14.0, y2 + 8.0).close(), solid(muted()))
+
+## The plugin's link to the app that uses it: a fine gold wire, drawn to
+## share `t`, with a bead that travels `reach` of the way.
+fn wire_to(x1: f64, y1: f64, x2: f64, y2: f64, t: f64, reach: f64) -> Child $ Drawing:
+    o := Outline {}.move_to(x1, y1).quad_to((x1 + x2) / 2.0, y1 + 90.0, x2, y2)
+    u := frac(secs() * 0.9) * reach
+    let (bx, by) = along(x1, y1, x2, y2, 45.0, u)
+    group:
+        stroke(o.trimmed(t), line(2.0), solid(gold().fade(0.75)))
+        if reach > 0.0 && t > 0.99:
+            circle(bx, by, 7.0, gold()).look(glow(12.0, strength=0.9))
+
+## The derive hook inside the fence, and the wire from it to index.ts.
+fn hook_x() -> f64:
+    AX + AW - 44.0
+
+fn hook_y() -> f64:
+    AY + AH - 92.0
+
+fn use_y() -> f64:
+    ly(code_top(IY, file="index.ts"), IS, 2) + IS * 0.5
+
+## Beats (el-015, second part): 0 "rip" the auth code is torn into its own
+## file, and index.ts slides in; 1 "use" .use(auth) links them; 2 "local"
+## the hooks glow only inside the fence; 3 "never" the app's shopper slot
+## stays empty; 4 "quietly" routes the plugin doesn't own are safe; 5
+## "scope" 'plugin': the glow crosses, the slot fills; 6 "global" a ring
+## widens over everything; 7 "name" the name lights; 8 "register" a second
+## use slides a second fence onto the first, and they merge; 9 "once" it
+## runs once.
+pub fn plugins() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        t := sc.t()
+        cx0 := AX + 32.0
+        top := code_top(AY, file="auth.ts")
+        itop := code_top(IY, file="index.ts")
+        scoped := sc.b(5, len=600.0)
+        local := sc.b(2, len=600.0)
+        glow_in := local * (0.7 + 0.3 * (t / 400.0).sin().abs())
+        filled := sc.b(5, d=700.0, len=600.0)
+        twice := sc.b(8, d=200.0, len=900.0)
+        merged := sc.b(8, d=1300.0, len=600.0)
+        x1 := hook_x() + 6.0
+        y1 := hook_y()
+        x2 := IX + 10.0
+        y2 := use_y()
+        # where the wire crosses the fence: its middle
+        midx := 0.25 * x1 + 0.5 * (x1 + x2) / 2.0 + 0.25 * x2
+        midy := 0.25 * y1 + 0.5 * (y1 + 90.0) + 0.25 * y2
+        group:
+            title(&sc, "Plugins and scopes")
+            ring(&sc, false, glow_in, 1.0)
+            # a second use(auth): a second fence, behind the card so the code stays clear
+            ring_copy(&sc, twice, merged)
+            sc.el("code", auth_area(), auth_card(LOCAL, SCOPED, scoped, "auth.ts"))
+            mark(cx0, top, AS, 1, 10, 8, gold(), scoped * (1.0 - sc.b(7, len=400.0)))
+            mark(cx0, top, AS, 0, 31, 16, gold(), sc.b(7) * (1.0 - sc.b(9, d=600.0)))
+            ring(&sc, true, glow_in, 1.0)
+            plaque(if scoped > 0.5: "scope: plugin" else if local > 0.0: "scope: local" else: "plugin: auth", 1.0)
+            # the hook inside the fence, glowing with its scope
+            hook(sc.p, hook_x(), hook_y(), h=90.0, thread=60.0, swing=0.05 * (t / 600.0).sin(), amount=sc.b(1, len=500.0))
+            # the app that uses it
+            sc.el("app", app_area(), app_card(twice))
+            bar(IX + 32.0, itop, IS, 2, sc.b(1, len=500.0))
+            mark(IX + 32.0, itop, IS, 3, 2, 10, gold(), twice * (1.0 - merged))
+            wire_to(x1, y1, x2, y2, sc.b(1, len=900.0), lerp(0.5, 1.0, scoped))
+            slot_line(sc.b(3, len=500.0), filled)
+            # local: shopper stops at the fence
+            cross(midx, midy, 22.0, t=sc.b(3, d=300.0)).opacity(sc.b(3, d=300.0) * (1.0 - scoped))
+            caption("main app never sees shopper", COL, 196.0, sc.b(3, d=400.0) * (1.0 - scoped), color=red())
+            caption("can't change routes it doesn't own", COL, 262.0, sc.b(4) * (1.0 - scoped), color=muted())
+            # 'plugin': it reaches the app
+            pulse_along(x1, y1, x2, y2, scoped * (1.0 - sc.b(9, d=1500.0)))
+            caption("reaches the app that uses it", COL, 196.0, sc.b(5, d=500.0) * (1.0 - sc.b(7, len=400.0)), color=gold().mix(ink(), 0.3))
+            # global: everything
+            global_ring(sc.lin(6, len=2200.0))
+            # a name: registered twice, runs once
+            caption("name: 'auth'", M, 740.0, sc.b(7, d=300.0), color=gold().mix(ink(), 0.3), size=28.0)
+            once(M + 240.0, 740.0, sc.b(9, len=600.0))
+    Scene {
+        name: "1.8 Plugins and scopes",
+        anchors: [("title", title_area()), ("code", auth_area()), ("fence", fence_area()), ("app", app_area())],
+        draw,
+    }
+
+## The route's shopper, bottom left: empty and dashed, then filled with
+## Ada, with a leader to the route that reads it.
+fn slot_line(amount: f64, filled: f64) -> Child $ Drawing:
+    x := M
+    y := 900.0
+    w := 720.0
+    shown := group:
+        card(x, y, w, 96.0, r=18.0)
+        text_at("shopper in /me", x + 30.0, y + 48.0, size=28.0, weight=600.0, font=MONO, color=body())
+        bay(x + w - 290.0, y + 14.0, 266.0, 68.0, r=12.0, warm=filled, edge=red().mix(gold(), filled).fade(0.55))
+        text_c("?", x + w - 157.0, y + 48.0, size=36.0, weight=700.0, font=SANS, color=red()).opacity(1.0 - filled)
+        shopper_card(x + w - 277.0, y + 18.0, amount=filled)
+        stroke(Outline {}.move_to(x + w, y + 48.0).line_to(IX - 4.0, ly(code_top(IY, file="index.ts"), IS, 3) + IS * 0.6), dashed(1.4, on=4.0, off=5.0), solid(hair().mix(gold(), filled)))
+    shown.opacity(amount)
+
+## A gold bead of shopper riding from the plugin's hook to the app.
+fn pulse_along(x1: f64, y1: f64, x2: f64, y2: f64, amount: f64) -> Child $ Drawing:
+    u := frac(secs() * 0.8)
+    let (bx, by) = along(x1, y1, x2, y2, 45.0, u)
+    shown := group:
+        stroke(rounded_rect(IX - 6.0, IY - 6.0, IW + 12.0, IH + 12.0, radius=24.0), line(3.0), solid(gold().fade(0.55))).look(glow(18.0, strength=0.8))
+        circle(bx, by, 8.0, gold()).look(glow(14.0, strength=1.0))
+    shown.opacity(amount)
+
+## Global: a dashed gold ring that widens past the edges of the frame.
+fn global_ring(u: f64) -> Child $ Drawing:
+    rx := lerp(FW * 0.5, 1900.0, out(u))
+    ry := lerp(fh() * 0.42, 1100.0, out(u))
+    cy := ftop() + fh() * 0.55
+    fade := bump(u)
+    group:
+        stroke(ellipse(FX, cy, rx, ry), dashed(3.0, on=12.0, off=10.0), solid(gold().fade(fade)))
+        caption("global: reaches everything", COL, 262.0, fade, color=gold().mix(ink(), 0.3))
+
+## A second use(auth) is a second fence, sliding onto the first and merging.
+fn ring_copy(sc: &Sc, twice: f64, merged: f64) -> Child $ Drawing:
+    x := lerp(FX + 520.0, FX, out(twice))
+    amount := clamp01(twice * 2.0) * (1.0 - merged)
+    copy := sc.p.balustrade.at(x, ftop() + fh() / 2.0 - 16.0 * (1.0 - twice), FW, amount=0.55 * amount)
+    group:
+        copy
+        path(ellipse(FX, ftop() + fh() * 0.55, FW * 0.5, fh() * 0.4), solid(Color::white().fade(0.5 * bump(merged))))
+
+## "runs once": a counter with a tick.
+fn once(x: f64, y: f64, amount: f64) -> Child $ Drawing:
+    shown := chip(x, y, "registered twice, runs once", color=mint().mix(ink(), 0.35), size=28.0, icon=Icon.Check)
+    shown.translate(0.0, 10.0 * (1.0 - amount)).opacity(amount)
+
+# ---------------------------------------------------------------- 1.9a and 1.9: some routes, a macro
+
+ROUTES_ONE := """.get('/orders', { auth: true }, handler)
+.get('/me', handler)
+.post('/checkout', handler)
+.get('/products', () => products)"""
+
+ROUTES_ALL := """.get('/orders', { auth: true }, handler)
+.get('/me', { auth: true }, handler)
+.post('/checkout', { auth: true }, handler)
+.get('/products', () => products)"""
+
+CHECK := """if (!shopper)
+  return status(401)"""
+
+MACRO := """.macro({
+  auth: {
+    beforeHandle({ shopper, status }) {
+      if (!shopper) return status(401)
+    }
+  }
+})"""
+
+## The routes card, top left, once the macro has been cut into its seal.
+let RX: f64 = 110.0
+let RY: f64 = 180.0
+let RW: f64 = 960.0
+let RH: f64 = 254.0
+let RS: f64 = 34.0
+
+fn routes_area() -> Area:
+    area(RX, RY, RW, RH)
+
+## The check, top left: pasted in 1.9a, grown into the macro in 1.9.
+let CHECK_W: f64 = 560.0
+let CHECK_H: f64 = 196.0
+let MACRO_W: f64 = 880.0
+let MACRO_H: f64 = 407.0
+
+fn check_area() -> Area:
+    area(M, 180.0, CHECK_W, CHECK_H)
+
+fn check_card() -> Child $ Drawing:
+    code_card(M, 180.0, CHECK_W, CHECK_H, CHECK, file="the login check", size=RS)
+
+fn route_names() -> List[string]:
+    ["/orders", "/me", "/checkout", "/products"]
+
+## 1.9a's four lanes, one per route.
+fn lane_y(i: i64) -> f64:
+    520.0 + 130.0 * f64(i)
+
+let L0: f64 = 430.0
+let LSTEP: f64 = 230.0
+
+fn lane(y: f64, name: string, drawn: f64, dim: f64) -> Child $ Drawing:
+    end := lerp(L0 - 40.0, L0 + 5.0 * LSTEP + 60.0, out(drawn))
+    shown := group:
+        text_at(name, M, y, size=30.0, weight=600.0, font=MONO, color=ink())
+        rail(L0 - 40.0, end, y)
+        for k in 0..6:
+            x := L0 + LSTEP * f64(k)
+            if x <= end:
+                node(x, y, 10.0)
+    shown.opacity(drawn.min(1.0) * (1.0 - 0.55 * dim))
+
+## A lane's rail, from x0 to x1 at y: a fine recessed groove.
+fn rail(x0: f64, x1: f64, y: f64) -> Child $ Drawing:
+    w := (x1 - x0).max(0.0)
+    group:
+        rect(x0, y - 2.5, w, 5.0, hex("#E6E2EF"), radius=2.5)
+        rect(x0, y + 1.5, w, 1.2, Color::white().fade(0.9), radius=0.6)
+
+## A stop on a lane: a raised bead with a soft shadow, a lilac rim and a
+## small core.
+fn node(x: f64, y: f64, r: f64) -> Child $ Drawing:
+    group:
+        circle(x, y + 2.0, r, hex("#4B3F7A").fade(0.12)).look(blur(3.0))
+        path(ellipse(x, y, r, r), linear(0.0, y - r, 0.0, y + r, [Color::white(), hex("#EEEBF6")]))
+        stroke(ellipse(x, y, r, r), line(1.6), solid(lilac()))
+        circle(x, y, r * 0.32, lilac().fade(0.55))
+
+## A pasted check on a lane: a cream chip with the code.
+fn check_chip(x: f64, y: f64, amount: f64, bad: f64 = 0.0) -> Child $ Drawing:
+    k := settle(amount)
+    shown := if bad > 0.0: chip_c(x, y - 47.0, "forgot", color=red(), size=28.0, font=MONO, weight=700.0, icon=Icon.Cross) else: chip_c(x, y - 47.0, "if (!shopper) 401", color=gold().mix(ink(), 0.45), size=28.0, font=MONO)
+    shown.scale(k.max(0.001), about=.Some(Point { x, y: y - 47.0 })).opacity(clamp01(amount * 2.0))
+
+## Beats (el-016, first part): 0 "hooks run on every route" four lanes,
+## a hook drops on each; 1 "only" the hooks lift; three routes need a
+## login, products is public; 2 "copy" the check is pasted onto routes,
+## one by one; 3 "forgets" /checkout has none, and a request slips
+## through.
+pub fn some_routes() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        names := route_names()
+        hx := L0 + 2.0 * LSTEP
+        group:
+            title(&sc, "Every route, or some")
+            sc.el("check", check_area(), check_card().opacity(sc.b(1, d=300.0)))
+            for i in 0..4:
+                fi := i64(i)
+                y := lane_y(fi)
+                lane(y, names[i].clone(), sc.b(0, d=120.0 * f64(i), len=800.0), if i == 3: sc.b(1) else: 0.0)
+                # every route: a hook on each
+                drop := out(sc.b(0, d=500.0 + 150.0 * f64(i), len=600.0))
+                lift := ease(sc.b(1, len=700.0))
+                hook(sc.p, hx, y - 18.0 - 60.0 * (1.0 - drop) - 120.0 * lift, h=62.0, thread=40.0, amount=drop * (1.0 - lift))
+                # who needs a login
+                tag := sc.b(1, d=400.0 + 150.0 * f64(i), len=500.0)
+                if i < 3:
+                    chip(L0 + 5.0 * LSTEP + 80.0, y - chip_h(26.0) / 2.0, "login", color=gold().mix(ink(), 0.3), icon=Icon.Dot, amount=tag)
+                else:
+                    chip(L0 + 5.0 * LSTEP + 80.0, y - chip_h(26.0) / 2.0, "public", color=mint().mix(ink(), 0.3), icon=Icon.Check, amount=tag)
+            # the check, copied and pasted, route by route
+            for i in 0..2:
+                fi := i64(i)
+                u := out(sc.b(2, d=550.0 * f64(i), len=650.0))
+                x := lerp(M + CHECK_W / 2.0, hx, u)
+                y := lerp(330.0, lane_y(fi), u) - 120.0 * 4.0 * u * (1.0 - u)
+                check_chip(x, y, sc.b(2, d=550.0 * f64(i), len=500.0))
+            check_chip(hx, lane_y(2), sc.b(3, len=500.0), bad=1.0)
+            # something gets through
+            u := ease(sc.b(3, d=100.0, len=1100.0))
+            slip(lerp(L0 + 20.0, L0 + 5.0 * LSTEP - 320.0, u), lane_y(2) - 32.0, "POST /checkout", size=28.0, amount=sc.b(3, d=100.0, len=300.0))
+            caption("sooner or later, one forgets", hx + 190.0, lane_y(2) - 74.0, sc.b(3, d=150.0), color=red())
+    Scene {
+        name: "1.9a Every route, or some",
+        anchors: [("title", title_area()), ("check", check_area())],
+        draw,
+    }
+
+## 1.9's two lanes: /orders, with the macro's hook, and /products.
+fn lane2_y(i: i64) -> f64:
+    if i == 0: 660.0 else: 890.0
+
+let K0: f64 = 330.0
+let KSTEP: f64 = 150.0
+
+## The seal, beside the macro, then beside the routes.
+let SEAL_X: f64 = 1250.0
+let SEAL_Y: f64 = 330.0
+let SEAL_R: f64 = 80.0
+
+fn seal_area() -> Area:
+    area(SEAL_X - SEAL_R, SEAL_Y - SEAL_R, 2.0 * SEAL_R, 2.0 * SEAL_R)
+
+fn track2(y: f64, name: string, drawn: f64) -> Child $ Drawing:
+    end := lerp(K0 - 30.0, K0 + 8.0 * KSTEP + 120.0, out(drawn))
+    shown := group:
+        text_at(name, M, y, size=30.0, weight=600.0, font=MONO, color=ink())
+        rail(K0 - 30.0, end, y)
+        for k in 0..9:
+            x := K0 + KSTEP * f64(k)
+            if x <= end:
+                node(x, y, if k == 4: 13.0 else: 9.0)
+        if drawn > 0.95:
+            text_c("beforeHandle", K0 + 4.0 * KSTEP, y + 42.0, size=24.0, weight=600.0, font=SANS, color=body())
+    shown.opacity(clamp01(drawn * 2.0))
+
+## Beats (el-016, second part): 0 "macro" the check becomes .macro({ auth
+## }); 1 "define" it is cut into a gold seal; 2 "turn" the macro steps
+## back for the routes, and /orders turns it on: the seal presses onto it;
+## 3 "adds" its hook drops onto /orders' beforeHandle; 4 "nowhere"
+## /products has none; 5 "pass" auth: true on three routes, three seals;
+## 6 "before" options go before the handler; 7 "puts" the gate at
+## beforeHandle; 8 "shopper" a request with no shopper rides in; 9
+## "instant" 401, back the way it came; 10 "meanwhile" /products' request
+## passes: 200.
+pub fn macros() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        t := sc.t()
+        cut := settle(sc.b(1, len=800.0))
+        one := sc.b(2, len=500.0)
+        all := sc.b(5, len=500.0)
+        rtop := code_top(RY)
+        y0 := lane2_y(0)
+        y1 := lane2_y(1)
+        hookx := K0 + 4.0 * KSTEP
+        drop := out(sc.b(3, len=900.0))
+        gate_up := sc.b(7, len=600.0)
+        ride := out(sc.b(8, len=900.0))
+        back := sc.b(9, len=1100.0)
+        rx := lerp(K0 - 40.0, hookx - 290.0, ride)
+        free := ease(sc.b(10, len=2000.0))
+        hb := y0 - 96.0 - 110.0 * (1.0 - drop)
+        group:
+            title(&sc, "Macros")
+            sc.el("check", check_area(), macro_card(sc.b(0, len=1000.0), sc.b(0, len=500.0), 1.0 - one))
+            mark(M + 32.0, code_top(180.0), RS, 3, 6, 32, gold(), sc.b(1) * (1.0 - one))
+            routes_card(one, all)
+            mark(RX + 32.0, rtop, RS, 0, 16, 14, gold(), sc.b(6, len=500.0) * (1.0 - sc.b(8, len=400.0)))
+            caption("Elysia 2: options go before the handler", RX, RY + RH + 18.0, sc.b(6, d=200.0) * (1.0 - sc.b(8, len=400.0)), color=gold().mix(ink(), 0.3))
+            # the seal, cut from the macro, and pressed onto routes
+            stroke(Outline {}.move_to(M + MACRO_W, SEAL_Y).line_to(SEAL_X - SEAL_R - 8.0, SEAL_Y), line(1.4), solid(hair().fade(cut * (1.0 - one))))
+            sc.el("seal", seal_area(), seal(sc.p, SEAL_X, SEAL_Y, r=SEAL_R * cut.max(0.001), amount=clamp01(cut * 2.0), turn=0.04 * (t / 700.0).sin()))
+            for i in 0..3:
+                fi := i64(i)
+                at := if i == 0: sc.b(2, d=300.0, len=700.0) else: sc.b(5, d=300.0 + 350.0 * f64(i - 1), len=700.0)
+                u := out(at)
+                dx := lerp(SEAL_X, RX + RW + 34.0, u)
+                dy := lerp(SEAL_Y, ly(rtop, RS, fi) + RS * 0.6, u) - 90.0 * 4.0 * u * (1.0 - u)
+                seal(sc.p, dx, dy, words="", r=lerp(SEAL_R * 0.5, 20.0, u), amount=clamp01(at * 3.0))
+            # its hook, on /orders only, and the gate
+            track2(y0, "/orders", sc.b(3, len=900.0))
+            barrier(sc.p, hookx, y0 + 4.0, h=80.0, arm=118.0, open=0.0, amount=gate_up)
+            hook(sc.p, hookx - 4.0, hb, h=64.0, thread=(hb - 64.0 - RY - RH - 12.0).max(0.0), amount=sc.b(3, len=300.0), swing=0.04 * (t / 500.0).sin())
+            caption("a beforeHandle check, on this route", hookx + 140.0, y0 - 124.0, sc.b(7, d=300.0) * (1.0 - sc.b(9, d=800.0, len=400.0)), color=gold().mix(ink(), 0.3))
+            track2(y1, "/products", sc.b(4, len=900.0))
+            chip(K0 + 8.0 * KSTEP + 150.0, y1 - chip_h(26.0) / 2.0, "public", color=mint().mix(ink(), 0.3), icon=Icon.Check, amount=sc.b(4, d=600.0))
+            # no shopper: 401
+            slip(rx, y0 - 32.0, "GET /orders", extra=[], size=28.0, amount=sc.b(8, len=300.0) * (1.0 - sc.b(9, len=200.0)))
+            no_shopper(rx, y0 + 46.0, sc.b(8, d=200.0) * (1.0 - sc.b(9, len=200.0)))
+            back_slip(hookx - 140.0, y0 - 36.0, back)
+            # products: public, through
+            slip(lerp(K0 - 40.0, K0 + 8.0 * KSTEP - 300.0, free), y1 - 32.0, if free > 0.92: "200 OK" else: "GET /products", kind=if free > 0.92: RES else: REQ, size=28.0, amount=sc.b(10, len=300.0))
+            tick(K0 + 8.0 * KSTEP + 80.0, y1, 20.0, t=sc.b(10, d=1800.0, len=500.0)).opacity(sc.b(10, d=1800.0, len=300.0))
+    Scene {
+        name: "1.9 Macros",
+        anchors: [("title", title_area()), ("check", check_area()), ("routes", routes_area()), ("seal", seal_area())],
+        draw,
+    }
+
+## The login check, becoming the macro as `typing` goes 0 → 1; the whole
+## card steps back as `shown` goes to 0.
+fn macro_card(typing: f64, swap: f64, shown: f64) -> Child $ Drawing:
+    drawn := group:
+        code_card(M, 180.0, MACRO_W, MACRO_H, MACRO, size=RS, t=typing).opacity(swap)
+        check_card().opacity(1.0 - swap)
+    drawn.opacity(shown)
+
+## The routes: auth: true on /orders (`one`), then on three (`all`).
+fn routes_card(one: f64, all: f64) -> Child $ Drawing:
+    group:
+        code_card(RX, RY, RW, RH, ROUTES_ONE, size=RS).opacity(one * (1.0 - all))
+        code_card(RX, RY, RW, RH, ROUTES_ALL, size=RS).opacity(all)
+
+## The request's missing piece: no shopper.
+fn no_shopper(x: f64, y: f64, amount: f64) -> Child $ Drawing:
+    chip(x, y, "no shopper", color=red(), size=24.0, font=MONO, icon=Icon.Cross, amount=amount)
+
+## The red 401, born at the gate, going back the way the request came.
+fn back_slip(x: f64, y: f64, u: f64) -> Child $ Drawing:
+    k := out(u)
+    bx := lerp(x, K0 - 10.0, k)
+    by := y - 90.0 * 4.0 * k * (1.0 - k)
+    group:
+        slip(bx, by, "401 Unauthorized", kind=ERR, size=28.0, turn=-0.08 * (1.0 - k), amount=clamp01(u * 4.0))
+        stroke(Outline {}.move_to(x - 10.0, y - 30.0).quad_to((x + K0) / 2.0, y - 150.0, K0 - 40.0, y - 50.0).trimmed(k), line(2.0), solid(red().fade(0.6)))
+
+# ---------------------------------------------------------------- 1.10a and 1.10: the rule, the verdict
+
+# The whole store, in one column.
+STORE := """import { Elysia } from 'elysia'
+import { auth } from './auth'
+
+new Elysia()
+  .use(auth)
+  .onAfterHandle(({ set }) => {
+    set.headers['x-store'] = 'elysia'
+  })
+  .get('/', () => 'Welcome to the store')
+  .get('/products', () => products)
+  .get('/products/:id', ({ params }) =>
+    findProduct(params.id))
+  .post('/cart', ({ body, status }) => {
+    if (!inStock(body.id))
+      return status(409, 'Out of stock')
+    return addToCart(body)
+  })
+  .get('/orders', { auth: true }, ({ shopper }) =>
+    ordersOf(shopper))
+  .get('/me', { auth: true }, ({ shopper }) => shopper)
+  .listen(3000)
+
+export const auth = new Elysia({ name: 'auth' })
+  .derive('plugin', ({ headers }) => ({
+    shopper: findShopper(headers.authorization)
+  }))
+  .macro({
+    auth: {
+      beforeHandle({ shopper, status }) {
+        if (!shopper) return status(401)
+      }
+    }
+  })"""
+
+let STORE_S: f64 = 14.5
+let STORE_Y: f64 = 196.0
+let STORE_W: f64 = 520.0
+
+fn store_lines() -> f64:
+    f64(lines(STORE))
+
+fn store_h() -> f64:
+    store_lines() * STORE_S * 1.5 + 56.0
+
+## The act's objects, gathered beside the code.
+let OX: f64 = 800.0
+
+fn hook_area() -> Area:
+    area(OX - 22.0, 250.0, 60.0, 190.0)
+
+fn fence_small_area() -> Area:
+    area(OX - 95.0, 660.0, 190.0, 190.0 * 449.0 / 1282.0)
+
+fn seal_small_area() -> Area:
+    area(OX - 46.0, 830.0, 92.0, 92.0)
+
+## The rule of thumb's rows.
+fn row_y(i: i64) -> f64:
+    330.0 + 190.0 * f64(i)
+
+let ANSWER_X: f64 = 1330.0
+
+fn hook_row_area() -> Area:
+    area(ANSWER_X - 22.0, row_y(0) - 85.0, 60.0, 190.0)
+
+fn seal_row_area() -> Area:
+    area(ANSWER_X - 60.0, row_y(1) - 60.0, 120.0, 120.0)
+
+fn fence_row_area() -> Area:
+    area(ANSWER_X - 120.0, row_y(2) - 42.0, 240.0, 240.0 * 449.0 / 1282.0)
+
+## The objects: a hook, a seal, a fence, each drawn resting in its box.
+fn hook_in(sc: &Sc, r: Area, amount: f64, swing: f64) -> Child $ Drawing:
+    sc.el("hook", r, hook(sc.p, r.x + 22.0, r.y + r.h, h=r.h * 0.62, thread=r.h * 0.38, amount=amount, swing=swing))
+
+fn seal_in(sc: &Sc, r: Area, amount: f64) -> Child $ Drawing:
+    sc.el("seal", r, seal(sc.p, r.x + r.w / 2.0, r.y + r.h / 2.0, r=r.w / 2.0, amount=amount))
+
+fn fence_in(sc: &Sc, r: Area, amount: f64) -> Child $ Drawing:
+    sc.el("fence", r, fence(sc.p, r.x + r.w / 2.0, r.y + r.h / 2.0, r.w, amount=amount))
+
+## Beats (el-017, inside 1.10): 0 "rule" three questions wait, with
+## their answers dim; 1 "every" something every route needs? 2 "hook" a
+## hook; 3 "only" only some routes? 4 "macro" a macro; 5 "bundle" a
+## bundle to reuse? a plugin.
+pub fn rule() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        t := sc.t()
+        qs := ["Something every route needs?", "Only some routes?", "A bundle you want to reuse?"]
+        answers := ["a hook", "a macro", "a plugin"]
+        lit := [sc.b(2, len=500.0), sc.b(4, len=500.0), sc.b(5, d=900.0, len=500.0)]
+        asked := [sc.b(1, len=500.0), sc.b(3, len=500.0), sc.b(5, len=500.0)]
+        group:
+            title(&sc, "The rule of thumb")
+            for i in 0..3:
+                fi := i64(i)
+                y := row_y(fi)
+                a := lit[i]
+                q := asked[i]
+                cy := y + 5.0
+                card(M + 120.0, y - 70.0, 1500.0, 150.0, r=24.0).opacity(q)
+                stroke(rounded_rect(M + 120.0, y - 70.0, 1500.0, 150.0, radius=24.0), line(1.8), solid(gold().fade(0.55 * a)))
+                text_at(qs[i].clone(), M + 170.0 + 20.0 * (1.0 - q), cy, size=40.0, weight=500.0, font=SERIF, color=ink()).opacity(q)
+                rect(ANSWER_X + 140.0, cy - 22.0 * a, 5.0, 44.0 * a, rose(), radius=2.5)
+                text_at(answers[i].clone(), ANSWER_X + 162.0, cy, size=34.0, weight=700.0, font=SANS, color=gold().mix(ink(), 0.35)).opacity(a)
+            hook_in(&sc, hook_row_area(), 0.3 + 0.7 * lit[0], 0.08 * bump(sc.lin(2, len=900.0)) * (t / 120.0).sin())
+            seal_in(&sc, seal_row_area(), 0.3 + 0.7 * lit[1])
+            fence_in(&sc, fence_row_area(), 0.3 + 0.7 * lit[2])
+            path(ellipse(ANSWER_X, row_y(0), 70.0, 70.0), solid(gold_soft().fade(0.6 * bump(sc.lin(2, len=900.0))))).look(glow(30.0, strength=0.6))
+            path(ellipse(ANSWER_X, row_y(1), 80.0, 80.0), solid(gold_soft().fade(0.6 * bump(sc.lin(4, len=900.0))))).look(glow(30.0, strength=0.6))
+            path(ellipse(ANSWER_X, row_y(2), 140.0, 60.0), solid(gold_soft().fade(0.6 * bump(sc.lin(5, d=900.0, len=900.0))))).look(glow(30.0, strength=0.6))
+    Scene {
+        name: "1.10a The rule of thumb",
+        anchors: [("title", title_area()), ("hook", hook_row_area()), ("seal", seal_row_area()), ("fence", fence_row_area())],
+        draw,
+    }
+
+## The branch with the three promises, bottom right.
+let BRX: f64 = 860.0
+let BRY: f64 = 580.0
+let BRK: f64 = 0.92
+
+fn branch_area() -> Area:
+    area(BRX, BRY, 1150.0 * BRK, 1150.0 * BRK * 316.0 / 1282.0)
+
+## Beats (el-017): 0 the whole store in one column; 1 "small" a ruler
+## measures it, and the act's objects gather beside it. Then 1.10a. Back:
+## 2 "controller" no controller classes; 3 "decorators" no decorators; 4
+## "pile" no boilerplate the size of a novel; 5 "promise" the branch, and
+## bud one opens; 6 "kept" it blooms: kept.
+pub fn verdict() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        t := sc.t()
+        h := store_h()
+        grow := ease(sc.b(1, len=1400.0))
+        n := (store_lines() * grow).floor()
+        rx := M + STORE_W + 26.0
+        y0 := code_top(STORE_Y)
+        bloom := sc.b(5, d=500.0, len=1600.0)
+        kept := sc.b(6, len=700.0)
+        gone := sc.b(5, len=600.0)
+        group:
+            title(&sc, "Verdict: ergonomic")
+            code_card(M, STORE_Y, STORE_W, h, STORE, size=STORE_S, t=sc.b(0, len=1500.0))
+            # the ruler
+            rect(rx, y0 - 6.0, 3.0, (h - 56.0) * grow, gold().fade(0.8), radius=1.5)
+            for i in 0..i64(store_lines()):
+                if f64(i) < n:
+                    yy := y0 + f64(i) * STORE_S * 1.5
+                    rect(rx - (if i % 5 == 0: 10.0 else: 5.0), yy, (if i % 5 == 0: 10.0 else: 5.0), 1.5, gold().fade(0.8))
+            caption("${i64(n)} lines", rx - 70.0, STORE_Y + h + 10.0, sc.b(1, len=400.0), color=gold().mix(ink(), 0.3), size=32.0)
+            # the act's objects, gathered
+            hook_in(&sc, hook_area(), sc.arrive("hook", 1, d=300.0), 0.05 * (t / 650.0).sin())
+            sc.p.tray.at(OX, 560.0, 220.0, amount=sc.b(1, d=500.0)).translate(60.0 * (1.0 - sc.b(1, d=500.0)), 0.0)
+            fence_in(&sc, fence_small_area(), sc.arrive("fence", 1, d=700.0))
+            seal_in(&sc, seal_small_area(), sc.arrive("seal", 1, d=900.0))
+            # what you don't write
+            struck("controller classes", 1000.0, 230.0, sc.b(2, len=500.0) * (1.0 - 0.35 * gone), sc.b(2, d=500.0, len=500.0))
+            struck("decorators", 1000.0, 320.0, sc.b(3, len=500.0) * (1.0 - 0.35 * gone), sc.b(3, d=400.0, len=500.0))
+            struck("a pile of boilerplate the size of a novel", 1000.0, 410.0, sc.b(4, len=500.0) * (1.0 - 0.35 * gone), sc.b(4, d=900.0, len=600.0), size=28.0)
+            novel(1680.0, 290.0, sc.b(4, d=200.0, len=600.0), sc.b(4, d=1100.0, len=500.0))
+            # promise one: kept
+            sc.el("branch", branch_area(), promises(sc.p, BRX, BRY, [bloom, 0.0, 0.0], k=BRK, amount=sc.b(5, len=600.0)).translate(40.0 * (1.0 - sc.b(5, len=800.0)), 0.0))
+            kept_mark(BRX + 1150.0 * BRK * 0.27, BRY + 300.0, kept)
+    Scene {
+        name: "1.10 Verdict: ergonomic",
+        anchors: [("title", title_area()), ("hook", hook_area()), ("fence", fence_small_area()), ("seal", seal_small_area()), ("branch", branch_area())],
+        draw,
+    }
+
+## A fat book of boilerplate that drops in, then is squashed flat.
+fn novel(x: f64, y: f64, amount: f64, squash: f64) -> Child $ Drawing:
+    h := 150.0 * (1.0 - 0.9 * squash)
+    shown := group:
+        shadow(x, y + 150.0 - h, 120.0, h, r=8.0, amount=amount)
+        rect(x, y + 150.0 - h, 120.0, h, hex("#F1ECFA"), radius=8.0)
+        stroke(rounded_rect(x, y + 150.0 - h, 120.0, h, radius=8.0), line(1.4), solid(lilac()))
+        for i in 0..8:
+            rect(x + 8.0, y + 150.0 - h + 10.0 + f64(i) * h / 9.0, 104.0, 1.2, lilac().fade(0.6))
+        rect(x - 6.0, y + 150.0 - h, 10.0, h, hex("#B7A8F0"), radius=4.0)
+    shown.translate(0.0, -40.0 * (1.0 - out(amount))).opacity(amount * (1.0 - 0.6 * squash))
+
+## "Promise one: kept", under the bloom.
+fn kept_mark(x: f64, y: f64, amount: f64) -> Child $ Drawing:
+    shown := chip_c(x, y + chip_h(28.0) / 2.0, "promise one: kept", color=rose(), size=28.0, icon=Icon.Check)
+    shown.translate(0.0, 12.0 * (1.0 - amount)).opacity(amount)

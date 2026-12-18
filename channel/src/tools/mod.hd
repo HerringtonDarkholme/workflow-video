@@ -75,7 +75,7 @@ pub struct Recording:
 ## The recording's key: the first 16 hex digits of sha256("<voice>\n<text>"),
 ## exactly as nippo's RecordedSpeech.
 pub fn key(text: string) -> string:
-    sha256("$VOICE\n$text".to_utf8()).to_hex().slice(0, 16)
+    sha256(&"$VOICE\n$text".to_utf8()).to_hex().slice(0, 16)
 
 ## `text` with its runs of whitespace made single spaces, and no space at
 ## either end.
@@ -128,7 +128,7 @@ pub fn parse(text: string) -> List[Chapter]:
         else if unit != "":
             body.push(line)
     close()
-    chapters
+    chapters.clone()
 
 ## Every unit's text, by id.
 pub fn texts(chapters: &List[Chapter]) -> Map[string, string]:
@@ -211,9 +211,10 @@ pub fn timeline_of(chapters: List[Chapter], records: Map[string, Recording]) -> 
         let c = t + (if i == 0: LEAD_OPEN else: LEAD)
         let mut units: List[UnitTime] = []
         for (j, unit) in chapter.units.enumerate():
-            record := records[unit.id]
+            record := records[&unit.id].clone()
+            secs := record.seconds
             units.push(UnitTime { id: unit.id, start: c, record })
-            c += record.seconds + (if j + 1 < chapter.units.len(): GAP else: 0.0)
+            c += secs + (if j + 1 < chapter.units.len(): GAP else: 0.0)
         out.push(ChapterTime { index: i, id: chapter.id, start: t, units, voice_end: c })
         t = c + TAIL - XFADE
         if i == 0:
@@ -271,7 +272,7 @@ pub struct UnitEntry:
     pub key: string
 
 pub fn unit_entries(chapters: &List[Chapter]) -> List[UnitEntry]:
-    [for chapter in chapters for unit in chapter.units => UnitEntry {
+    [for chapter in chapters for unit in chapter.units.clone() => UnitEntry {
         chapter: chapter.id,
         id: unit.id,
         text: unit.text,
@@ -301,7 +302,7 @@ pub fn placeholder(spoken: string) -> (f64, Recording):
     span := seconds - 0.35 - 0.12
     let t = 0.12
     let mut timed: List[Word] = []
-    for (word, k) in words.zip(weights):
+    for (word, k) in words.zip(&weights):
         d := span * k / total
         timed.push(Word { text: word, start: round_to(t, 3), end: round_to(t + d * 0.86, 3) })
         t += d

@@ -105,8 +105,8 @@ pub fn chapter_card(number: string, title: string, episode: string, length: Time
         canvas(W, H):
             band := group:
                 shape := cut(-40.0, 380.0, W + 80.0, 300.0, tl=60.0, br=60.0)
-                path(shape, solid(deep().fade(0.94)))
-                lit_at(shape, 0.0, 380.0, 900.0, mint())
+                path(shape.clone(), solid(deep().fade(0.94)))
+                lit_at(shape.clone(), 0.0, 380.0, 900.0, mint())
                 lit_at(shape, W, 680.0, 700.0, hex("#FF3FA4"))
                 hatch(1460.0, 420.0, 18, 30.0, mint().fade(0.4), step=16.0, thick=7.0)
                 text(number, size=210.0, weight=800.0, font=ITALIC, color=mint().fade(0.95))

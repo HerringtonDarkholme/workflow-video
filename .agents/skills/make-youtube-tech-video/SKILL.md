@@ -124,7 +124,7 @@ Do not add generic chapter/unit progress bars, pagination counters, or decorativ
 
 ### 8. Review, render, and packaging
 
-Run project checks, inspect edited boundaries, verify phone readability, and review with audio-only and visual-only passes. Treat factual overclaim, version ambiguity, unreproducible demo, caption mismatch, unsynchronized cue, black frame, overlap, render exception, or shared-element duplication as blocking.
+Run project checks, inspect edited boundaries, verify phone readability (every line of code and every label reads in a still shrunk to 854×480; see the review checklist for sizes), and review with audio-only and visual-only passes. Treat factual overclaim, version ambiguity, unreproducible demo, caption mismatch, unsynchronized cue, black frame, overlap, render exception, or shared-element duplication as blocking.
 
 Render the full video only when explicitly requested or at a reviewed milestone. Package the real payoff: concise title and thumbnail candidates, corrected captions, chapters, primary sources, version/date scope, corrections, audience and synthetic-content decisions, asset and music credits, an end-screen plan, and one relevant discussion prompt.
 

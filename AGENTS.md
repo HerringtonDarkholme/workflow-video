@@ -35,6 +35,8 @@ and `channel/voice/` (the series voice's reference). Its code reaches them throu
 `HOME = "../channel"`, so a video folder must sit beside `channel/`. The Python voice scripts are
 in `channel/scripts/`. Run them from a video's folder, for example
 `../../papers/projects/hd-intro/scripts/py.sh ../channel/scripts/tts.py synth`.
+Narration uses the `fish-voice` skill (`channel/scripts/fish_voice.py`, Fish Audio S2 Pro);
+`tts.py` (Qwen3-TTS) stays as the fallback.
 
 Move something into `channel/` when a second video needs it, not before. Something that names
 one episode's subject (worker cards, its sound cues, its chapter titles) stays in that video.
@@ -61,7 +63,7 @@ one episode's subject (worker cards, its sound cues, its chapter titles) stays i
 
    ```toml
    [dependencies]
-   nippo = "github.com/HerringtonDarkholme/nippo@0.2.4"
+   nippo = "github.com/HerringtonDarkholme/nippo@0.2.5"
    channel = { path = "../channel" }
    ```
 

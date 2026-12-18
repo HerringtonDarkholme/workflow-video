@@ -1,0 +1,8 @@
+{
+  "name": "elysia-bench",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "elysia": "2.0.0-rc.9"
+  }
+}

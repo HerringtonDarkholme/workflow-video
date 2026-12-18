@@ -41,6 +41,26 @@ fn video(art: Art, voice: VoiceTrack) -> Video:
 Pass the cues struct and `Art` **by value** to the drawing functions; see
 [nippo-pitfalls.md](nippo-pitfalls.md).
 
+## Text size on a phone
+
+The sizes in the skill's rule 9 are pixels on the final 1920×1080 frame. Text drawn inside
+`cam.view(...)` is scaled by the shot's zoom, so a 28 px label in world coordinates is 45 px
+under `zoom: 1.6` and 17 px under `zoom: 0.6`. Check the size at the widest shot that shows it.
+Keep the minimums as named constants in the video's look module, and use them instead of literal
+sizes (Elysia's `src/stage/look.hd` has `CODE`, `CODE_SM` and `LABEL`). A helper with a
+`size=` default only helps where callers leave it out, so search the scene files for every
+explicit `size=` below the floor.
+
+Check a scene at phone size from its stills:
+
+```sh
+hd run --release -- still NAME --at MS --out tmp/s.png
+ffmpeg -v error -y -i tmp/s.png -vf scale=854:480 tmp/s-phone.png   # then open it
+```
+
+For a whole render, take frames with `ffmpeg -ss SECONDS -i film.mp4 -frames:v 1 -vf
+scale=854:480 f.png`. Don't judge legibility from a `sheet`: its tiles are smaller than any phone.
+
 ## `cine`: motion
 
 | Need | Call |

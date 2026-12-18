@@ -1,0 +1,106 @@
+{
+  "archway": {
+    "width": 745,
+    "height": 1110
+  },
+  "balustrade": {
+    "width": 1282,
+    "height": 449
+  },
+  "barrier-arm": {
+    "width": 1152,
+    "height": 100
+  },
+  "barrier-post": {
+    "width": 494,
+    "height": 1123
+  },
+  "bloom-folded": {
+    "width": 786,
+    "height": 719
+  },
+  "bloom-pink": {
+    "width": 785,
+    "height": 734
+  },
+  "bloom-white": {
+    "width": 792,
+    "height": 692
+  },
+  "branch": {
+    "width": 1282,
+    "height": 316
+  },
+  "bud-closed": {
+    "width": 431,
+    "height": 776
+  },
+  "bud-half": {
+    "width": 520,
+    "height": 784
+  },
+  "card-7": {
+    "width": 784,
+    "height": 785
+  },
+  "card-headers": {
+    "width": 1168,
+    "height": 784
+  },
+  "chute": {
+    "width": 928,
+    "height": 784
+  },
+  "envelope": {
+    "width": 1173,
+    "height": 680
+  },
+  "hook": {
+    "width": 317,
+    "height": 1099
+  },
+  "medallion": {
+    "width": 784,
+    "height": 786
+  },
+  "mould": {
+    "width": 1170,
+    "height": 728
+  },
+  "peg-round": {
+    "width": 782,
+    "height": 788
+  },
+  "peg-square": {
+    "width": 784,
+    "height": 785
+  },
+  "slip-query": {
+    "width": 1264,
+    "height": 548
+  },
+  "stamp-new-function": {
+    "width": 785,
+    "height": 596
+  },
+  "stamp-status": {
+    "width": 733,
+    "height": 785
+  },
+  "tag-cookie": {
+    "width": 1249,
+    "height": 379
+  },
+  "ticket": {
+    "width": 1189,
+    "height": 498
+  },
+  "tray": {
+    "width": 1374,
+    "height": 193
+  },
+  "wrench": {
+    "width": 416,
+    "height": 796
+  }
+}

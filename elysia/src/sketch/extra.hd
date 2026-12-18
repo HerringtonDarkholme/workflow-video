@@ -1,0 +1,444 @@
+## Two scenes added for draft 3 of the narration (the owner's notes of
+## 2026-12-17), as silent 8 s sketches with beats at 0, 2000, 4000, 6000:
+##
+## - 1.7b, the bad actor: a ghost lobs junk at the validate gate, the junk
+##   bounces off, derive and the handler stay clean, the ghost slinks away.
+##   It plays inside el-014, between 1.7's first beat and its second.
+## - 2.0, what type safety is: a price that's secretly a string is caught
+##   in the editor; then one check runs request → handler → front end, and
+##   the bug never reaches production. It opens el-018, before 2.1.
+##
+## Four more for the owner's note of 2026-12-17 (hook, plugin and macro were
+## shown in use but never explained: what each is, why, and when):
+##
+## - 1.6a, what a hook is: requests flow past one stop, and the hook there
+##   tags every one; then logging, headers and token are pasted by hand into
+##   every route, and one route is missing its token. Before 1.6, in el-013.
+## - 1.8a, what a plugin is: the auth code grows inside index.ts, a second
+##   service wants it too, and the block lifts out into one piece that plugs
+##   into both. Before 1.8, in el-015.
+## - 1.9a, every route or some: a hook reaches all four routes; the login
+##   check belongs on three, is pasted onto two, and /checkout forgets it.
+##   Before 1.9, in el-016.
+## - 1.10a, the rule of thumb: every route, a hook; some routes, a macro;
+##   reuse it, a plugin. Inside el-017.
+##
+## Two for the owner's note on why Elysia is fast (three reasons: Bun, the
+## per-route function that skips work, and that function being monomorphic):
+##
+## - 3.2a, reason one, Bun: the three reasons as cards; the same Elysia on
+##   Node and on Bun (Elysia's own at-glance benchmark); a request routed by
+##   Bun's native router, past the JavaScript dispatch. Opens el-026.
+## - 3.3a, same shape, faster: one route's function takes identical
+##   requests, compiles to machine code and speeds up ("monomorphic"); one
+##   general handler takes requests of every shape, slowly. In el-027.
+
+use dep.nippo.{Child, Color, Drawing, Outline, circle, ellipse, glow, group, hex, path, rect, rounded_rect, stroke, text}
+use super.world.{MONO, SANS, cream, dashed, gold, ink, line, mint, red, sky_blue, soft, solid, squiggle, valley, veil, note}
+use super.kit.{beat, clip_tab, clock, gate, hook, lerp, panel, region, seal, slip, span, sx, tile, track}
+use super.logos.{Logos}
+
+fn unit(t: f64) -> f64:
+    if t < 0.0: 0.0 else if t > 1.0: 1.0 else: t
+
+## A short bump, 1 → 0 over `length` ms after `at`.
+fn bump(now: f64, at: f64, length: f64) -> f64:
+    d := now - at
+    if d < 0.0 || d > length: 0.0 else: 1.0 - d / length
+
+# ---------------------------------------------------------------- 1.7b
+
+## The bad actor: a hooded purple wisp, drawn about its centre. `sad` turns
+## its scowl into a wobbly frown and brings out a sweat drop.
+fn baddie(sad: f64, t: f64) -> Child $ Drawing:
+    bob := (t * 0.004).sin() * 8.0
+    body := Outline {}.move_to(-70.0, 0.0).cubic_to(-70.0, -110.0, 70.0, -110.0, 70.0, 0.0).line_to(70.0, 80.0)
+        .quad_to(52.0, 60.0, 35.0, 88.0).quad_to(18.0, 60.0, 0.0, 88.0)
+        .quad_to(-18.0, 60.0, -35.0, 88.0).quad_to(-52.0, 60.0, -70.0, 80.0).close()
+    brow := lerp(-10.0, 12.0, sad)
+    eye := red().mix(sky_blue(), sad * 0.6)
+    g := group:
+        path(body.clone(), solid(hex("#2E2346").fade(0.95))).look(glow(26.0, strength=0.45))
+        stroke(body.clone(), line(3.0), solid(hex("#A88BE0")))
+        path(ellipse(-26.0, -30.0, 11.0, 14.0 - 5.0 * sad), solid(eye)).look(glow(12.0, strength=0.9))
+        path(ellipse(26.0, -30.0, 11.0, 14.0 - 5.0 * sad), solid(eye)).look(glow(12.0, strength=0.9))
+        stroke(Outline {}.move_to(-46.0, -54.0 + brow).line_to(-12.0, -54.0 - brow), line(5.0), solid(hex("#A88BE0")))
+        stroke(Outline {}.move_to(46.0, -54.0 + brow).line_to(12.0, -54.0 - brow), line(5.0), solid(hex("#A88BE0")))
+        stroke(Outline {}.move_to(-24.0, 6.0).quad_to(0.0, lerp(22.0, -14.0, sad), 24.0, 6.0), line(4.0), solid(hex("#A88BE0")))
+        path(ellipse(66.0, -64.0, 9.0, 13.0), solid(sky_blue().fade(0.9 * sad)))
+    g.translate(0.0, bob)
+
+pub fn bad_actor() -> Child $ Drawing:
+    t := clock()
+    retreat := beat(3)
+    sad := span(6150, 6700)
+    gx := lerp(lerp(-300.0, 360.0, beat(0)), -160.0, retreat)
+    gy := 330.0 + 90.0 * retreat
+    junk := ["price: \"free\"", "<script>", "'; DROP TABLE", "10 MB of ???"]
+    tx := sx(3.0) - 120.0
+    let flash = 0.0
+    for j in 0..junk.len():
+        flash = flash + bump(t, 2150.0 + f64(j) * 220.0 + 520.0, 320.0)
+    clean := beat(2)
+    group:
+        valley(.Dawn)
+        veil(0.55)
+        track(560.0)
+        gate(sx(3.0), 550.0, 0.0)
+        # the shield in front of the closed gate, flashing on each hit
+        stroke(ellipse(sx(3.0) - 52.0, 470.0, 26.0, 120.0), line(5.0), solid(gold().fade(0.25 + 0.75 * unit(flash))))
+            .look(glow(24.0 * unit(flash), strength=0.9))
+        text("422", size=34.0, weight=900.0, font=MONO, color=red()).translate(sx(3.0) - 70.0, 300.0).opacity(unit(flash))
+        hook(sx(4.0), 526.0)
+        # behind the gate: derive and the handler, untouched
+        circle(sx(4.0), 560.0, 30.0, mint().fade(0.25 * clean)).look(glow(30.0 * clean, strength=0.8))
+        circle(sx(5.0), 560.0, 36.0, mint().fade(0.25 * clean)).look(glow(30.0 * clean, strength=0.8))
+        text("never reaches derive, or your handler", size=28.0, weight=700.0, font=SANS, color=mint())
+            .translate(sx(3.6), 640.0).opacity(clean)
+        baddie(sad, t).scale(lerp(1.6, 0.7, retreat)).translate(gx, gy).opacity(1.0 - span(7200, 7900))
+        text("...", size=40.0, weight=800.0, font=SANS, color=cream()).translate(gx + 70.0, gy - 190.0).opacity(sad * (1.0 - span(7200, 7900)))
+        for j in 0..junk.len():
+            t0 := 2150.0 + f64(j) * 220.0
+            u := unit((t - t0) / 520.0)
+            v := unit((t - t0 - 520.0) / 900.0)
+            hx := gx + 90.0
+            hy := gy - 80.0 + f64(j) * 38.0
+            ty := 430.0 + f64(j) * 30.0
+            x := if u < 1.0: lerp(hx, tx, u) else: tx - 300.0 * v
+            y := if u < 1.0: lerp(hy, ty, u) - 170.0 * (u * 3.14159).sin() else: ty - 140.0 * v + 520.0 * v * v
+            shown := beat(0) * (1.0 - v)
+            slip(x, y, junk[j], kind=2, size=18.0).rotate(-2.2 * v).opacity(shown)
+        note("1.7b", "The bad actor")
+
+# ---------------------------------------------------------------- 2.0
+
+## A tiny bug: a red beetle, six legs.
+fn bug(x: f64, y: f64) -> Child $ Drawing:
+    group:
+        for i in 0..3:
+            ly := y - 14.0 + f64(i) * 14.0
+            stroke(Outline {}.move_to(x - 30.0, ly - 6.0).line_to(x + 30.0, ly + 6.0), line(3.0), solid(red().fade(0.9)))
+        path(ellipse(x, y, 20.0, 26.0), solid(red()))
+        circle(x, y - 30.0, 10.0, red())
+
+## A stop on the end-to-end line: a card with a name.
+fn stop(x: f64, y: f64, words: string, lit: f64) -> Child $ Drawing:
+    w := f64(words.chars().count()) * 15.0 + 48.0
+    group:
+        rect(x - w / 2.0, y - 34.0, w, 68.0, Color::black().fade(0.45), radius=14.0)
+        stroke(rounded_rect(x - w / 2.0, y - 34.0, w, 68.0, radius=14.0), line(3.0), solid(soft().mix(gold(), lit)))
+            .look(glow(18.0 * lit, strength=0.7))
+        text(words, size=26.0, weight=700.0, font=SANS, color=cream()).translate(x - w / 2.0 + 24.0, y - 16.0)
+
+pub fn type_safety() -> Child $ Drawing:
+    caught := span(700, 1300)
+    line_in := beat(1)
+    run := span(4150, 5600)
+    prod := beat(3)
+    xs := [330.0, 960.0, 1590.0]
+    group:
+        valley(.Day)
+        veil(0.5)
+        panel(360.0, 120.0, 1200.0, 120.0, "const price: number = \"9.99\"", size=30.0)
+        squiggle(360.0 + 28.0 + 22.0 * 18.0, 214.0, 6.0 * 18.0 * caught)
+        rect(820.0, 256.0, 700.0, 56.0, Color::black().fade(0.6 * caught), radius=10.0)
+        text("Type 'string' is not assignable to type 'number'.", size=20.0, font=MONO, color=red())
+            .translate(838.0, 272.0).opacity(caught)
+        text("caught before it ever runs", size=26.0, weight=700.0, font=SANS, color=gold())
+            .translate(360.0, 330.0).opacity(span(1500, 2000))
+        stroke(Outline {}.move_to(xs[0], 600.0).line_to(lerp(xs[0], xs[2], line_in), 600.0), dashed(4.0), solid(cream().fade(0.7)))
+        stroke(Outline {}.move_to(xs[0], 600.0).line_to(lerp(xs[0], xs[2], run), 600.0), line(6.0), solid(gold()))
+            .look(glow(18.0, strength=0.8)).opacity(if run > 0.0: 1.0 else: 0.0)
+        stop(xs[0], 600.0, "request", unit(run * 3.0)).opacity(line_in)
+        stop(xs[1], 600.0, "your handler", unit(run * 2.0 - 0.6)).opacity(line_in)
+        stop(xs[2], 600.0, "front end", unit(run * 1.5 - 0.5)).opacity(line_in)
+        text("end to end", size=34.0, weight=800.0, font=SANS, color=cream())
+            .translate(880.0, 470.0).opacity(line_in)
+        # production, where the bug would have waited
+        rect(1400.0, 760.0, 380.0, 200.0, Color::black().fade(0.4 * prod), radius=16.0)
+        stroke(rounded_rect(1400.0, 760.0, 380.0, 200.0, radius=16.0), dashed(3.0), solid(soft().fade(prod)))
+        text("production", size=24.0, weight=700.0, font=SANS, color=soft()).translate(1424.0, 776.0).opacity(prod)
+        bug(1590.0, 880.0).opacity(prod * (1.0 - 0.75 * span(6800, 7400)))
+        stroke(Outline {}.move_to(1520.0, 940.0).line_to(1660.0, 820.0), line(7.0), solid(gold()))
+            .look(glow(12.0, strength=0.8)).opacity(span(6800, 7200))
+        text("caught here, not there", size=26.0, weight=700.0, font=SANS, color=gold())
+            .translate(1000.0, 860.0).opacity(span(6900, 7400))
+        note("2.0", "What type safety means")
+
+# ---------------------------------------------------------------- 1.6a
+
+## A route: a dark card with its path.
+fn route_card(x: f64, y: f64, words: string, amount: f64 = 1.0) -> Child $ Drawing:
+    body := group:
+        rect(x, y, 440.0, 76.0, Color::black().fade(0.4), radius=12.0)
+        stroke(rounded_rect(x, y, 440.0, 76.0, radius=12.0), line(2.0), solid(cream().fade(0.5)))
+        text(words, size=28.0, weight=700.0, font=MONO, color=cream()).translate(x + 24.0, y + 20.0)
+    body.opacity(amount)
+
+fn chip_w(words: string) -> f64:
+    f64(words.chars().count()) * 14.0 + 32.0
+
+## A job pasted onto a route by hand, dropping in as `amount` goes 0 → 1.
+fn chip(x: f64, y: f64, words: string, color: Color, amount: f64 = 1.0) -> Child $ Drawing:
+    body := group:
+        rect(x, y, chip_w(words), 46.0, color, radius=8.0)
+        text(words, size=22.0, weight=700.0, font=MONO, color=ink()).translate(x + 16.0, y + 10.0)
+    body.translate(0.0, -30.0 * (1.0 - amount)).opacity(amount)
+
+## Where a job should be and isn't: a dashed red gap.
+fn missing(x: f64, y: f64, words: string, amount: f64) -> Child $ Drawing:
+    body := group:
+        stroke(rounded_rect(x, y, chip_w(words), 46.0, radius=8.0), dashed(2.5), solid(red()))
+            .look(glow(16.0, strength=0.8))
+        text(words, size=22.0, weight=700.0, font=MONO, color=red().fade(0.5)).translate(x + 16.0, y + 10.0)
+    body.opacity(amount)
+
+## How far along `cycle` ms the clock is, 0 → 1, offset by `shift`.
+fn phase(now: f64, cycle: f64, shift: f64) -> f64:
+    x := (now + shift) / cycle
+    x - x.floor()
+
+pub fn hook_why() -> Child $ Drawing:
+    now := clock()
+    rows := beat(1)
+    forgot := beat(2)
+    ty := 330.0
+    paths := ["/products", "/cart", "/me"]
+    asks := ["GET /products", "POST /cart", "GET /me"]
+    jobs := ["logging", "headers", "token"]
+    colors := [sky_blue(), gold(), mint()]
+    group:
+        valley(.Dawn)
+        veil(0.55)
+        # one stop, one hook, and every request that passes gets tagged
+        top := group:
+            track(ty)
+            hook(sx(6.0), ty - 34.0, amount=beat(0))
+            for k in 0..3:
+                pos := phase(now, 3300.0, f64(k) * 1100.0) * 8.6
+                slip(sx(pos) - 40.0, ty - 130.0, asks[k], kind=if pos > 6.0: 1 else: 0)
+                if pos > 6.0:
+                    clip_tab(sx(pos) - 30.0, ty - 130.0, "x-store")
+        top.opacity(beat(0) * (1.0 - 0.55 * rows))
+        text("one stop, every request", size=26.0, weight=700.0, font=SANS, color=gold())
+            .translate(sx(6.0) - 120.0, ty + 90.0).opacity(beat(0) * (1.0 - rows))
+        # the same jobs, pasted into every handler by hand
+        text("by hand, in every handler", size=26.0, weight=700.0, font=SANS, color=cream())
+            .translate(660.0, 500.0).opacity(rows)
+        for i in 0..3:
+            ry := 560.0 + f64(i) * 120.0
+            route_card(160.0, ry, paths[i], amount=span(2150 + i64(i) * 200, 2700 + i64(i) * 200))
+            for j in 0..3:
+                if !(i == 2 && j == 2):
+                    n := i64(i * 3 + j)
+                    chip(660.0 + f64(j) * 190.0, ry + 15.0, jobs[j], colors[j], amount=span(2500 + n * 110, 2800 + n * 110))
+        missing(1040.0, 815.0, "token", forgot)
+        text("forgot one", size=30.0, weight=800.0, font=SANS, color=red()).translate(1180.0, 818.0).opacity(forgot)
+        note("1.6a", "What a hook is")
+
+# ---------------------------------------------------------------- 1.8a
+
+## Grey lines of code in a file, `n` of them from `y`.
+fn code_lines(x: f64, y: f64, n: i64, w: f64, amount: f64 = 1.0) -> Child $ Drawing:
+    body := group:
+        for k in 0..n:
+            len := 0.45 + 0.45 * f64((k * 37 + 11) % 10) / 10.0
+            rect(x, y + f64(k) * 36.0, w * len, 14.0, cream().fade(0.25), radius=7.0)
+    body.opacity(amount)
+
+## A file: a dark glass card with its name.
+fn file_card(x: f64, y: f64, w: f64, h: f64, name: string, amount: f64 = 1.0) -> Child $ Drawing:
+    body := group:
+        rect(x, y, w, h, hex("#20263C").fade(0.9), radius=16.0)
+        stroke(rounded_rect(x, y, w, h, radius=16.0), line(2.0), solid(cream().fade(0.3)))
+        text(name, size=20.0, font=MONO, color=gold()).translate(x + 24.0, y + 16.0)
+    body.opacity(amount)
+
+pub fn plugin_why() -> Child $ Drawing:
+    grow := beat(0)
+    other := beat(1)
+    lift := beat(2)
+    ax := 120.0
+    top := 280.0
+    tall := lerp(72.0, 300.0, grow)
+    gap := lerp(tall, 36.0, lift)
+    # the auth block, in index.ts, then lifted out between the two apps
+    bx := lerp(ax + 20.0, 770.0, lift)
+    by := lerp(top, 330.0, lift)
+    bw := lerp(520.0, 380.0, lift)
+    group:
+        valley(.Dawn)
+        veil(0.55)
+        file_card(ax, 140.0, 560.0, 720.0, "index.ts")
+        code_lines(ax + 28.0, 204.0, 2, 500.0)
+        code_lines(ax + 28.0, top + gap + 24.0, 7, 500.0)
+        text(".use(auth)", size=22.0, weight=700.0, font=MONO, color=gold()).translate(ax + 28.0, top + 4.0).opacity(span(5000, 5400))
+        # a second service, which wants the same code
+        file_card(1240.0, 300.0, 560.0, 420.0, "orders-service/index.ts", amount=other)
+        code_lines(1268.0, 400.0, 7, 500.0, amount=other)
+        text(".use(auth)", size=22.0, weight=700.0, font=MONO, color=gold()).translate(1268.0, 356.0).opacity(span(5200, 5600))
+        stroke(Outline {}.move_to(ax + 540.0, 420.0).quad_to(960.0, 260.0, 1240.0, 420.0).trimmed(other), dashed(3.0), solid(gold().fade(0.7 * (1.0 - lift))))
+        text("?", size=72.0, weight=800.0, font=SANS, color=gold()).translate(940.0, 250.0).opacity(other * (1.0 - lift))
+        # the block itself
+        block := group:
+            rect(bx, by, bw, tall, gold().fade(0.16), radius=10.0)
+            stroke(rounded_rect(bx, by, bw, tall, radius=10.0), line(2.5), solid(gold()))
+            text("auth", size=24.0, weight=800.0, font=MONO, color=gold()).translate(bx + 18.0, by + 12.0)
+            for k in 0..7:
+                if 56.0 + f64(k) * 36.0 + 14.0 < tall:
+                    rect(bx + 18.0, by + 56.0 + f64(k) * 36.0, (bw - 60.0) * (0.5 + 0.4 * f64((k * 53 + 7) % 10) / 10.0), 14.0, gold().fade(0.45), radius=7.0)
+        block
+        region(bx - 24.0, by - 24.0, bw + 48.0, tall + 48.0, gold(), words="plugin", glow_amount=lift).opacity(lift)
+        # plugged into both
+        stroke(Outline {}.move_to(770.0, 480.0).quad_to(700.0, 420.0, ax + 180.0, top + 18.0).trimmed(span(4900, 5400)), line(3.0), solid(gold()))
+        stroke(Outline {}.move_to(1150.0, 480.0).quad_to(1210.0, 420.0, 1268.0, 370.0).trimmed(span(5100, 5600)), line(3.0), solid(gold()))
+        note("1.8a", "What a plugin is")
+
+# ---------------------------------------------------------------- 1.9a
+
+pub fn macro_why() -> Child $ Drawing:
+    every := beat(0)
+    need := beat(1)
+    forgot := span(5300, 5900)
+    paths := ["/orders", "/me", "/checkout", "/products"]
+    group:
+        valley(.Dawn)
+        veil(0.55)
+        text("a hook: every route", size=28.0, weight=700.0, font=SANS, color=gold()).translate(640.0, 210.0).opacity(every)
+        text("login: only some", size=28.0, weight=700.0, font=SANS, color=cream()).translate(940.0, 210.0).opacity(need)
+        seal(1500.0, 230.0, r=34.0, amount=need)
+        for i in 0..4:
+            ry := 300.0 + f64(i) * 140.0
+            cy := ry + 38.0
+            route_card(160.0, ry, paths[i])
+            hook(700.0, cy + 22.0, amount=span(150 + i64(i) * 150, 600 + i64(i) * 150))
+            if i < 3:
+                stroke(ellipse(860.0, cy, 30.0, 30.0), dashed(2.5), solid((if i == 2: red() else: gold()).fade(0.4 + 0.6 * (if i == 2: forgot else: 0.0))))
+                    .look(glow(16.0 * (if i == 2: forgot else: 0.0), strength=0.8)).opacity(need)
+                if i < 2:
+                    p := span(4150 + i64(i) * 400, 4800 + i64(i) * 400)
+                    seal(lerp(1500.0, 860.0, p), lerp(230.0, cy, p), r=lerp(34.0, 30.0, p), amount=p)
+            else:
+                text("public", size=26.0, weight=700.0, font=SANS, color=mint()).translate(820.0, cy - 16.0).opacity(need)
+        text("forgot", size=30.0, weight=800.0, font=SANS, color=red()).translate(920.0, 300.0 + 2.0 * 140.0 + 20.0).opacity(forgot)
+        note("1.9a", "Every route, or some")
+
+# ---------------------------------------------------------------- 1.10a
+
+pub fn rule_of_thumb() -> Child $ Drawing:
+    asks := ["every route needs it", "only some routes", "reuse it elsewhere"]
+    answers := ["hook", "macro", "plugin"]
+    group:
+        valley(.Dawn)
+        veil(0.6)
+        text("Rule of thumb", size=56.0, weight=800.0, font=SANS, color=gold()).translate(220.0, 150.0).opacity(beat(0))
+        for i in 0..3:
+            a := beat(i64(i))
+            ry := 330.0 + f64(i) * 190.0
+            text(asks[i], size=44.0, weight=700.0, font=SANS, color=cream()).translate(220.0, ry).opacity(a)
+            stroke(Outline {}.move_to(880.0, ry + 28.0).line_to(1060.0, ry + 28.0).trimmed(a), line(4.0), solid(cream().fade(0.7)))
+            if i == 0:
+                hook(1180.0, ry + 60.0, amount=a)
+            else if i == 1:
+                seal(1170.0, ry + 28.0, amount=a)
+            else:
+                region(1110.0, ry - 14.0, 120.0, 84.0, gold()).opacity(a)
+            text(answers[i], size=52.0, weight=800.0, font=MONO, color=gold()).translate(1280.0, ry - 4.0).opacity(a)
+        note("1.10a", "Rule of thumb")
+
+# ---------------------------------------------------------------- 3.2a
+
+## A reason card: its number, its name, lit when it's the one being told.
+fn reason(x: f64, y: f64, n: string, words: string, lit: f64) -> Child $ Drawing:
+    group:
+        rect(x, y, 480.0, 100.0, Color::black().fade(0.4), radius=14.0)
+        stroke(rounded_rect(x, y, 480.0, 100.0, radius=14.0), line(3.0), solid(soft().mix(gold(), lit)))
+            .look(glow(18.0 * lit, strength=0.7))
+        text(n, size=48.0, weight=800.0, font=SANS, color=gold()).translate(x + 28.0, y + 18.0)
+        text(words, size=30.0, weight=700.0, font=SANS, color=cream().fade(0.4 + 0.6 * lit)).translate(x + 90.0, y + 30.0)
+
+pub fn bun_share(l: *Logos) -> Child $ Drawing:
+    bars := beat(1)
+    route := beat(2)
+    zip := span(4400, 5600)
+    group:
+        valley(.Dusk)
+        veil(0.6)
+        reason(160.0, 120.0, "1", "Bun", beat(0))
+        reason(720.0, 120.0, "2", "reads your handler", 0.0).opacity(0.6)
+        reason(1280.0, 120.0, "3", "one shape", 0.0).opacity(0.6)
+        # the same Elysia, on two runtimes (requests/s, Elysia's own benchmark)
+        both := group:
+            l.node.draw(width=60.0).translate(160.0, 330.0)
+            text("Elysia on Node", size=26.0, weight=700.0, font=SANS, color=cream()).translate(240.0, 344.0)
+            rect(560.0, 330.0, 387.0 * bars, 60.0, soft().fade(0.7), radius=8.0)
+            text("92k", size=24.0, font=MONO, color=soft()).translate(560.0 + 387.0 * bars + 16.0, 346.0)
+            l.bun.draw(width=60.0).translate(160.0, 430.0)
+            text("Elysia on Bun", size=26.0, weight=700.0, font=SANS, color=cream()).translate(240.0, 444.0)
+            rect(560.0, 430.0, 900.0 * bars, 60.0, gold(), radius=8.0)
+            text("215k", size=24.0, font=MONO, color=gold()).translate(560.0 + 900.0 * bars + 16.0, 446.0)
+            text("2.3×", size=56.0, weight=800.0, font=SANS, color=gold()).translate(1560.0, 380.0).opacity(span(3000, 3500))
+            text("Elysia's at-glance benchmark, requests per second", size=20.0, font=SANS, color=soft()).translate(560.0, 510.0)
+        both.opacity(bars)
+        # routing: the JavaScript way, and Bun's native router
+        way := group:
+            text("JavaScript routing", size=24.0, weight=700.0, font=SANS, color=soft()).translate(160.0, 640.0)
+            for k in 0..6:
+                rect(460.0 + f64(k) * 150.0, 630.0, 120.0, 50.0, Color::black().fade(0.35), radius=8.0)
+                text(["match", "split", "lookup", "params", "dispatch", "call"][k], size=18.0, font=MONO, color=soft()).translate(472.0 + f64(k) * 150.0, 644.0)
+            text("Bun's native router", size=24.0, weight=700.0, font=SANS, color=gold()).translate(160.0, 790.0)
+            rect(460.0, 770.0, 870.0, 70.0, hex("#3A3F55"), radius=12.0)
+            stroke(rounded_rect(460.0, 770.0, 870.0, 70.0, radius=12.0), line(3.0), solid(gold()))
+                .look(glow(14.0 * route, strength=0.7))
+            text("native code", size=22.0, font=MONO, color=cream()).translate(480.0, 792.0)
+            tile(1400.0, 776.0, "route /products/:id", gold(), w=380.0)
+        way.opacity(route)
+        slip(lerp(460.0, 1140.0, zip), 790.0 - 4.0, "GET /products/7", size=18.0).opacity(route * (1.0 - span(5600, 5800)))
+        note("3.2a", "Reason one: Bun")
+
+# ---------------------------------------------------------------- 3.3a
+
+pub fn monomorphic() -> Child $ Drawing:
+    now := clock()
+    machine := beat(1)
+    named := beat(2)
+    general := beat(3)
+    # one route's requests: all the same shape; three times faster once compiled
+    fast := if now > 2150.0: now + 2.0 * (now - 2150.0) else: now
+    asks := ["GET /", "POST /cart {…}", "GET /me?x=1", "PUT /orders/9"]
+    group:
+        valley(.Dusk)
+        veil(0.6)
+        text("one route, one shape", size=28.0, weight=700.0, font=SANS, color=cream()).translate(160.0, 130.0)
+        tile(160.0, 190.0, "function route(c) {", cream(), w=640.0)
+        tile(160.0, 256.0, "  return find(c.params.id)", gold(), w=640.0)
+        tile(160.0, 322.0, "}", cream(), w=640.0)
+        code := group:
+            rect(160.0, 400.0, 640.0, 120.0, Color::black().fade(0.55), radius=10.0)
+            text("mov rax, [rdi+0x10]", size=22.0, font=MONO, color=mint()).translate(184.0, 416.0)
+            text("call find", size=22.0, font=MONO, color=mint()).translate(184.0, 452.0)
+            text("machine code", size=18.0, font=SANS, color=soft()).translate(640.0, 486.0)
+        code.translate(0.0, -20.0 * (1.0 - machine)).opacity(machine)
+        stroke(Outline {}.move_to(80.0, 620.0).line_to(880.0, 620.0), line(3.0), solid(cream().fade(0.4)))
+        for k in 0..3:
+            x := phase(fast, 3300.0, f64(k) * 1100.0) * 900.0
+            slip(40.0 + x - 60.0, 588.0, "GET /products/:id", size=18.0).opacity(if x > 720.0: 0.0 else: 1.0)
+        text("monomorphic: one kind of input", size=36.0, weight=800.0, font=SANS, color=gold())
+            .translate(160.0, 700.0).opacity(named).look(glow(14.0 * named, strength=0.7))
+        # one general handler: every route's requests, every shape, slowly
+        right := group:
+            text("one general handler", size=28.0, weight=700.0, font=SANS, color=soft()).translate(1060.0, 130.0)
+            rect(1060.0, 190.0, 720.0, 330.0, Color::black().fade(0.4), radius=14.0)
+            for k in 0..6:
+                y := 220.0 + f64(k) * 48.0
+                text(["switch (route) {", "  case '/': …", "  case '/cart': …", "if (body) …", "if (query) …", "if (cookie) …"][k], size=20.0, font=MONO, color=soft()).translate(1090.0, y)
+            stroke(Outline {}.move_to(1000.0, 620.0).line_to(1840.0, 620.0), line(3.0), solid(soft().fade(0.4)))
+            for k in 0..4:
+                x := phase(now, 9000.0, f64(k) * 2250.0) * 860.0
+                slip(1000.0 + x - 40.0, 588.0 - f64(k % 2) * 6.0, asks[k], kind=i64(k), size=18.0).opacity(if x > 780.0: 0.0 else: 1.0)
+            text("many shapes: slower", size=30.0, weight=800.0, font=SANS, color=red()).translate(1060.0, 700.0)
+        right.opacity(general)
+        note("3.3a", "Same shape, faster")
+
+pub fn all(l: *Logos) -> List[fn() -> Child $ Drawing]:
+    [bad_actor, type_safety, hook_why, plugin_why, macro_why, rule_of_thumb, fn(): bun_share(l), monomorphic]

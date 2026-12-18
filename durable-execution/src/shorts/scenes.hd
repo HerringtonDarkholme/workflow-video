@@ -8,7 +8,7 @@ use pkg.shorts.v_how
 use pkg.shorts.v_late
 use pkg.shorts.v_open
 
-pub fn scene(name: string, sid: string, b: Beat, art: Art) -> Child $ Drawing:
+pub fn scene(name: string, sid: string, b: Beat, art: *Art) -> Child $ Drawing:
     group:
         if sid == "outro":
             # the play mark breathes, once a second
@@ -26,8 +26,8 @@ pub fn scene(name: string, sid: string, b: Beat, art: Art) -> Child $ Drawing:
             || sid == "tl-tools"
             || sid == "tl-solve"
         ):
-            v_how.scene(name, sid, b, art)
+            v_how.scene(name, sid, b.clone(), art)
         else if name == "short_workflow" || name == "short_process":
-            v_open.scene(name, sid, b, art)
+            v_open.scene(name, sid, b.clone(), art)
         else:
-            v_late.scene(name, sid, b, art)
+            v_late.scene(name, sid, b.clone(), art)

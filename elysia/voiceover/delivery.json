@@ -1,0 +1,933 @@
+{
+ "sampling": {
+  "temperature": 0.9,
+  "top_p": 0.9,
+  "top_k": 30,
+  "seed": 50
+ },
+ "align_skip": [
+  "el-001",
+  "el-002",
+  "el-003"
+ ],
+ "tempo": {
+  "el-001": 1.18,
+  "el-002": 1.2,
+  "el-003": 1.06,
+  "el-004": 1.05,
+  "el-005": 1.05,
+  "el-006": 1.05,
+  "el-007": 1.05,
+  "el-008": 1.05,
+  "el-009": 1.05,
+  "el-010": 1.05,
+  "el-011": 1.05,
+  "el-012": 1.05,
+  "el-013": 1.05,
+  "el-014": 1.05,
+  "el-015": 1.05,
+  "el-016": 1.05,
+  "el-017": 1.05,
+  "el-018": 1.05,
+  "el-019": 1.05,
+  "el-020": 1.05,
+  "el-021": 1.05,
+  "el-022": 1.05,
+  "el-023": 1.05,
+  "el-024": 1.05,
+  "el-025": 1.05,
+  "el-026": 1.05,
+  "el-027": 1.05,
+  "el-028": 1.05,
+  "el-029": 1.05,
+  "el-030": 1.05,
+  "el-031": 1.05,
+  "el-032": 1.05
+ },
+ "units": {
+  "el-001": [
+   {
+    "text": "You may have heard this one.",
+    "instruct": "Fast and gossipy, rattling off the rumour, teasing the hype."
+   },
+   {
+    "text": "Bun is [emphasis] fast.",
+    "instruct": "Fast and gossipy, rattling off the rumour, teasing the hype."
+   },
+   {
+    "text": "And Bun has a TypeScript web framework that apparently beats Go.",
+    "instruct": "Fast and gossipy, rattling off the rumour, teasing the hype."
+   },
+   {
+    "text": "Beats Java.",
+    "instruct": "Fast and gossipy, rattling off the rumour, teasing the hype."
+   },
+   {
+    "text": "And, if you believe the hype, even beats [emphasis] Rust.",
+    "instruct": "Fast and gossipy, rattling off the rumour, teasing the hype."
+   },
+   {
+    "text": "The language everything gets rewritten in.",
+    "instruct": "Fast and gossipy, rattling off the rumour, teasing the hype."
+   }
+  ],
+  "el-002": [
+   {
+    "text": "So you actually look it up.",
+    "instruct": "Fast and snappy, roasting the site as the evidence piles up, amused."
+   },
+   {
+    "text": "The name: sounds like an anime heroine.",
+    "instruct": "Fast and snappy, roasting the site as the evidence piles up, amused."
+   },
+   {
+    "text": "The landing page: a painted anime valley.",
+    "instruct": "Fast and snappy, roasting the site as the evidence piles up, amused."
+   },
+   {
+    "text": "There's a [emphasis] fox girl.",
+    "instruct": "Fast and snappy, roasting the site as the evidence piles up, amused."
+   },
+   {
+    "text": "Even the docs sparkle.",
+    "instruct": "Fast and snappy, roasting the site as the evidence piles up, amused."
+   },
+   {
+    "text": "And yes, Elysia is also a character in miHoYo's Honkai Impact.",
+    "instruct": "Fast and snappy, roasting the site as the evidence piles up, amused."
+   },
+   {
+    "text": "Now you're double-checking you didn't open a gacha game by mistake.",
+    "instruct": "Fast and snappy, roasting the site as the evidence piles up, amused."
+   }
+  ],
+  "el-003": [
+   {
+    "text": "So what are we looking at here?",
+    "instruct": "Playful, posing the episode's big question with a grin."
+   },
+   {
+    "text": "A serious web framework, or a [emphasis] weeb framework?",
+    "instruct": "Playful, posing the episode's big question with a grin."
+   }
+  ],
+  "el-004": [
+   {
+    "text": "Drop one E from weeb, and you get web.",
+    "instruct": "Playful, enjoying the wordplay."
+   },
+   {
+    "text": "Put that E back to work, and you get Elysia.",
+    "instruct": "Playful, enjoying the wordplay."
+   },
+   {
+    "text": "[warm tone] And it turns out, behind the anime vibe, it's a pretty solid web framework.",
+    "instruct": "Warm and sincere, giving it genuine credit."
+   }
+  ],
+  "el-005": [
+   {
+    "text": "Elysia makes three promises.",
+    "instruct": "Confident and upbeat, laying out the stakes with a teasing edge."
+   },
+   {
+    "text": "It's ergonomic.",
+    "instruct": "Confident and upbeat, laying out the stakes with a teasing edge."
+   },
+   {
+    "text": "It's type-safe, end to end.",
+    "instruct": "Confident and upbeat, laying out the stakes with a teasing edge."
+   },
+   {
+    "text": "And it's fast.",
+    "instruct": "Confident and upbeat, laying out the stakes with a teasing edge."
+   },
+   {
+    "text": "Not just fast: [emphasis] top of the benchmark chart fast.",
+    "instruct": "Confident and upbeat, laying out the stakes with a teasing edge."
+   },
+   {
+    "text": "Every JS framework claims this on its landing page.",
+    "instruct": "Confident and upbeat, laying out the stakes with a teasing edge."
+   },
+   {
+    "text": "So let's actually test all three, and see which promises bloom.",
+    "instruct": "Confident and upbeat, laying out the stakes with a teasing edge."
+   },
+   {
+    "text": "Spoiler: not all of them make it out clean.",
+    "instruct": "Confident and upbeat, laying out the stakes with a teasing edge."
+   }
+  ],
+  "el-006": [
+   {
+    "text": "[excited tone] Hey, I'm Miku, and welcome back to Miku Teach Tech!",
+    "instruct": "Bright and welcoming, the channel greeting, then getting to work."
+   },
+   {
+    "text": "In this episode, we're putting all three of Elysia's promises to the test, by building a tiny store API.",
+    "instruct": "Bright and welcoming, the channel greeting, then getting to work."
+   },
+   {
+    "text": "One Bun command scaffolds the project, and we start from a blank file.",
+    "instruct": "Bright and welcoming, the channel greeting, then getting to work."
+   }
+  ],
+  "el-007": [
+   {
+    "text": "Why Bun?",
+    "instruct": "Clear and friendly, explaining."
+   },
+   {
+    "text": "Elysia is Bun-first, so that's where it's fastest, and where we'll measure it.",
+    "instruct": "Clear and friendly, explaining."
+   },
+   {
+    "text": "But it isn't [emphasis] locked to Bun.",
+    "instruct": "Clear and friendly, explaining."
+   },
+   {
+    "text": "It's built on the web standard Request and Response objects, the same ones every runtime on this ring speaks.",
+    "instruct": "Clear and friendly, explaining."
+   },
+   {
+    "text": "On Node, you drop in Elysia's Node adapter.",
+    "instruct": "Clear and friendly, explaining."
+   },
+   {
+    "text": "On Cloudflare Workers, you build the routes ahead of time, and we'll get into why in act three.",
+    "instruct": "Clear and friendly, explaining."
+   },
+   {
+    "text": "Either way, your route code doesn't change.",
+    "instruct": "Clear and friendly, explaining."
+   }
+  ],
+  "el-008": [
+   {
+    "text": "Promise one: is it actually ergonomic?",
+    "instruct": "Clear and friendly, walking through code with quiet confidence."
+   },
+   {
+    "text": "Here's a [emphasis] full server.",
+    "instruct": "Clear and friendly, walking through code with quiet confidence."
+   },
+   {
+    "text": "Call listen, and it binds to port three thousand.",
+    "instruct": "Clear and friendly, walking through code with quiet confidence."
+   },
+   {
+    "text": "A request hits the server, matches a method and a path, and runs a function.",
+    "instruct": "Clear and friendly, walking through code with quiet confidence."
+   },
+   {
+    "text": "That's a route: method, path, handler.",
+    "instruct": "Clear and friendly, walking through code with quiet confidence."
+   },
+   {
+    "text": "Whatever you return is the response.",
+    "instruct": "Clear and friendly, walking through code with quiet confidence."
+   }
+  ],
+  "el-009": [
+   {
+    "text": "No res dot send.",
+    "instruct": "Light and friendly, a little playful about old boilerplate."
+   },
+   {
+    "text": "No setting headers by hand just to return JSON.",
+    "instruct": "Light and friendly, a little playful about old boilerplate."
+   },
+   {
+    "text": "Return a string, and the client gets plain text.",
+    "instruct": "Light and friendly, a little playful about old boilerplate."
+   },
+   {
+    "text": "Return an object, and it gets JSON, with the right content type.",
+    "instruct": "Light and friendly, a little playful about old boilerplate."
+   },
+   {
+    "text": "You return values like a normal TypeScript function, and Elysia figures out the rest.",
+    "instruct": "Light and friendly, a little playful about old boilerplate."
+   }
+  ],
+  "el-010": [
+   {
+    "text": "Everything about the incoming request lives in [emphasis] one object: the context.",
+    "instruct": "Clear and friendly, explaining."
+   },
+   {
+    "text": "Params, query string, headers, cookies and body, each in its own slot, right next to helpers like set and status.",
+    "instruct": "Clear and friendly, explaining."
+   },
+   {
+    "text": "You destructure what you care about.",
+    "instruct": "Clear and friendly, explaining."
+   },
+   {
+    "text": "This route only needs params, so that's all it grabs.",
+    "instruct": "Clear and friendly, explaining."
+   }
+  ],
+  "el-011": [
+   {
+    "text": "Here's a POST to the cart, with an item in the body.",
+    "instruct": "Clear and friendly, explaining, with a pointed note about returning instead of throwing."
+   },
+   {
+    "text": "If it's out of stock, we don't [emphasis] throw.",
+    "instruct": "Clear and friendly, explaining, with a pointed note about returning instead of throwing."
+   },
+   {
+    "text": "We return an error, with status: four oh nine, out of stock.",
+    "instruct": "Clear and friendly, explaining, with a pointed note about returning instead of throwing."
+   },
+   {
+    "text": "A returned error is just another response, and it goes back the same way.",
+    "instruct": "Clear and friendly, explaining, with a pointed note about returning instead of throwing."
+   },
+   {
+    "text": "Keep that in mind, because returning instead of throwing is going to matter a lot in act two.",
+    "instruct": "Clear and friendly, explaining, with a pointed note about returning instead of throwing."
+   }
+  ],
+  "el-012": [
+   {
+    "text": "Zoom out, and every request runs through the same lifecycle.",
+    "instruct": "Calm and clear, walking the request lifecycle."
+   },
+   {
+    "text": "It's parsed, it's validated, it hits your handler, the return value becomes the response, and it passes a few more stops on the way out.",
+    "instruct": "Calm and clear, walking the request lifecycle."
+   },
+   {
+    "text": "Nine stops, always in that order.",
+    "instruct": "Calm and clear, walking the request lifecycle."
+   },
+   {
+    "text": "And if anything blows up along the way, it drops straight into on Error.",
+    "instruct": "Calm and clear, walking the request lifecycle."
+   }
+  ],
+  "el-013": [
+   {
+    "text": "You can hook into any of those stops.",
+    "instruct": "Clear and friendly, explaining."
+   },
+   {
+    "text": "A hook is a function that runs at one stop, for every request passing through.",
+    "instruct": "Clear and friendly, explaining."
+   },
+   {
+    "text": "Why bother?",
+    "instruct": "Clear and friendly, explaining."
+   },
+   {
+    "text": "Some jobs belong to every route: logging, headers, checking a token.",
+    "instruct": "Clear and friendly, explaining."
+   },
+   {
+    "text": "Paste them into each handler, and one day you'll [emphasis] forget one.",
+    "instruct": "Clear and friendly, explaining."
+   },
+   {
+    "text": "Here's an on After Handle hook.",
+    "instruct": "Clear and friendly, explaining."
+   },
+   {
+    "text": "It runs after every handler and slaps a header on the response.",
+    "instruct": "Clear and friendly, explaining."
+   },
+   {
+    "text": "[emphasis] One function, and every endpoint in the store gets it.",
+    "instruct": "Clear and friendly, explaining."
+   }
+  ],
+  "el-014": [
+   {
+    "text": "To attach your own data to the context, you use derive.",
+    "instruct": "Clear and friendly, with a playful bit of storytelling about the bad actor."
+   },
+   {
+    "text": "It runs right after validation, and that matters.",
+    "instruct": "Clear and friendly, with a playful bit of storytelling about the bad actor."
+   },
+   {
+    "text": "Say some bad actor lobs a malicious payload at your API.",
+    "instruct": "Clear and friendly, with a playful bit of storytelling about the bad actor."
+   },
+   {
+    "text": "If the route has a schema, the junk bounces off at validation, so it never reaches your derive, or your handler.",
+    "instruct": "Clear and friendly, with a playful bit of storytelling about the bad actor."
+   },
+   {
+    "text": "Nice try.",
+    "instruct": "Clear and friendly, with a playful bit of storytelling about the bad actor."
+   },
+   {
+    "text": "Back to our derive.",
+    "instruct": "Clear and friendly, with a playful bit of storytelling about the bad actor."
+   },
+   {
+    "text": "This one reads the auth header and looks up the shopper.",
+    "instruct": "Clear and friendly, with a playful bit of storytelling about the bad actor."
+   },
+   {
+    "text": "Now shopper is just another slot on the context, typed as a Shopper or null, in every handler downstream.",
+    "instruct": "Clear and friendly, with a playful bit of storytelling about the bad actor."
+   }
+  ],
+  "el-015": [
+   {
+    "text": "Now the auth code is growing, and the next service will want it too.",
+    "instruct": "Clear and friendly, explaining."
+   },
+   {
+    "text": "That's what a plugin is for: a piece of app you can reuse across files and projects.",
+    "instruct": "Clear and friendly, explaining."
+   },
+   {
+    "text": "In Elysia, a plugin is just another Elysia app, with its own routes and hooks, and you plug it in with use.",
+    "instruct": "Clear and friendly, explaining."
+   },
+   {
+    "text": "So we rip the auth logic out into its own file, and use it.",
+    "instruct": "Clear and friendly, explaining."
+   },
+   {
+    "text": "By default, its hooks are [emphasis] local, so the main app never sees shopper.",
+    "instruct": "Clear and friendly, explaining."
+   },
+   {
+    "text": "That way, a plugin can't quietly change routes it doesn't own.",
+    "instruct": "Clear and friendly, explaining."
+   },
+   {
+    "text": "Set the scope to plugin, and it reaches the app that uses it.",
+    "instruct": "Clear and friendly, explaining."
+   },
+   {
+    "text": "Global reaches everything.",
+    "instruct": "Clear and friendly, explaining."
+   },
+   {
+    "text": "And give the plugin a name, and Elysia deduplicates it: register it twice, and it still only runs once.",
+    "instruct": "Clear and friendly, explaining."
+   }
+  ],
+  "el-016": [
+   {
+    "text": "Hooks run on every route.",
+    "instruct": "Clear and friendly, explaining."
+   },
+   {
+    "text": "But some checks belong to only some routes, like login.",
+    "instruct": "Clear and friendly, explaining."
+   },
+   {
+    "text": "Copy-paste the check, and sooner or later a route forgets it.",
+    "instruct": "Clear and friendly, explaining."
+   },
+   {
+    "text": "A macro is a route option you define once.",
+    "instruct": "Clear and friendly, explaining."
+   },
+   {
+    "text": "Turn it on in a route, and Elysia adds its hooks to that route, and [emphasis] nowhere else.",
+    "instruct": "Clear and friendly, explaining."
+   },
+   {
+    "text": "So now you just pass auth true in the route options, which, in Elysia 2, go before the handler.",
+    "instruct": "Clear and friendly, explaining."
+   },
+   {
+    "text": "The macro puts a before Handle check on that route.",
+    "instruct": "Clear and friendly, explaining."
+   },
+   {
+    "text": "No shopper?",
+    "instruct": "Clear and friendly, explaining."
+   },
+   {
+    "text": "[emphasis] Instant four oh one.",
+    "instruct": "Clear and friendly, explaining."
+   },
+   {
+    "text": "Meanwhile, products stays public.",
+    "instruct": "Clear and friendly, explaining."
+   }
+  ],
+  "el-017": [
+   {
+    "text": "That's the whole store, and it's still small.",
+    "instruct": "Satisfied and a little proud, wrapping up act one."
+   },
+   {
+    "text": "The rule of thumb: something every route needs?",
+    "instruct": "Satisfied and a little proud, wrapping up act one."
+   },
+   {
+    "text": "A hook.",
+    "instruct": "Satisfied and a little proud, wrapping up act one."
+   },
+   {
+    "text": "Only some routes?",
+    "instruct": "Satisfied and a little proud, wrapping up act one."
+   },
+   {
+    "text": "A macro.",
+    "instruct": "Satisfied and a little proud, wrapping up act one."
+   },
+   {
+    "text": "A bundle you want to reuse?",
+    "instruct": "Satisfied and a little proud, wrapping up act one."
+   },
+   {
+    "text": "A plugin.",
+    "instruct": "Satisfied and a little proud, wrapping up act one."
+   },
+   {
+    "text": "No controller classes, no decorators, no pile of boilerplate the size of a novel.",
+    "instruct": "Satisfied and a little proud, wrapping up act one."
+   },
+   {
+    "text": "Promise one: [emphasis] kept.",
+    "instruct": "Satisfied and a little proud, wrapping up act one."
+   }
+  ],
+  "el-018": [
+   {
+    "text": "Promise two: type safety, end to end.",
+    "instruct": "Clear and friendly teacher, opening the second test."
+   },
+   {
+    "text": "Quick refresher.",
+    "instruct": "Clear and friendly teacher, opening the second test."
+   },
+   {
+    "text": "Type safety means the compiler catches data used the wrong way, like a price that's secretly a string, before your code ever runs.",
+    "instruct": "Clear and friendly teacher, opening the second test."
+   },
+   {
+    "text": "End to end means that check doesn't stop at the server.",
+    "instruct": "Clear and friendly teacher, opening the second test."
+   },
+   {
+    "text": "It holds from the request coming in, through your handler, all the way to the front end calling it.",
+    "instruct": "Clear and friendly teacher, opening the second test."
+   },
+   {
+    "text": "Why care?",
+    "instruct": "Clear and friendly teacher, opening the second test."
+   },
+   {
+    "text": "Because those mismatches are exactly the bugs that otherwise wait for [emphasis] production.",
+    "instruct": "Clear and friendly teacher, opening the second test."
+   },
+   {
+    "text": "So let's add a schema to the product route: t dot Object, where name is a string, and price is a number, zero or more.",
+    "instruct": "Clear and friendly teacher, opening the second test."
+   },
+   {
+    "text": "You define the shape once, and Elysia milks that one schema for four different jobs.",
+    "instruct": "Clear and friendly teacher, opening the second test."
+   }
+  ],
+  "el-019": [
+   {
+    "text": "Job one: runtime validation.",
+    "instruct": "Clear and friendly, explaining."
+   },
+   {
+    "text": "Someone sends \"free\" as the price.",
+    "instruct": "Clear and friendly, explaining."
+   },
+   {
+    "text": "It never even touches your handler.",
+    "instruct": "Clear and friendly, explaining."
+   },
+   {
+    "text": "Elysia sends back a four twenty-two, as a standard problem details document, pointing straight at slash price.",
+    "instruct": "Clear and friendly, explaining."
+   },
+   {
+    "text": "Send an actual number, and it goes right through.",
+    "instruct": "Clear and friendly, explaining."
+   }
+  ],
+  "el-020": [
+   {
+    "text": "Job two: editor types.",
+    "instruct": "Clear and friendly, a little impressed."
+   },
+   {
+    "text": "That same schema types your body, automatically.",
+    "instruct": "Clear and friendly, a little impressed."
+   },
+   {
+    "text": "Hover it: name is a string, price is a number.",
+    "instruct": "Clear and friendly, a little impressed."
+   },
+   {
+    "text": "Typo price, and TypeScript yells at you before you run anything.",
+    "instruct": "Clear and friendly, a little impressed."
+   },
+   {
+    "text": "You never [emphasis] wrote that type.",
+    "instruct": "Clear and friendly, a little impressed."
+   }
+  ],
+  "el-021": [
+   {
+    "text": "Job three: the client.",
+    "instruct": "Clear and friendly, a little impressed."
+   },
+   {
+    "text": "With Eden, Elysia's client library, your front end imports only the server's type.",
+    "instruct": "Clear and friendly, a little impressed."
+   },
+   {
+    "text": "None of the server's code, no codegen step, and no schema to keep in sync.",
+    "instruct": "Clear and friendly, a little impressed."
+   },
+   {
+    "text": "Type api dot, and every backend route autocompletes.",
+    "instruct": "Clear and friendly, a little impressed."
+   },
+   {
+    "text": "Now rename price to cost on the server, and your front end breaks in your editor, right away.",
+    "instruct": "Clear and friendly, a little impressed."
+   },
+   {
+    "text": "[laughing tone] Not in production, at two in the morning.",
+    "instruct": "Laughing, a knowing developer joke."
+   }
+  ],
+  "el-022": [
+   {
+    "text": "Errors are typed too.",
+    "instruct": "Clear and friendly, explaining."
+   },
+   {
+    "text": "The four oh one from the auth macro, the four oh nine we returned from the cart, and the four twenty-two from validation: all three flow into the client's error type.",
+    "instruct": "Clear and friendly, explaining."
+   },
+   {
+    "text": "Switch on the status, and TypeScript narrows the error body for every case.",
+    "instruct": "Clear and friendly, explaining."
+   }
+  ],
+  "el-023": [
+   {
+    "text": "Job four: API docs.",
+    "instruct": "Clear and friendly, a little impressed."
+   },
+   {
+    "text": "Add the openapi plugin with [emphasis] one line, and your routes and schemas turn into an OpenAPI page.",
+    "instruct": "Clear and friendly, a little impressed."
+   },
+   {
+    "text": "Turn on its from Types option, and it pulls in your typed error statuses too.",
+    "instruct": "Clear and friendly, a little impressed."
+   },
+   {
+    "text": "Your docs can't go stale, because they're generated from your code.",
+    "instruct": "Clear and friendly, a little impressed."
+   }
+  ],
+  "el-024": [
+   {
+    "text": "[serious tone] So where are the gaps?",
+    "instruct": "Serious and honest, going through the caveats, wry at the end."
+   },
+   {
+    "text": "Two places.",
+    "instruct": "Serious and honest, going through the caveats, wry at the end."
+   },
+   {
+    "text": "If you throw an error instead of returning it, it never makes it into the type, so the client can't see it coming.",
+    "instruct": "Serious and honest, going through the caveats, wry at the end."
+   },
+   {
+    "text": "And if the network dies, the client gets a five oh three that nobody declared.",
+    "instruct": "Serious and honest, going through the caveats, wry at the end."
+   },
+   {
+    "text": "So still write a default case.",
+    "instruct": "Serious and honest, going through the caveats, wry at the end."
+   },
+   {
+    "text": "Everything else is locked down, end to end.",
+    "instruct": "Serious and honest, going through the caveats, wry at the end."
+   },
+   {
+    "text": "Promise two: kept, with an [emphasis] asterisk.",
+    "instruct": "Serious and honest, going through the caveats, wry at the end."
+   },
+   {
+    "text": "Hold on to that asterisk, because promise three has a bigger one.",
+    "instruct": "Serious and honest, going through the caveats, wry at the end."
+   }
+  ],
+  "el-025": [
+   {
+    "text": "Promise three: speed.",
+    "instruct": "Wry and knowing, a little skeptical of the hype."
+   },
+   {
+    "text": "The one the internet keeps fighting about.",
+    "instruct": "Wry and knowing, a little skeptical of the hype."
+   },
+   {
+    "text": "Let's talk about that benchmark chart on Elysia's homepage.",
+    "instruct": "Wry and knowing, a little skeptical of the hype."
+   },
+   {
+    "text": "Read the fine print: it's TechEmpower Round 23, the JSON serialization test, from February 2025.",
+    "instruct": "Wry and knowing, a little skeptical of the hype."
+   },
+   {
+    "text": "That's before Elysia 2 even [emphasis] existed.",
+    "instruct": "Wry and knowing, a little skeptical of the hype."
+   },
+   {
+    "text": "We'll unpack those numbers in a minute.",
+    "instruct": "Wry and knowing, a little skeptical of the hype."
+   },
+   {
+    "text": "First: why is Elysia fast at all?",
+    "instruct": "Wry and knowing, a little skeptical of the hype."
+   }
+  ],
+  "el-026": [
+   {
+    "text": "Three reasons.",
+    "instruct": "Intrigued and clear, revealing how the trick works."
+   },
+   {
+    "text": "One: Bun.",
+    "instruct": "Intrigued and clear, revealing how the trick works."
+   },
+   {
+    "text": "On Elysia's own benchmark, the same Elysia runs over [emphasis] twice as fast on Bun as on Node.",
+    "instruct": "Intrigued and clear, revealing how the trick works."
+   },
+   {
+    "text": "And on Bun, it hands routing to Bun's native router, so less JavaScript runs per request.",
+    "instruct": "Intrigued and clear, revealing how the trick works."
+   },
+   {
+    "text": "Two: before a route ever runs, Elysia reads your handler.",
+    "instruct": "Intrigued and clear, revealing how the trick works."
+   },
+   {
+    "text": "It doesn't [emphasis] execute it.",
+    "instruct": "Intrigued and clear, revealing how the trick works."
+   },
+   {
+    "text": "It reads it, as text, to see which parts of the request you touch.",
+    "instruct": "Intrigued and clear, revealing how the trick works."
+   },
+   {
+    "text": "This handler reads the query, so the query switch flips on.",
+    "instruct": "Intrigued and clear, revealing how the trick works."
+   },
+   {
+    "text": "Nothing touches the body, so that switch stays off.",
+    "instruct": "Intrigued and clear, revealing how the trick works."
+   },
+   {
+    "text": "A handler that does read the body flips that one instead.",
+    "instruct": "Intrigued and clear, revealing how the trick works."
+   }
+  ],
+  "el-027": [
+   {
+    "text": "Then Elysia writes a custom function for that exact route, with only the steps it needs.",
+    "instruct": "Intrigued and clear, revealing how the trick works."
+   },
+   {
+    "text": "No body read?",
+    "instruct": "Intrigued and clear, revealing how the trick works."
+   },
+   {
+    "text": "It skips body parsing [emphasis] entirely.",
+    "instruct": "Intrigued and clear, revealing how the trick works."
+   },
+   {
+    "text": "Add a body schema, and parsing comes right back, because the validator needs something to check.",
+    "instruct": "Intrigued and clear, revealing how the trick works."
+   },
+   {
+    "text": "Three: each route gets its own small function, so every request through it looks the same.",
+    "instruct": "Intrigued and clear, revealing how the trick works."
+   },
+   {
+    "text": "That matters.",
+    "instruct": "Intrigued and clear, revealing how the trick works."
+   },
+   {
+    "text": "A fast JavaScript engine compiles your code down to machine code, and the more alike a function's inputs are, the faster that machine code runs.",
+    "instruct": "Intrigued and clear, revealing how the trick works."
+   },
+   {
+    "text": "A function that only ever sees one kind of input is called [emphasis] monomorphic, and that's the kind JavaScript engines optimize best.",
+    "instruct": "Intrigued and clear, revealing how the trick works."
+   },
+   {
+    "text": "One general handler serving every route sees many shapes, and runs slower.",
+    "instruct": "Intrigued and clear, revealing how the trick works."
+   },
+   {
+    "text": "Elysia builds these functions with new Function, and it's been pulling this trick since 2023.",
+    "instruct": "Intrigued and clear, revealing how the trick works."
+   }
+  ],
+  "el-028": [
+   {
+    "text": "By default, that happens on the first request to each route, so the first request to each route pays for it.",
+    "instruct": "Clear and matter-of-fact."
+   },
+   {
+    "text": "Set precompile to true, and it happens at server startup instead.",
+    "instruct": "Clear and matter-of-fact."
+   },
+   {
+    "text": "Or use the ahead-of-time plugin, and it happens at build time.",
+    "instruct": "Clear and matter-of-fact."
+   },
+   {
+    "text": "That's the Cloudflare Workers catch from earlier: Workers don't allow new Function while handling a request, so there you build the routes at startup, or at build time.",
+    "instruct": "Clear and matter-of-fact."
+   },
+   {
+    "text": "We timed all three on a MacBook Pro with an M3 Max chip, running Bun 1.4.5, and the numbers are on screen.",
+    "instruct": "Clear and matter-of-fact."
+   }
+  ],
+  "el-029": [
+   {
+    "text": "[serious tone] Now the reality check on that chart.",
+    "instruct": "Serious and fair, a reality check on the numbers."
+   },
+   {
+    "text": "Here are the actual numbers.",
+    "instruct": "Serious and fair, a reality check on the numbers."
+   },
+   {
+    "text": "Axum, a Rust framework, is on top.",
+    "instruct": "Serious and fair, a reality check on the numbers."
+   },
+   {
+    "text": "Elysia comes in second, at around one point eight million requests per second.",
+    "instruct": "Serious and fair, a reality check on the numbers."
+   },
+   {
+    "text": "And it does beat the Go and Java frameworks on the chart, and even Rocket, another Rust framework, by more than three times.",
+    "instruct": "Serious and fair, a reality check on the numbers."
+   },
+   {
+    "text": "So \"beats Rust\" is [emphasis] half true: it beats one Rust framework, and loses to another.",
+    "instruct": "Serious and fair, a reality check on the numbers."
+   },
+   {
+    "text": "Its headline wins, eight times Express and twice Fastify, are against frameworks running on Node, while Elysia ran on Bun.",
+    "instruct": "Serious and fair, a reality check on the numbers."
+   },
+   {
+    "text": "So part of that gap is [emphasis] Bun, not Elysia.",
+    "instruct": "Serious and fair, a reality check on the numbers."
+   },
+   {
+    "text": "And again, it predates Elysia 2, which isn't chasing raw throughput anymore.",
+    "instruct": "Serious and fair, a reality check on the numbers."
+   },
+   {
+    "text": "In its own release notes, the goal is \"not better performance, but much lower memory usage and startup times.\"",
+    "instruct": "Serious and fair, a reality check on the numbers."
+   }
+  ],
+  "el-030": [
+   {
+    "text": "[serious tone] And all that magic isn't free.",
+    "instruct": "Serious and matter-of-fact, flagging a hidden cost."
+   },
+   {
+    "text": "When something throws, your stack trace can point into a generated function, instead of your actual file.",
+    "instruct": "Serious and matter-of-fact, flagging a hidden cost."
+   },
+   {
+    "text": "[laughing tone] And all that type inference adds up: in a big codebase, your editor's type checking can slow right down, and your laptop fan will have opinions about it.",
+    "instruct": "Amused and laughing, teasing about the noisy laptop fan."
+   },
+   {
+    "text": "[confident tone] So is Elysia fast?",
+    "instruct": "Confident and punchy, a quick rhetorical question."
+   },
+   {
+    "text": "Yes.",
+    "instruct": "Confident, short and decisive."
+   },
+   {
+    "text": "Does it beat Rust?",
+    "instruct": "Confident and punchy, a quick rhetorical question."
+   },
+   {
+    "text": "Rocket, yes.",
+    "instruct": "Firm and decisive, a flat no."
+   },
+   {
+    "text": "Axum, [emphasis] no.",
+    "instruct": "Firm and decisive, a flat no."
+   },
+   {
+    "text": "Promise three: kept, with an [emphasis] asterisk.",
+    "instruct": "Wry and knowing, with a little smile."
+   }
+  ],
+  "el-031": [
+   {
+    "text": "So: serious framework, or weeb framework?",
+    "instruct": "Playful, bringing back the big question."
+   },
+   {
+    "text": "Drop the E again.",
+    "instruct": "Playful, bringing back the big question."
+   },
+   {
+    "text": "[warm tone] It's a genuinely serious TypeScript framework that just happens to have a fox girl on the homepage.",
+    "instruct": "Warm and sincere, the verdict with a smile."
+   },
+   {
+    "text": "Actually ergonomic, killer end-to-end types, as long as you return your errors and plan for the network, and legitimately fast, even if \"beats Rust\" depends on which Rust.",
+    "instruct": "Warm and sincere, the verdict with a smile."
+   },
+   {
+    "text": "Elysia 2 is still a release candidate, so pin your versions.",
+    "instruct": "Warm and sincere, the verdict with a smile."
+   },
+   {
+    "text": "All the sources and our measurements are in the description.",
+    "instruct": "Warm and sincere, the verdict with a smile."
+   }
+  ],
+  "el-032": [
+   {
+    "text": "[excited tone] Oh, and before I go: hi, Elysia-chan!",
+    "instruct": "Bright and delighted, waving hello to a friend."
+   },
+   {
+    "text": "Nice to finally meet you.",
+    "instruct": "Bright and delighted, waving hello to a friend."
+   },
+   {
+    "text": "If this helped, subscribe for more deep dives like this one.",
+    "instruct": "Warm and friendly, a light, sincere sign-off."
+   },
+   {
+    "text": "Thanks for watching!",
+    "instruct": "Warm and friendly, a light, sincere sign-off."
+   }
+  ]
+ }
+}

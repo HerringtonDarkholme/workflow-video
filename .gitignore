@@ -14,3 +14,9 @@ tmp/
 !*/assets/cover/*.png
 
 __pycache__/
+!elysia/assets/field/*/*.png
+!elysia/assets/parts/*.png
+!elysia/assets/parts/raw/*.png
+!elysia/assets/art/*.png
+!elysia/assets/art/raw/*.png
+!elysia/assets/logos/*.png

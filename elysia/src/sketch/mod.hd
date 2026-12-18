@@ -1,0 +1,37 @@
+## Silent scene sketches for review: every scene of `docs/visual-design.md`,
+## 8 s each, in order, with beats at 0, 2000, 4000 and 6000 ms.
+
+use dep.nippo.{Clip, PrepareError, Preparing, Project, Rate, Target, Video, hex, ms, sec, series}
+use self.world
+use self.kit
+use self.open
+use self.act1
+use self.act2
+use self.act3
+use self.logos
+use self.ring
+use self.extra
+pub use self.{act1, act2, act3, extra, logos, open, world}
+
+## Each scene's length in ms.
+pub let EACH: i64 = kit.SCENE
+
+pub fn video(l: *logos.Logos) -> Video:
+    list := [open.all(l)..., act1.all()..., act2.all()..., act3.all(l)..., open.last(l)..., extra.all(l)...]
+    count := list.len()
+    clips := [for s in list => Clip::from_view(ms(EACH), fn(): s())]
+    Video::new(Target::landscape_1080p(), Rate::new(30, 1), ms(EACH * i64(count)), hex("#141A2E"), world.fonts())
+        .picture(series(clips))
+        .images(l.all())
+
+pub fn project() -> Project:
+    Project {
+        name: "sketches",
+        about: "silent scene sketches of the Elysia 2 crash course, 8 s each",
+        build: build,
+        fonts: world.fonts(),
+    }
+
+fn build!() -> Result[List[Video], PrepareError] $ Preparing:
+    l := box(logos.load!()?)
+    .Ok([video(l)])

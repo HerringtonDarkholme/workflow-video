@@ -4,6 +4,7 @@
     ../../papers/projects/hd-intro/scripts/py.sh ../channel/scripts/tts.py synth [de-0NN …]   # Qwen3-TTS
     ../../papers/projects/hd-intro/scripts/py.sh ../channel/scripts/tts.py align [de-0NN …]   # forced alignment → speech/
     … tts.py synth --units FILE   # the units in FILE instead (tasks/shorts.hd writes one)
+    … tts.py preview [el-0NN …]   # synthesized units → tmp/voice-preview/, speech/ untouched
 
 The units come from voiceover/units.json, which
 `hd run narration` writes from the manuscript: chapter, id, text, and key,
@@ -62,8 +63,14 @@ RESPELL = [
 ]
 
 
+# A video's own respellings, applied before the channel's: a list of
+# [pattern, said] pairs in voiceover/respell.json, when that file exists.
+LOCAL_RESPELL = ROOT / "voiceover/respell.json"
+
+
 def tts_text(text: str) -> str:
-    for pattern, said in RESPELL:
+    local = json.loads(LOCAL_RESPELL.read_text()) if LOCAL_RESPELL.exists() else []
+    for pattern, said in [*local, *RESPELL]:
         text = re.sub(pattern, said, text)
     return text
 
@@ -163,8 +170,71 @@ def assemble(uid: str, parts: list[str], dest: Path) -> float:
         return w.getnframes() / w.getframerate()
 
 
+def preview(only: set[str], path: Path = UNITS) -> None:
+    """Synthesized units assembled into tmp/voice-preview/<id>.wav, for
+    listening; speech/ is left alone."""
+    out = ROOT / "tmp/voice-preview"
+    out.mkdir(parents=True, exist_ok=True)
+    for _, uid, spoken, _ in units(path):
+        if only and uid not in only:
+            continue
+        parts = chunks(tts_text(spoken))
+        if not all((CACHE / f"{chunk_key(p, uid)}.wav").exists() for p in parts):
+            print(f"skip {uid}: not synthesized", flush=True)
+            continue
+        dest = out / f"{uid}.wav"
+        print(f"preview {uid} {assemble(uid, parts, dest):.1f}s {dest}", flush=True)
+
+
 def norm(s: str) -> str:
     return re.sub(r"[^a-z0-9]", "", s.lower())
+
+
+def timed_words(items: list[tuple[str, float, float]], spoken: str, seconds: float, lead: float = 0.12, tail: float = 0.45) -> tuple[list[dict], float]:
+    """Word times for the manuscript's words from the aligner's items (the
+    spoken, respelled words), matched by characters; words the match misses
+    are interpolated between their neighbours. Returns (words, match ratio)."""
+    # Map the written words onto the aligned (spoken) items by characters.
+    a_chars, a_item = [], []
+    for idx, (t, _, _) in enumerate(items):
+        for ch in norm(t):
+            a_chars.append(ch)
+            a_item.append(idx)
+    words = spoken.split()
+    w_chars, w_word = [], []
+    for wi, w in enumerate(words):
+        for ch in norm(w):
+            w_chars.append(ch)
+            w_word.append(wi)
+    sm = SequenceMatcher(None, "".join(w_chars), "".join(a_chars), autojunk=False)
+    ratio = sm.ratio()
+    mapping = {}
+    for b in sm.get_matching_blocks():
+        for o in range(b.size):
+            mapping[b.a + o] = b.b + o
+    spans: list[list[float] | None] = [None] * len(words)
+    for ci, wi in enumerate(w_word):
+        if ci in mapping:
+            _, s, e = items[a_item[mapping[ci]]]
+            if spans[wi] is None:
+                spans[wi] = [s, e]
+            else:
+                spans[wi][0] = min(spans[wi][0], s)
+                spans[wi][1] = max(spans[wi][1], e)
+    # Fill words the matcher missed by interpolating between neighbours.
+    for wi in range(len(words)):
+        if spans[wi] is None:
+            prev = next((spans[j][1] for j in range(wi - 1, -1, -1) if spans[j]), lead)
+            nxt = next((spans[j][0] for j in range(wi + 1, len(words)) if spans[j]), seconds - tail)
+            spans[wi] = [prev, max(prev + 0.05, (prev + nxt) / 2)]
+    timed = []
+    last = 0.0
+    for w, (s, e) in zip(words, spans):
+        s = max(s, last)
+        e = max(e, s + 0.04)
+        timed.append({"text": w, "start": round(s, 3), "end": round(e, 3), "confidence": 1.0})
+        last = s
+    return timed, ratio
 
 
 def align(only: set[str], path: Path = UNITS) -> None:
@@ -188,46 +258,7 @@ def align(only: set[str], path: Path = UNITS) -> None:
             (it.text, float(it.start_time), float(it.end_time))
             for it in model.generate(audio=str(tmp), text=said, language="English")
         ]
-        # Map the written words onto the aligned (spoken) items by characters.
-        a_chars, a_item = [], []
-        for idx, (t, _, _) in enumerate(items):
-            for ch in norm(t):
-                a_chars.append(ch)
-                a_item.append(idx)
-        words = spoken.split()
-        w_chars, w_word = [], []
-        for wi, w in enumerate(words):
-            for ch in norm(w):
-                w_chars.append(ch)
-                w_word.append(wi)
-        sm = SequenceMatcher(None, "".join(w_chars), "".join(a_chars), autojunk=False)
-        ratio = sm.ratio()
-        mapping = {}
-        for b in sm.get_matching_blocks():
-            for o in range(b.size):
-                mapping[b.a + o] = b.b + o
-        spans: list[list[float] | None] = [None] * len(words)
-        for ci, wi in enumerate(w_word):
-            if ci in mapping:
-                _, s, e = items[a_item[mapping[ci]]]
-                if spans[wi] is None:
-                    spans[wi] = [s, e]
-                else:
-                    spans[wi][0] = min(spans[wi][0], s)
-                    spans[wi][1] = max(spans[wi][1], e)
-        # Fill words the matcher missed by interpolating between neighbours.
-        for wi in range(len(words)):
-            if spans[wi] is None:
-                prev = next((spans[j][1] for j in range(wi - 1, -1, -1) if spans[j]), 0.12)
-                nxt = next((spans[j][0] for j in range(wi + 1, len(words)) if spans[j]), seconds - 0.45)
-                spans[wi] = [prev, max(prev + 0.05, (prev + nxt) / 2)]
-        timed = []
-        last = 0.0
-        for w, (s, e) in zip(words, spans):
-            s = max(s, last)
-            e = max(e, s + 0.04)
-            timed.append({"text": w, "start": round(s, 3), "end": round(e, 3), "confidence": 1.0})
-            last = s
+        timed, ratio = timed_words(items, spoken, seconds)
         SPEECH.mkdir(exist_ok=True)
         tmp.replace(wav_path)
         record = {
@@ -247,4 +278,4 @@ if __name__ == "__main__":
     path = UNITS
     if rest[:1] == ["--units"]:
         path, rest = Path(rest[1]), rest[2:]
-    {"synth": synth, "align": align}[mode](set(rest), path)
+    {"synth": synth, "align": align, "preview": preview}[mode](set(rest), path)

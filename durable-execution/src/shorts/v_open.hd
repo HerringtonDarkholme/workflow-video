@@ -26,16 +26,16 @@ use dep.channel.look.{
 use pkg.durable.s_open.ONBOARD
 use pkg.shorts.frame.{LEFT, title_card, vheading, vhost, vstatement}
 
-pub fn scene(name: string, sid: string, b: Beat, art: Art) -> Child $ Drawing:
+pub fn scene(name: string, sid: string, b: Beat, art: *Art) -> Child $ Drawing:
     group:
         if sid == "wf-signup":
-            signup(b)
+            signup(b.clone())
         else if sid == "wf-why":
-            joke(b)
+            joke(b.clone())
         else if sid == "pr-apart":
-            apart(b)
+            apart(b.clone())
         else if sid == "pr-payoff":
-            payoff(b)
+            payoff(b.clone())
 
 # ---------------------------------------------------------------- sleeps
 

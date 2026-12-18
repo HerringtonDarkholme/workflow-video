@@ -45,7 +45,7 @@ use pkg.durable.thumb.cover_frame
 ## question, over the cold open's first beat. It slowly pushes in, embers
 ## drift up, the title catches a light sweep and two short glitches, and at
 ## 2.3 s the picture shatters away into the story.
-fn hook(art: Art) -> Clip:
+fn hook(art: *Art) -> Clip:
     Clip::from_view(ms(3000), fn():
         t := now().seconds()
         sweep := progress(ms(350), ms(1500), ease=.EaseInOut)
@@ -88,7 +88,7 @@ fn chapter_name(index: usize) -> (string, string):
 
 ## One chapter: the stage, a scene per unit from its cue to the next, the
 ## bezel and caption bar on top, and the chapter card at the start.
-fn chapter(index: usize, voice: VoiceTrack, ids: List[string], art: Art) -> Clip:
+fn chapter(index: usize, voice: VoiceTrack, ids: List[string], art: *Art) -> Clip:
     pre := lead(index)
     length := pre + voice.duration + ms(tail())
     let (number, title) = chapter_name(index)
@@ -102,7 +102,7 @@ fn chapter(index: usize, voice: VoiceTrack, ids: List[string], art: Art) -> Clip
         end := if k + 1 < ids.len(): starts[k + 1] else: length
         let mut s: List[Time] = []
         let mut keys: List[string] = []
-        for w in voice.words:
+        for w in &voice.words:
             t := pre + w.span.start
             if t >= start && t < end:
                 s.push(t - start)
@@ -118,7 +118,7 @@ fn chapter(index: usize, voice: VoiceTrack, ids: List[string], art: Art) -> Clip
                 start,
                 Clip::from_view(dur + hold, fn():
                     canvas(W, H):
-                        scene(uid, beat, art)
+                        scene(uid, beat.clone(), art)
                             .opacity(
                                 if k + 1 < count:
                                     1.0 - progress(dur, dur + hold, ease=.EaseInOut)
@@ -144,7 +144,7 @@ fn chapter(index: usize, voice: VoiceTrack, ids: List[string], art: Art) -> Clip
                 canvas(W, H):
                     screen_frame(number, title, "durable execution", step=k, steps=count)
                     let words = ""
-                    for p in pages:
+                    for p in pages.clone():
                         if t >= p.start && t < p.end:
                             words = p.words
                     width := if wides[k]: 1808.0 else: 1340.0
@@ -211,7 +211,7 @@ impl Sfx:
         for i in 0..MOTIFS.len():
             if MOTIFS[i] == name:
                 k = i
-        self.clips[k]
+        self.clips[k].clone()
 
 ## How much of a motif's file comes before its hit: it starts that early.
 ## Only the chapter sweep builds up; every other hit starts on its sound.
@@ -280,15 +280,15 @@ pub fn sounds() -> List[(string, string, usize, string, f64)]:
         ("de-067", "data", 0, "idea", 0.0),
     ]
 
-pub fn film(art: Art, voices: List[VoiceTrack], sfx: Sfx, it: Intro, plate: Footage) -> Video:
+pub fn film(art: *Art, voices: List[VoiceTrack], sfx: Sfx, it: Intro, plate: Footage) -> Video:
     all := chapters()
     let mut clips: List[Clip] = []
     let mut offsets: List[Time] = []
     let total = Time::zero()
     let intro_at = Time::zero()
     for i in 0..voices.len():
-        let ids: List[string] = [for s in all[i] => s.id]
-        c := chapter(i, voices[i], ids, art)
+        let ids: List[string] = [for s in all[i].clone() => s.id]
+        c := chapter(i, voices[i].clone(), ids, art)
         offsets.push(total + lead(i))
         total = total + c.duration - xfade()
         clips.push(c)
@@ -328,10 +328,10 @@ pub fn film(art: Art, voices: List[VoiceTrack], sfx: Sfx, it: Intro, plate: Foot
             )
             # a soft reverse swell under the shatter, which starts where this chapter's clip does
             v = v.audio(sfx.get("transition").gain_db(SE_GAIN - 6.0).at(offsets[i] - lead(i)))
-        let ids: List[string] = [for s in all[i] => s.id]
+        let ids: List[string] = [for s in all[i].clone() => s.id]
         for (uid, needle, nth, motif, gain) in sounds():
             if ids.contains(&uid):
-                match word_time(voices[i], uid, needle, nth=nth):
+                match word_time(voices[i].clone(), uid, needle, nth=nth):
                     .Some(t) =>
                         v = v.audio(
                             sfx.get(motif)
@@ -342,12 +342,12 @@ pub fn film(art: Art, voices: List[VoiceTrack], sfx: Sfx, it: Intro, plate: Foot
     v
 
 pub fn build!() -> Result[List[Video], PrepareError] $ Preparing:
-    art := load_art!(COVER)?
+    art := box(load_art!(COVER)?)
     let mut voices: List[VoiceTrack] = []
     for segments in chapters():
         voices.push(voiceover!(Voice::configured(VOICE), segments, gap=ms(GAP))?)
     let mut clips: List[AudioClip] = []
-    for name in MOTIFS:
+    for name in MOTIFS.clone():
         clips.push(audio_file!("assets/audio/se/${name}.wav")?)
     sfx := Sfx { clips: clips }
     .Ok([film(art, voices, sfx, load_intro!()?, prepare_footage!(PLATE)?)])

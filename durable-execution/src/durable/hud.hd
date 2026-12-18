@@ -78,9 +78,9 @@ use dep.channel.look.{
 SCENE := 4sec
 
 pub struct Art:
-    pub confident: Still
-    pub warm: Still
-    pub proud: Still
+    pub confident: *Still
+    pub warm: *Still
+    pub proud: *Still
 
 ## A repeatable pseudo-random number in [0, 1) for particle `i`, channel `k`.
 fn rnd(i: usize, k: usize) -> f64:
@@ -94,7 +94,7 @@ fn rise(a: i64) -> f64:
     progress(ms(a), ms(a + 700), ease=.EaseOut)
 
 ## Miku from the waist up, drawn large and cut by the screen frame.
-fn host(art: Still, x: f64, y: f64, width: f64, shown: f64) -> Child $ Drawing:
+fn host(art: *Still, x: f64, y: f64, width: f64, shown: f64) -> Child $ Drawing:
     g := group:
         path(cut(x - 100.0, y, width + 200.0, H), solid(Color { r: 0.0, g: 0.0, b: 0.0, a: 0.0 }))
         art.draw(width=width).translate(x + 40.0 * (1.0 - shown), y)
@@ -126,9 +126,9 @@ fn tab_panel(
         .line_to(x, y + 18.0)
         .close()
     group:
-        path(shape, solid(deep().fade(0.85)))
-        path(shape, solid(color.fade(0.05)))
-        lit(shape, color.fade(0.8), width=1.25, bloom=0.45)
+        path(shape.clone(), solid(deep().fade(0.85)))
+        path(shape.clone(), solid(color.fade(0.05)))
+        lit(shape.clone(), color.fade(0.8), width=1.25, bloom=0.45)
         label(title, color=fg().fade(0.92), size=19.0).translate(x + 40.0, y + 9.0)
         slashes(x + tw - 46.0, y + 13.0, 3, color.fade(0.6), h=14.0, step=9.0)
 
@@ -152,8 +152,8 @@ fn shard(
         .line_to(x, y + h)
         .close()
     g := group:
-        path(shape, solid(mint().fade(if dim: 0.06 else: 0.16)))
-        lit(shape, color, width=2.0, bloom=(if dim: 0.3 else: 0.8))
+        path(shape.clone(), solid(mint().fade(if dim: 0.06 else: 0.16)))
+        lit(shape.clone(), color, width=2.0, bloom=(if dim: 0.3 else: 0.8))
         let tx = x + 34.0
         if icon != "":
             draw_icon(icon, x + 50.0, y + h / 2.0, 16.0, color)
@@ -189,8 +189,8 @@ fn worker_card(
     steps := 14
     for i in 0..(steps + 1):
         jag := f64((i * 29) % 11) / 11.0
-        clip = clip.line_to(edge + 34.0 * (jag - 0.5), y - 20.0 + (h + 40.0) * f64(i) / f64(steps))
-    clip = clip.line_to(x - 20.0, y + h + 20.0).close()
+        clip = clip.clone().line_to(edge + 34.0 * (jag - 0.5), y - 20.0 + (h + 40.0) * f64(i) / f64(steps))
+    clip = clip.clone().line_to(x - 20.0, y + h + 20.0).close()
     gone := (x + w - edge) / w
     group:
         card := group:
@@ -223,7 +223,7 @@ fn worker_card(
                         line(1.0),
                         solid(amber().fade(0.18)),
                     )
-        card.clip_path(clip)
+        card.clip_path(clip.clone())
         # glowing crumble: squares lift off the edge and drift up and right
         for i in 0..120:
             s1 := rnd(i, 1)
@@ -350,7 +350,7 @@ ONBOARD := """async function onboard(email: string) {
 }"""
 
 ## Board B: the function that waits a week, with its ledger and Miku.
-fn sleeps(art: Art) -> Child $ Drawing:
+fn sleeps(art: *Art) -> Child $ Drawing:
     size := 25.0
     px := 684.0
     py := 146.0
@@ -418,7 +418,7 @@ fn chev(cx: f64, cy: f64) -> Child $ Drawing:
 # ---------------------------------------------------------------- C
 
 ## Board C: the process crashed, and the execution kept going.
-fn kept_going(art: Art) -> Child $ Drawing:
+fn kept_going(art: *Art) -> Child $ Drawing:
     size := 21.0
     edge := 505.0 - 72.0 * ease(700, 2200)
     crash := rise(1700)
@@ -490,8 +490,8 @@ fn kept_going(art: Art) -> Child $ Drawing:
             .line_to(96.0, 854.0)
             .line_to(66.0, 800.0)
             .close()
-        path(strip, solid(mint().fade(0.06)))
-        lit(strip, mint().fade(0.6), width=1.5, bloom=0.5)
+        path(strip.clone(), solid(mint().fade(0.06)))
+        lit(strip.clone(), mint().fade(0.6), width=1.5, bloom=0.5)
         draw_icon("play", 112.0, 800.0, 16.0, mint())
         shard(148.0, 758.0, 330.0, 84.0, "user-17 · input", on=rise(300))
         shard(490.0, 758.0, 262.0, 84.0, "user created", on=rise(450))
@@ -505,7 +505,7 @@ fn kept_going(art: Art) -> Child $ Drawing:
 
 # ---------------------------------------------------------------- the reel
 
-pub fn video(art: Art) -> Video:
+pub fn video(art: *Art) -> Video:
     scenes := [
         Clip::from_view(SCENE, fn(): disappeared()),
         Clip::from_view(SCENE, fn(): sleeps(art)),
@@ -514,16 +514,16 @@ pub fn video(art: Art) -> Video:
     reel := series(scenes)
     Video::new(Target::landscape_1080p(), Rate::new(30, 1), reel.duration, hex("#060A0F"), fonts())
         .picture(reel)
-        .images([art.confident, art.warm, art.proud])
+        .images([(*art.confident).clone(), (*art.warm).clone(), (*art.proud).clone()])
         .verify([Check::no_missing_glyphs(), Check::text_inside_canvas()])
 
 fn build!() -> Result[List[Video], PrepareError] $ Preparing:
     art := Art {
-        confident: prepare_image!("$HOME/assets/character/host-confident.png")?,
-        warm: prepare_image!("$HOME/assets/character/host-warm.png")?,
-        proud: prepare_image!("$HOME/assets/character/host-proud.png")?,
+        confident: box(prepare_image!("$HOME/assets/character/host-confident.png")?),
+        warm: box(prepare_image!("$HOME/assets/character/host-warm.png")?),
+        proud: box(prepare_image!("$HOME/assets/character/host-proud.png")?),
     }
-    .Ok([video(art)])
+    .Ok([video(box(art))])
 
 pub fn project() -> Project:
     Project {

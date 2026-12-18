@@ -2,4 +2,4 @@
 # channel's look, fonts, host art, intro and sound. Run a video's commands
 # from inside its folder (see AGENTS.md).
 [workspace]
-members = ["channel", "durable-execution"]
+members = ["channel", "durable-execution", "elysia"]

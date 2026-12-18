@@ -34,7 +34,7 @@ use dep.channel.look.{
 use pkg.shorts.frame.{LEFT, title_card, vheading, vhost, vstatement}
 use pkg.shorts.v_late.ORDER
 
-pub fn scene(name: string, sid: string, b: Beat, art: Art) -> Child $ Drawing:
+pub fn scene(name: string, sid: string, b: Beat, art: *Art) -> Child $ Drawing:
     group:
         if sid == "hk-workflow":
             title_card(
@@ -77,22 +77,22 @@ pub fn scene(name: string, sid: string, b: Beat, art: Art) -> Child $ Drawing:
                 art.explain,
             )
         else if sid == "wf-what" || sid == "pr-what":
-            define(b, art)
+            define(b.clone(), art)
         else if sid == "pr-dies":
-            dies(b)
+            dies(b.clone())
         else if sid == "tl-what" || sid == "hw-what":
-            order(b)
+            order(b.clone())
         else if sid == "tl-tools":
-            shortfalls(b)
+            shortfalls(b.clone())
         else if sid == "tl-solve":
-            engine(b)
+            engine(b.clone())
         else if sid == "hw-state":
-            state_machine(b)
+            state_machine(b.clone())
         else if sid == "hw-snap":
-            snapshot(b)
+            snapshot(b.clone())
 
 ## What a workflow is, in three parts, beside Miku.
-fn define(b: Beat, art: Art) -> Child $ Drawing:
+fn define(b: Beat, art: *Art) -> Child $ Drawing:
     parts := [
         ("business logic", "code", "business"),
         ("written as steps", "doc", "steps"),
@@ -160,7 +160,7 @@ fn order(b: Beat) -> Child $ Drawing:
         cut_mark(860.0, 830.0, 150.0, "server dies", on=dies)
         if b.has("three"):
             chips(
-                b,
+                b.clone(),
                 [
                     ("1 · state machine", "three"),
                     ("2 · replay", "three"),
@@ -205,11 +205,11 @@ fn state_machine(b: Beat) -> Child $ Drawing:
             g := group:
                 shape := cut(LEFT, y, 560.0, 90.0, tl=12.0, br=12.0)
                 path(
-                    shape,
+                    shape.clone(),
                     solid((if current: mint() else: sky()).fade(if current: 0.2 else: 0.06))
                 )
                 if current:
-                    lit(shape, mint(), width=2.0, bloom=0.9)
+                    lit(shape.clone(), mint(), width=2.0, bloom=0.9)
                 else:
                     stroke(shape, line(1.25), solid((if done: mint() else: sky()).fade(0.6)))
                 text(states[i], size=30.0, font=MONO, color=fg()).translate(LEFT + 28.0, y + 26.0)
@@ -278,7 +278,7 @@ fn dies(b: Beat) -> Child $ Drawing:
         )
         reach := if first > 0.0: 330.0 else: 1020.0
         process_block(LEFT, 580.0, reach - LEFT, 80.0, "server process")
-        for (words, cue, x) in ends:
+        for (words, cue, x) in ends.clone():
             cut_mark(x, 560.0, 120.0, words, on=b.on(cue, or=0.4))
         label("the waiting signup goes with it", color=red(), size=24.0)
             .translate(LEFT, 730.0)
@@ -315,8 +315,8 @@ fn shortfalls(b: Beat) -> Child $ Drawing:
             fail := b.on(bad, or=0.3 + 0.25 * f64(i), over=500)
             g := group:
                 shape := cut(LEFT, y, 960.0, 230.0, tl=18.0, br=18.0)
-                path(shape, solid(sky().mix(red(), fail).fade(0.08 + 0.06 * fail)))
-                stroke(shape, line(2.0), solid(sky().mix(red(), fail).fade(0.7)))
+                path(shape.clone(), solid(sky().mix(red(), fail).fade(0.08 + 0.06 * fail)))
+                stroke(shape.clone(), line(2.0), solid(sky().mix(red(), fail).fade(0.7)))
                 draw_icon(icon, LEFT + 90.0, y + 80.0, 44.0, sky())
                 text(name, size=60.0, weight=800.0, font=ITALIC, color=fg())
                     .translate(LEFT + 170.0, y + 40.0)
@@ -352,8 +352,8 @@ fn engine(b: Beat) -> Child $ Drawing:
         vheading("A workflow engine", second="keeps it together.", size=76.0, shown=1.0)
         g := group:
             shape := cut(LEFT, 420.0, 960.0, 640.0, tl=20.0, br=20.0)
-            path(shape, solid(mint().fade(0.08)))
-            lit(shape, mint(), width=2.0, bloom=0.8)
+            path(shape.clone(), solid(mint().fade(0.08)))
+            lit(shape.clone(), mint(), width=2.0, bloom=0.8)
             label("workflow engine  ·  order-42", color=mint(), size=24.0)
                 .translate(LEFT + 40.0, 450.0)
             for i in 0..3:

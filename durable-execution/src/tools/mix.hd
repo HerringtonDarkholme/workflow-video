@@ -26,7 +26,7 @@ let COLD_FADE: f64 = 1.2
 ## `(voice ends, voice starts again)` around every chapter card after the
 ## cold open.
 pub fn transitions(timeline: &Timeline) -> List[(f64, f64)]:
-    chapters := timeline.chapters
+    chapters := timeline.chapters.clone()
     [for i in 1..chapters.len() => (chapters[i - 1].voice_end, chapters[i].units[0].start)]
 
 ## The bed's gain as an ffmpeg expression of film time `t`.

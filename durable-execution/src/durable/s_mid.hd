@@ -75,62 +75,62 @@ pub let STEP: string = """async function step(name, run) {
   return result
 }"""
 
-pub fn scene(n: i64, b: Beat, art: Art) -> Child $ Drawing:
+pub fn scene(n: i64, b: Beat, art: *Art) -> Child $ Drawing:
     group:
         if n == 20:
-            s020(b)
+            s020(b.clone())
         else if n == 21:
-            s021(b)
+            s021(b.clone())
         else if n == 22:
-            s022(b)
+            s022(b.clone())
         else if n == 23:
-            s023(b)
+            s023(b.clone())
         else if n == 24:
-            s024(b, art)
+            s024(b.clone(), art)
         else if n == 25:
-            s025(b, art)
+            s025(b.clone(), art)
         else if n == 26:
-            s026(b)
+            s026(b.clone())
         else if n == 27:
-            s027(b)
+            s027(b.clone())
         else if n == 28:
-            s028(b)
+            s028(b.clone())
         else if n == 29:
-            s029(b)
+            s029(b.clone())
         else if n == 30:
-            s030(b, art)
+            s030(b.clone(), art)
         else if n == 31:
-            s031(b, art)
+            s031(b.clone(), art)
         else if n == 32:
-            s032(b, art)
+            s032(b.clone(), art)
         else if n == 33:
-            s033(b)
+            s033(b.clone())
         else if n == 34:
-            s034(b)
+            s034(b.clone())
         else if n == 35:
-            s035(b)
+            s035(b.clone())
         else if n == 36:
-            s036(b)
+            s036(b.clone())
         else if n == 37:
-            s037(b, art)
+            s037(b.clone(), art)
         else if n == 38:
-            s038(b)
+            s038(b.clone())
         else if n == 39:
-            s039(b)
+            s039(b.clone())
         else if n == 40:
-            s040(b)
+            s040(b.clone())
         else if n == 41:
-            s041(b)
+            s041(b.clone())
         else if n == 42:
-            s042(b)
+            s042(b.clone())
         else if n == 43:
-            s043(b)
+            s043(b.clone())
         else if n == 44:
-            s044(b)
+            s044(b.clone())
         else if n == 45:
-            s045(b)
+            s045(b.clone())
         else if n == 46:
-            s046(b)
+            s046(b.clone())
 
 # ---------------------------------------------------------------- shared
 
@@ -179,7 +179,7 @@ fn s020(b: Beat) -> Child $ Drawing:
                 .opacity(b.on("result", or=0.75))
         g.opacity(b.on("charges", or=0.6))
         chevrons(370.0, 610.0, mint().fade(b.on("ledger", or=0.3)))
-        ledger(b, 650.0, b.on("input", or=0.45), b.on("payment seven", or=0.85), 0.0)
+        ledger(b.clone(), 650.0, b.clone().on("input", or=0.45), b.on("payment seven", or=0.85), 0.0)
 
 ## The worker dies; a new one reads the record and carries on.
 fn s021(b: Beat) -> Child $ Drawing:
@@ -220,7 +220,7 @@ fn s021(b: Beat) -> Child $ Drawing:
             solid(mint().fade(reads)),
         )
         packet(960.0, 690.0, 1540.0, 600.0, (reads * 1.4 - 0.2).max(0.0).min(1.0), mint())
-        ledger(b, 650.0, 1.0, 1.0, goes)
+        ledger(b.clone(), 650.0, 1.0, 1.0, goes)
         statement(
             "The operation outlived the process.",
             size=40.0,
@@ -228,7 +228,7 @@ fn s021(b: Beat) -> Child $ Drawing:
             x=680.0,
             width=560.0,
             color=mint().mix(fg(), 0.4),
-            shown=b.on("outlived", or=0.85),
+            shown=b.clone().on("outlived", or=0.85),
         )
 
 ## "Resume where it left off" describes behaviour, not mechanism.
@@ -241,7 +241,7 @@ fn s022(b: Beat) -> Child $ Drawing:
             shown=b.at(0.0),
         )
         cards(
-            b,
+            b.clone(),
             [
                 Card {
                     title: "Logical behavior",
@@ -313,7 +313,7 @@ fn s023(b: Beat) -> Child $ Drawing:
             .opacity(hold)
 
 ## A working definition.
-fn s024(b: Beat, art: Art) -> Child $ Drawing:
+fn s024(b: Beat, art: *Art) -> Child $ Drawing:
     group:
         host(art.proud, b.at(0.0))
         heading("A working definition", size=66.0, shown=b.at(0.0))
@@ -330,7 +330,7 @@ fn s024(b: Beat, art: Art) -> Child $ Drawing:
                 .translate(136.0, 340.0)
         g.opacity(b.on("durable", or=0.1))
         checklist(
-            b,
+            b.clone(),
             [
                 ("Recover its progress", "recover"),
                 ("Remember its waits", "remember"),
@@ -346,7 +346,7 @@ fn s024(b: Beat, art: Art) -> Child $ Drawing:
 # ---------------------------------------------------------------- ch04
 
 ## The practical test.
-fn s025(b: Beat, art: Art) -> Child $ Drawing:
+fn s025(b: Beat, art: *Art) -> Child $ Drawing:
     group:
         host(art.curious, b.at(0.0), x=1420.0, y=320.0, width=480.0)
         heading("A practical test", size=70.0, shown=b.at(0.0))
@@ -374,7 +374,7 @@ fn s025(b: Beat, art: Art) -> Child $ Drawing:
                 .opacity(b.on("what happened", or=0.6))
         g.opacity(b.on("if", or=0.2))
         chips(
-            b,
+            b.clone(),
             [("yes → keep a record", "happened"), ("no → just run it again", "remains")],
             96.0,
             720.0,
@@ -395,7 +395,7 @@ fn s026(b: Beat) -> Child $ Drawing:
     ]
     group:
         heading("Built by hand", size=70.0, kick="if the answer is yes", shown=b.at(0.0))
-        for (words, cue, x, y) in pile:
+        for (words, cue, x, y) in pile.clone():
             o := b.on(cue, or=0.5)
             tx := x + (860.0 - x) * swap
             ty := y + (720.0 - y) * swap
@@ -416,7 +416,7 @@ fn s027(b: Beat) -> Child $ Drawing:
             shown=b.at(0.0),
         )
         cards(
-            b,
+            b.clone(),
             [
                 Card { title: "Orders and payments", icon: "card", cue: "orders", tag: "fit.01" },
                 Card {
@@ -449,14 +449,14 @@ fn s027(b: Beat) -> Child $ Drawing:
         )
         label("fits that follow from design · not benchmarks", color=amber(), size=18.0)
             .translate(96.0, 810.0)
-            .opacity(b.on("benchmarks", or=0.85))
+            .opacity(b.clone().on("benchmarks", or=0.85))
 
 ## Duration isn't the deciding factor.
 fn s028(b: Beat) -> Child $ Drawing:
     group:
         heading("Duration isn't the", second="deciding factor.", size=64.0, shown=b.at(0.0))
         cards(
-            b,
+            b.clone(),
             [
                 Card {
                     title: "A short request",
@@ -483,9 +483,9 @@ fn s028(b: Beat) -> Child $ Drawing:
         )
         label("what matters", color=mint(), size=18.0)
             .translate(96.0, 620.0)
-            .opacity(b.on("matters", or=0.6))
+            .opacity(b.clone().on("matters", or=0.6))
         chips(
-            b,
+            b.clone(),
             [
                 ("cost of lost work", "lost"),
                 ("repeated effects", "repeats"),
@@ -504,7 +504,7 @@ fn s029(b: Beat) -> Child $ Drawing:
     group:
         heading("Our signup, as steps", size=68.0, shown=b.at(0.0))
         flow(
-            b,
+            b.clone(),
             [
                 ("create account", "user", "done", "create"),
                 ("send email", "mail", "done", "send"),
@@ -532,10 +532,10 @@ fn s029(b: Beat) -> Child $ Drawing:
             tile(1256.0, 650.0, 530.0, 84.0, "waiting: click", icon="clock", done=false, size=22.0)
             label("each step · the record remembers which ones finished", color=mint(), size=18.0)
                 .translate(136.0, 780.0)
-        g.opacity(b.on("remembers", or=0.8))
+        g.opacity(b.clone().on("remembers", or=0.8))
 
 ## An interrupted step runs again from its beginning; step size matters.
-fn s030(b: Beat, art: Art) -> Child $ Drawing:
+fn s030(b: Beat, art: *Art) -> Child $ Drawing:
     hit := b.on("interrupted", or=0.1)
     again := b.on("runs again", or=0.25)
     twice := b.on("twice", or=0.85)
@@ -592,12 +592,12 @@ fn s030(b: Beat, art: Art) -> Child $ Drawing:
         g.opacity(b.on("smaller", or=0.5))
 
 ## Sometimes simpler is enough.
-fn s031(b: Beat, art: Art) -> Child $ Drawing:
+fn s031(b: Beat, art: *Art) -> Child $ Drawing:
     group:
         host(art.confident, b.at(0.0))
         heading("Sometimes, simpler", second="is enough.", size=64.0, shown=b.at(0.0))
         cards(
-            b,
+            b.clone(),
             [
                 Card {
                     title: "A transaction",
@@ -638,18 +638,18 @@ fn s031(b: Beat, art: Art) -> Child $ Drawing:
             x=96.0,
             width=1260.0,
             color=mint().mix(fg(), 0.4),
-            shown=b.on("real question", or=0.8),
+            shown=b.clone().on("real question", or=0.8),
         )
 
 # ---------------------------------------------------------------- ch05
 
 ## Three strategies; the first writes down the next step.
-fn s032(b: Beat, art: Art) -> Child $ Drawing:
+fn s032(b: Beat, art: *Art) -> Child $ Drawing:
     group:
         host(art.teacher, b.at(0.0), x=1420.0, y=320.0, width=480.0)
         heading("Three strategies", size=70.0, kick="real engines mix them", shown=b.at(0.0))
         cards(
-            b,
+            b.clone(),
             [
                 Card {
                     title: "Write down the next step",
@@ -711,11 +711,11 @@ fn s033(b: Beat) -> Child $ Drawing:
             g := group:
                 shape := cut(x, 440.0, 220.0, 110.0, tl=12.0, br=12.0)
                 path(
-                    shape,
+                    shape.clone(),
                     solid((if current: mint() else: sky()).fade(if current: 0.2 else: 0.06))
                 )
                 if current:
-                    lit(shape, mint(), width=2.0, bloom=0.9)
+                    lit(shape.clone(), mint(), width=2.0, bloom=0.9)
                 else:
                     stroke(shape, line(1.25), solid((if done: mint() else: sky()).fade(0.6)))
                 text(states[i], size=21.0, font=MONO, color=fg(), max_width=190.0, max_lines=2)
@@ -835,7 +835,7 @@ fn s036(b: Beat) -> Child $ Drawing:
     group:
         heading("Clarity, at a cost", size=66.0, shown=b.at(0.0))
         cards(
-            b,
+            b.clone(),
             [
                 Card {
                     title: "Clarity",
@@ -886,12 +886,12 @@ fn s036(b: Beat) -> Child $ Drawing:
                 color=fg(),
             )
                 .translate(140.0, 728.0)
-        g.opacity(b.on("so this", or=0.85))
+        g.opacity(b.clone().on("so this", or=0.85))
 
 # ---------------------------------------------------------------- ch06
 
 ## Strategy B: save what happened, and run the code again.
-fn s037(b: Beat, art: Art) -> Child $ Drawing:
+fn s037(b: Beat, art: *Art) -> Child $ Drawing:
     group:
         host(art.explain, b.at(0.0))
         heading("Strategy B", size=72.0, kick="sounds strange at first", shown=b.at(0.0))
@@ -1016,7 +1016,7 @@ fn s040(b: Beat) -> Child $ Drawing:
     group:
         heading("Resuming can mean", second="re-running.", size=66.0, shown=b.at(0.0))
         cards(
-            b,
+            b.clone(),
             [
                 Card {
                     title: "Local variables",
@@ -1050,7 +1050,7 @@ fn s040(b: Beat) -> Child $ Drawing:
                 "Several other engines use variations of the same idea.",
             ],
             color=sky(),
-            on=b.on("temporal", or=0.7),
+            on=b.clone().on("temporal", or=0.7),
             title="e.g. temporal",
         )
 
@@ -1096,7 +1096,7 @@ fn s041(b: Beat) -> Child $ Drawing:
                 g.opacity(gap)
         )
         checklist(
-            b,
+            b.clone(),
             [
                 ("1 · read the record", "read"),
                 ("2 · already done? return it", "already"),
@@ -1111,7 +1111,7 @@ fn s041(b: Beat) -> Child $ Drawing:
         )
         label("the operation runs first · only then is it recorded", color=amber(), size=17.0)
             .translate(96.0, 800.0)
-            .opacity(b.on("only then", or=0.8))
+            .opacity(b.clone().on("only then", or=0.8))
 
 ## Pure computation and side effects: replay needs them apart.
 fn s042(b: Beat) -> Child $ Drawing:
@@ -1166,7 +1166,7 @@ fn s043(b: Beat) -> Child $ Drawing:
             shown=b.at(0.0),
         )
         chips(
-            b,
+            b.clone(),
             [
                 ("Date.now()", "clock"),
                 ("Math.random()", "random"),
@@ -1180,7 +1180,7 @@ fn s043(b: Beat) -> Child $ Drawing:
             gap=24.0,
             mono=true,
         )
-        arrow(960.0, 450.0, 960.0, 540.0, mint(), drawn=b.on("recorded step", or=0.6))
+        arrow(960.0, 450.0, 960.0, 540.0, mint(), drawn=b.clone().on("recorded step", or=0.6))
         tile(
             560.0,
             560.0,
@@ -1232,7 +1232,7 @@ fn s045(b: Beat) -> Child $ Drawing:
     group:
         heading("Where the boundary shows up", size=60.0, shown=b.at(0.0))
         cards(
-            b,
+            b.clone(),
             [
                 Card {
                     title: "Workflow and activity APIs",
@@ -1264,7 +1264,7 @@ fn s045(b: Beat) -> Child $ Drawing:
         )
         label("different interfaces · not different recovery algorithms", color=mint(), size=20.0)
             .translate(96.0, 770.0)
-            .opacity(b.on("different interfaces", or=0.85))
+            .opacity(b.clone().on("different interfaces", or=0.85))
 
 ## Replay's optimizations and costs.
 fn s046(b: Beat) -> Child $ Drawing:
@@ -1272,7 +1272,7 @@ fn s046(b: Beat) -> Child $ Drawing:
         heading("Replay, in practice", size=64.0, shown=b.at(0.0))
         label("engines can", color=mint(), size=18.0).translate(96.0, 320.0)
         chips(
-            b,
+            b.clone(),
             [
                 ("keep an execution warm", "warm"),
                 ("run several steps in one go", "several"),
@@ -1285,9 +1285,9 @@ fn s046(b: Beat) -> Child $ Drawing:
         )
         label("the costs are real", color=amber(), size=18.0)
             .translate(96.0, 470.0)
-            .opacity(b.on("costs", or=0.55))
+            .opacity(b.clone().on("costs", or=0.55))
         chips(
-            b,
+            b.clone(),
             [
                 ("replay-compatible code", "code that"),
                 ("histories that grow", "histories"),
@@ -1308,4 +1308,4 @@ fn s046(b: Beat) -> Child $ Drawing:
                 color=fg(),
             )
                 .translate(140.0, 696.0)
-        g.opacity(b.on("so replay", or=0.85))
+        g.opacity(b.clone().on("so replay", or=0.85))

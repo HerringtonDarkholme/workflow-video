@@ -1,0 +1,14 @@
+## The Elysia 2 video's command line. Add a video by listing its project.
+##
+##     hd run --release -- list
+##     hd run --release -- sheet sketches --every 1000ms --out sheet.png
+
+use std.process.ExitCode
+use dep.nippo.{Commands, command_line}
+use pkg.sketch
+use pkg.film
+use pkg.hook
+use pkg.stage
+
+pub fn main!() -> ExitCode $ Commands:
+    command_line!([sketch.project(), film.project(), hook.project(), stage.project()])

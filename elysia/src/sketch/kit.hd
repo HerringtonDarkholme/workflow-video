@@ -1,0 +1,337 @@
+## The shape vocabulary of `docs/visual-design.md`, drawn rough: the slip,
+## the port, the context tray, the lifecycle track, the hook, the seal, the
+## mould and its ghost, pegs, blossoms, switches and tiles. Plus beat timing:
+## every sketch scene is 8 s, with beats at 0, 2000, 4000 and 6000 ms.
+
+use dep.nippo.{Child, CodeStyle, Color, Drawing, Frame, Outline, circle, code, ellipse, glow, group, hex, ms, path, progress, rect, rounded_rect, stroke, text}
+use super.world.{MONO, SANS, cream, dashed, gold, ink, line, mint, red, sky_blue, soft, solid}
+use super.world
+
+pub let SCENE: i64 = 8000
+
+## Beat `n`'s move, 0 → 1, eased: it starts 150 ms into the beat and takes
+## 1100 ms, so each beat holds before the next one.
+pub fn beat(n: i64) -> f64 $ Frame:
+    progress(ms(n * 2000 + 150), ms(n * 2000 + 1250), ease=.EaseInOut)
+
+## A window in ms, eased.
+pub fn span(a: i64, b: i64) -> f64 $ Frame:
+    progress(ms(a), ms(b), ease=.EaseInOut)
+
+## The scene's clock in ms, as a number, for idle wobbles.
+pub fn clock() -> f64 $ Frame:
+    progress(0ms, ms(SCENE), ease=.Linear) * f64(SCENE)
+
+pub fn lerp(a: f64, b: f64, t: f64) -> f64:
+    a + (b - a) * t
+
+## The first `t` share of the lines of `src`, for code typing in.
+pub fn typed(src: string, t: f64) -> string:
+    lines := [for l in src.split("\n") => l]
+    n := lines.len()
+    k := (t * f64(n)).ceil()
+    shown := if k < 0.0: 0 else: usize(k)
+    lines.take(if shown > n: n else: shown).join("\n")
+
+# ---------------------------------------------------------------- code
+
+## Bare highlighted code at (x, y): line `i` sits at y + i·1.5·size, a
+## column is 0.6·size wide.
+pub fn src(x: f64, y: f64, source: string, size: f64 = 26.0) -> Child $ Drawing:
+    code(source, "ts", CodeStyle::dark(size=size).colored(world.code_palette())).translate(x, y)
+
+## The y of line `i` of code drawn at `y`.
+pub fn ly(y: f64, size: f64, i: i64) -> f64:
+    y + f64(i) * size * 1.5
+
+## The x of column `c` of code drawn at `x`.
+pub fn cx(x: f64, size: f64, c: i64) -> f64:
+    x + f64(c) * size * 0.6
+
+## A highlight behind `len` characters of line `i`, column `c`.
+pub fn mark(x: f64, y: f64, size: f64, i: i64, c: i64, len: i64, color: Color, amount: f64) -> Child $ Drawing:
+    rect(cx(x, size, c) - 6.0, ly(y, size, i) - 4.0, f64(len) * size * 0.6 + 12.0, size * 1.4, color.fade(0.3 * amount), radius=6.0)
+
+## A glass panel with code typed in to share `t`, and a file name.
+pub fn panel(x: f64, y: f64, w: f64, h: f64, source: string, t: f64 = 1.0, file: string = "", size: f64 = 26.0) -> Child $ Drawing:
+    group:
+        world.glass(x, y, w, h)
+        if file != "":
+            text(file, size=18.0, font=MONO, color=gold()).translate(x + 24.0, y + 14.0)
+        src(x + 28.0, y + (if file != "": 50.0 else: 26.0), typed(source, t), size=size)
+
+## Where `panel` puts its code.
+pub fn code_y(y: f64, file: string = "") -> f64:
+    y + (if file != "": 50.0 else: 26.0)
+
+# ---------------------------------------------------------------- request and response
+
+## A paper slip printed with a request or response line. `kind`: 0 request
+## (cream), 1 response (mint), 2 error (red), 3 unknown (grey).
+pub fn slip(x: f64, y: f64, words: string, kind: i64 = 0, extra: string = "", size: f64 = 22.0) -> Child $ Drawing:
+    w := f64(words.chars().count()) * size * 0.6 + 44.0
+    h := if extra != "": size * 3.1 else: size * 1.9
+    paper := match kind:
+        1 => hex("#D9F7EA")
+        2 => hex("#FFD9DF")
+        3 => hex("#D8DCE4")
+        _ => hex("#FFF6E8")
+    edge := match kind:
+        1 => mint()
+        2 => red()
+        3 => soft()
+        _ => hex("#C9B99A")
+    group:
+        rect(x + 4.0, y + 8.0, w, h, Color::black().fade(0.3), radius=6.0)
+        rect(x, y, w, h, paper, radius=6.0)
+        path(Outline {}.move_to(x + w - 18.0, y).line_to(x + w, y + 18.0).line_to(x + w - 18.0, y + 18.0).close(), solid(edge.fade(0.6)))
+        stroke(rounded_rect(x, y, w, h, radius=6.0), line(2.0), solid(edge))
+        text(words, size=size, weight=600.0, font=MONO, color=ink()).translate(x + 18.0, y + size * 0.45)
+        if extra != "":
+            text(extra, size=size * 0.8, font=MONO, color=ink().fade(0.6)).translate(x + 18.0, y + size * 1.7)
+
+## A small tab clipped to a slip's top edge: a content type or a header.
+pub fn clip_tab(x: f64, y: f64, words: string, color: Color = gold()) -> Child $ Drawing:
+    w := f64(words.chars().count()) * 10.8 + 24.0
+    group:
+        rect(x, y - 30.0, w, 30.0, color, radius=5.0)
+        text(words, size=18.0, weight=700.0, font=MONO, color=ink()).translate(x + 12.0, y - 26.0)
+
+## The port: a doorway on a panel's left edge, lit by `lit`.
+pub fn port(x: f64, y: f64, lit: f64, words: string = ":3000") -> Child $ Drawing:
+    arch := Outline {}.move_to(x - 30.0, y + 70.0).line_to(x - 30.0, y).quad_to(x, y - 40.0, x + 30.0, y).line_to(x + 30.0, y + 70.0).close()
+    group:
+        path(arch.clone(), solid(gold().fade(0.85 * lit))).look(glow(30.0 * lit, strength=0.8))
+        stroke(arch.clone(), line(3.0), solid(gold().fade(0.3 + 0.7 * lit)))
+        text(words, size=20.0, weight=700.0, font=MONO, color=gold()).translate(x - 30.0, y + 80.0).opacity(lit)
+
+## A dashed travel path, so a still shows where something moved.
+pub fn trail(x1: f64, y1: f64, x2: f64, y2: f64, bend: f64 = -60.0, color: Color = cream(), amount: f64 = 1.0) -> Child $ Drawing:
+    stroke(Outline {}.move_to(x1, y1).quad_to((x1 + x2) / 2.0, (y1 + y2) / 2.0 + bend, x2, y2), dashed(2.0), solid(color.fade(0.5 * amount)))
+
+## A point along `trail`'s curve at t.
+pub fn along_x(x1: f64, x2: f64, t: f64) -> f64:
+    lerp(x1, x2, t)
+
+pub fn along_y(y1: f64, y2: f64, bend: f64, t: f64) -> f64:
+    lerp(y1, y2, t) + bend * 2.0 * t * (1.0 - t)
+
+# ---------------------------------------------------------------- the context tray
+
+## One slot of the context tray. `fill` 0 → 1 drops the value in; `dim`
+## greys it out.
+pub fn slot(x: f64, y: f64, name: string, value: string, fill: f64, tool: bool = false, dim: f64 = 0.0, w: f64 = 200.0) -> Child $ Drawing:
+    edge := if tool: gold() else: cream()
+    body := group:
+            rect(x, y, w, 96.0, Color::black().fade(0.35), radius=10.0)
+            stroke(rounded_rect(x, y, w, 96.0, radius=10.0), if tool: line(2.5) else: dashed(2.0), solid(edge.fade(0.7)))
+            text(name, size=20.0, weight=700.0, font=MONO, color=edge).translate(x + 14.0, y + 10.0)
+            if value != "":
+                rect(x + 12.0, y + 44.0 - (1.0 - fill) * 60.0, w - 24.0, 38.0, hex("#FFF6E8"), radius=5.0).opacity(fill)
+                text(value, size=20.0, font=MONO, color=ink()).translate(x + 22.0, y + 52.0 - (1.0 - fill) * 60.0).opacity(fill)
+    body.opacity(1.0 - 0.65 * dim)
+
+# ---------------------------------------------------------------- the lifecycle track
+
+pub fn stations() -> List[string]:
+    ["request", "parse", "transform", "validate", "beforeHandle", "handler", "afterHandle", "mapResponse", "afterResponse"]
+
+pub let TX: f64 = 150.0
+pub let TSTEP: f64 = 202.0
+
+## The x of station `i` (fractional between stations).
+pub fn sx(i: f64) -> f64:
+    TX + TSTEP * i
+
+## The track at `y`, drawn left to right up to share `drawn`; stations up
+## to `lit` glow; `chute` 0 → 1 opens the red chute to onError.
+pub fn track(y: f64, drawn: f64 = 1.0, lit: f64 = -1.0, chute: f64 = 0.0, scale: f64 = 1.0) -> Child $ Drawing:
+    names := stations()
+    end := lerp(sx(0.0) - 40.0, sx(8.0) + 40.0, drawn)
+    group:
+        stroke(Outline {}.move_to(sx(0.0) - 40.0, y).line_to(end, y), line(5.0), solid(cream().fade(0.75)))
+        for i in 0..names.len():
+            x := sx(f64(i))
+            if x <= end + 1.0:
+                big := i == 3 || i == 5
+                on := f64(i) <= lit
+                r := if big: 17.0 else: 11.0
+                c := if on: gold() else: cream().fade(0.6)
+                circle(x, y, r, c).look(glow(if on: 16.0 else: 0.0, strength=0.7))
+                text(names[i], size=if big: 22.0 else: 18.0, weight=if big: 700.0 else: 500.0, font=MONO, color=cream())
+                    .translate(x - f64(names[i].chars().count()) * (if big: 6.6 else: 5.4), y + 26.0)
+        if chute > 0.0:
+            bottom := y + 70.0 + 90.0 * chute
+            for i in 1..8:
+                x := sx(f64(i))
+                stroke(Outline {}.move_to(x, y + 60.0).line_to(x, bottom), dashed(2.0), solid(red().fade(0.7)))
+            stroke(Outline {}.move_to(sx(1.0), bottom).line_to(sx(7.0), bottom), line(3.0), solid(red().fade(0.85)))
+            text("onError", size=22.0, weight=800.0, font=MONO, color=red()).translate(sx(7.0) + 16.0, bottom - 14.0).opacity(chute)
+
+## The validate gate on the track: two posts and a bar, `open` 0 → 1.
+pub fn gate(x: f64, y: f64, open: f64, color: Color = gold()) -> Child $ Drawing:
+    group:
+        rect(x - 34.0, y - 70.0, 8.0, 70.0, color)
+        rect(x + 26.0, y - 70.0, 8.0, 70.0, color)
+        rect(x - 30.0, y - 70.0 - 56.0 * open, 60.0, 10.0, color, radius=3.0)
+
+## A hook: a gold hook hung from its eye over a station, point turned up.
+## (x, y) is the bottom of the hook's bend.
+pub fn hook(x: f64, y: f64, amount: f64 = 1.0) -> Child $ Drawing:
+    shape := Outline {}.move_to(x + 4.0, y - 44.0).line_to(x + 4.0, y - 10.0)
+        .cubic_to(x + 4.0, y + 8.0, x - 22.0, y + 8.0, x - 22.0, y - 8.0).line_to(x - 16.0, y - 18.0)
+    body := group:
+        stroke(ellipse(x + 4.0, y - 52.0, 8.0, 8.0), line(4.0), solid(gold()))
+        stroke(shape.clone(), line(6.0), solid(gold()))
+    body.look(glow(14.0, strength=0.8)).opacity(amount)
+
+## A macro: a round gold seal with a word.
+pub fn seal(x: f64, y: f64, words: string = "auth", amount: f64 = 1.0, r: f64 = 34.0) -> Child $ Drawing:
+    body := group:
+        circle(x, y, r, gold()).look(glow(14.0, strength=0.7))
+        circle(x, y, r - 6.0, hex("#E0A94A"))
+        text(words, size=r * 0.55, weight=800.0, font=MONO, color=ink()).translate(x - f64(words.chars().count()) * r * 0.17, y - r * 0.32)
+    body.opacity(amount)
+
+## A plugin's region: a fenced, rounded boundary with posts.
+pub fn region(x: f64, y: f64, w: f64, h: f64, color: Color, words: string = "", glow_amount: f64 = 0.0) -> Child $ Drawing:
+    group:
+        rect(x, y, w, h, color.fade(0.12 * glow_amount), radius=26.0)
+        stroke(rounded_rect(x, y, w, h, radius=26.0), dashed(3.0), solid(color))
+        for i in 0..8:
+            px := x + 30.0 + f64(i) * (w - 60.0) / 7.0
+            rect(px - 3.0, y - 10.0, 6.0, 20.0, color)
+        if words != "":
+            text(words, size=22.0, weight=700.0, font=MONO, color=color).translate(x + 20.0, y + h - 36.0)
+
+# ---------------------------------------------------------------- schema and types
+
+## A peg: round for a string, square for a number, with its value.
+pub fn peg(x: f64, y: f64, round: bool, words: string, color: Color = cream()) -> Child $ Drawing:
+    group:
+        if round:
+            circle(x, y, 30.0, color)
+        else:
+            rect(x - 28.0, y - 28.0, 56.0, 56.0, color, radius=4.0)
+        text(words, size=18.0, weight=700.0, font=MONO, color=ink()).translate(x - f64(words.chars().count()) * 5.4, y - 11.0)
+
+## The mould of `t.Object({ name: t.String(), price: t.Number() })`: a
+## plate with a round slot (name) and a square slot (price). `ghost`
+## draws it as the blue dashed type; `bad` marks the price slot red.
+pub fn mould(x: f64, y: f64, ghost: bool = false, bad: f64 = 0.0, second: string = "price") -> Child $ Drawing:
+    edge := if ghost: sky_blue() else: gold()
+    style := if ghost: dashed(3.0) else: line(3.0)
+    group:
+        if !ghost:
+            rect(x + 6.0, y + 10.0, 320.0, 150.0, Color::black().fade(0.3), radius=14.0)
+            rect(x, y, 320.0, 150.0, hex("#7A5B2E"), radius=14.0)
+        stroke(rounded_rect(x, y, 320.0, 150.0, radius=14.0), style.clone(), solid(edge))
+        circle(x + 85.0, y + 70.0, 34.0, if ghost: sky_blue().fade(0.12) else: hex("#3A2A14"))
+        stroke(ellipse(x + 85.0, y + 70.0, 34.0, 34.0), style.clone(), solid(edge))
+        rect(x + 200.0, y + 38.0, 64.0, 64.0, if ghost: sky_blue().fade(0.12) else: hex("#3A2A14"), radius=4.0)
+        stroke(rounded_rect(x + 200.0, y + 38.0, 64.0, 64.0, radius=4.0), style.clone(), solid(if bad > 0.0: red() else: edge))
+        if bad > 0.0:
+            rect(x + 194.0, y + 32.0, 76.0, 76.0, red().fade(0.35 * bad), radius=6.0).look(glow(20.0 * bad, strength=0.8))
+        text("name", size=18.0, weight=700.0, font=MONO, color=edge).translate(x + 62.0, y + 114.0)
+        text(second, size=18.0, weight=700.0, font=MONO, color=edge).translate(x + 202.0, y + 114.0)
+
+## A wire from (x1, y1) to (x2, y2), drawn to share `t`, lit by `lit`.
+pub fn wire(x1: f64, y1: f64, x2: f64, y2: f64, t: f64, lit: f64 = 0.0, color: Color = gold(), bend: f64 = 0.0) -> Child $ Drawing:
+    o := Outline {}.move_to(x1, y1).quad_to((x1 + x2) / 2.0, (y1 + y2) / 2.0 + bend, x2, y2)
+    stroke(o.trimmed(t), line(3.0 + 2.0 * lit), solid(color.fade(0.45 + 0.55 * lit))).look(glow(18.0 * lit, strength=0.7))
+
+## The network gap between server and client.
+pub fn gap_line(x: f64, y1: f64, y2: f64, cut: f64 = 0.0) -> Child $ Drawing:
+    group:
+        rect(x - 40.0, y1, 80.0, y2 - y1, Color::black().fade(0.35))
+        stroke(Outline {}.move_to(x - 40.0, y1).line_to(x - 40.0, y2), dashed(2.0), solid(soft().fade(0.6)))
+        stroke(Outline {}.move_to(x + 40.0, y1).line_to(x + 40.0, y2), dashed(2.0), solid(soft().fade(0.6)))
+        text("network", size=18.0, weight=600.0, font=SANS, color=soft()).translate(x - 34.0, y1 - 30.0)
+
+# ---------------------------------------------------------------- promises, switches, tiles
+
+## One petal, pointing up from the origin: `r` long, `w` wide.
+fn petal(r: f64, w: f64, color: Color) -> Child $ Drawing:
+    o := Outline {}.move_to(0.0, 0.0).cubic_to(-w, -r * 0.3, -w * 0.9, -r, -w * 0.18, -r * 1.02)
+        .line_to(0.0, -r * 0.9).line_to(w * 0.18, -r * 1.02).cubic_to(w * 0.9, -r, w, -r * 0.3, 0.0, 0.0).close()
+    path(o, solid(color))
+
+## A promise: a blossom bud on a twig. `open` 0 → 1 blooms it: the five
+## petals turn out and the gold heart lights. `star` keeps one petal folded,
+## and tags it with an asterisk: kept, with a caveat.
+pub fn blossom(x: f64, y: f64, words: string, open: f64, tag_on: f64 = 1.0, star: bool = false, k: f64 = 1.9) -> Child $ Drawing:
+    group:
+        # the sepals, seen while it is still a bud
+        for j in 0..2:
+            leaf := petal(30.0 * k, 12.0 * k, hex("#7FA86A"))
+            leaf.rotate(3.14159 + (f64(j) - 0.5) * 0.9, about=.None).translate(x, y + 6.0 * k).opacity(1.0 - 0.5 * open)
+        for i in 0..5:
+            folded := star && i == 4
+            o := if folded: 0.12 * open else: open
+            spread := (f64(i) - 2.0) * lerp(0.14, 1.2566, o)
+            tone := hex("#C24D7A").mix(hex("#F6C6DA"), o)
+            p := petal(lerp(40.0, 50.0, o) * k, lerp(11.0, 26.0, o) * k, if folded: hex("#C24D7A") else: tone)
+            p.rotate(spread, about=.None).translate(x, y)
+        circle(x, y, 10.0 * k * open, gold()).look(glow(40.0 * open, strength=0.9))
+        label := group:
+            text(words, size=28.0, weight=700.0, font=SANS, color=cream()).translate(x - f64(words.chars().count()) * 7.4, y + 150.0)
+            if star:
+                text("*", size=44.0, weight=800.0, font=SANS, color=gold()).translate(x + f64(words.chars().count()) * 7.4 + 4.0, y + 140.0)
+        label.opacity(tag_on)
+
+## A row of switches, one per request part Elysia looks for.
+pub fn switches(x: f64, y: f64, ons: List[f64]) -> Child $ Drawing:
+    names := ["query", "headers", "body", "cookie", "set"]
+    group:
+        for i in 0..names.len():
+            bx := x + f64(i) * 170.0
+            on := ons[i]
+            rect(bx, y, 150.0, 64.0, Color::black().fade(0.4), radius=32.0)
+            stroke(rounded_rect(bx, y, 150.0, 64.0, radius=32.0), line(2.0), solid(soft().fade(0.6).mix(gold(), on)))
+            circle(bx + 32.0 + 86.0 * on, y + 32.0, 22.0, soft().mix(gold(), on)).look(glow(16.0 * on, strength=0.8))
+            text(names[i], size=20.0, weight=700.0, font=MONO, color=cream()).translate(bx + 28.0, y + 74.0)
+
+## A tile of a generated function: one step, with its code.
+pub fn tile(x: f64, y: f64, words: string, color: Color, amount: f64 = 1.0, w: f64 = 460.0) -> Child $ Drawing:
+    body := group:
+        rect(x, y, w, 56.0, color.fade(0.25), radius=8.0)
+        stroke(rounded_rect(x, y, w, 56.0, radius=8.0), line(2.0), solid(color))
+        text(words, size=20.0, font=MONO, color=cream()).translate(x + 18.0, y + 16.0)
+    body.opacity(amount)
+
+## A red stamp, rotated, scaled in by `t` (it slams from big to its size).
+pub fn stamp(words: string, x: f64, y: f64, t: f64) -> Child $ Drawing:
+    s := lerp(1.8, 1.0, t)
+    shown := group:
+        rect(x, y, 420.0, 90.0, red().fade(0.12), radius=10.0)
+        stroke(rounded_rect(x, y, 420.0, 90.0, radius=10.0), line(5.0), solid(red()))
+        text(words, size=40.0, weight=800.0, font=SANS, color=red()).translate(x + 26.0, y + 20.0)
+    turned := shown.rotate(-0.18)
+    turned.scale(s).opacity(t)
+
+## The three promises: buds on one blossom branch of the Elysian garden.
+## `open` lists how far each has bloomed; `stars` marks the ones kept with a
+## caveat.
+pub fn promises(y: f64, open: List[f64], tags: List[f64] = [1.0, 1.0, 1.0], stars: List[bool] = [false, false, false], x0: f64 = 660.0, gap: f64 = 300.0) -> Child $ Drawing:
+    words := ["ergonomic", "type-safe", "fast"]
+    bark := hex("#6B4A36")
+    group:
+        branch := Outline {}.move_to(x0 - 260.0, y + 90.0).cubic_to(x0 + gap * 0.5, y + 60.0, x0 + gap * 1.4, y + 120.0, x0 + gap * 2.0 + 260.0, y + 70.0)
+        stroke(branch, line(10.0), solid(bark))
+        for i in 0..3:
+            x := x0 + gap * f64(i)
+            stroke(Outline {}.move_to(x - 40.0, y + 80.0 + 10.0 * f64(i % 2)).quad_to(x - 6.0, y + 60.0, x, y + 10.0), line(6.0), solid(bark))
+            blossom(x, y, words[i], open[i], tag_on=tags[i], star=stars[i])
+
+## A type hover drawn as the blue dashed ghost: it has a shape, no weight.
+pub fn ghost_hover(x: f64, y: f64, words: string, amount: f64 = 1.0) -> Child $ Drawing:
+    w := f64(words.chars().count()) * 13.2 + 40.0
+    body := group:
+        rect(x, y, w, 54.0, sky_blue().fade(0.14), radius=10.0)
+        stroke(rounded_rect(x, y, w, 54.0, radius=10.0), dashed(2.5), solid(sky_blue()))
+        text(words, size=22.0, weight=600.0, font=MONO, color=sky_blue()).translate(x + 20.0, y + 14.0)
+    body.opacity(amount)
+
+## A coordinate along a two-leg move: a → b over t1, then b → c over t2.
+pub fn via(a: f64, b: f64, c: f64, t1: f64, t2: f64) -> f64:
+    lerp(lerp(a, b, t1), c, t2)

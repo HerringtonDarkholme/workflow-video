@@ -207,7 +207,7 @@ pub fn parcel(
         )
     group:
         contact(cx + d * 0.4, y + fh - 2.0, s * 0.62)
-        k.draw(light=Light { rim: color, bevel: s * 0.035 })
+        k.clone().draw(light=Light { rim: color, bevel: s * 0.035 })
 
 ## A thermal-paper receipt `w` by `h` centred on (cx, cy): a torn foot,
 ## printed rows, `words` in bold as its total and a stamp in `color`. A
@@ -263,7 +263,7 @@ pub fn receipt(
     k.print_line(ellipse(sx, sy, u * 9.0, u * 9.0), line(u * 1.2), color.fade(0.6))
     group:
         contact(cx, y + h + 2.0, w * 0.8, strength=0.35)
-        k.draw(light=Light { rim: color, bevel: h * 0.05 })
+        k.clone().draw(light=Light { rim: color, bevel: h * 0.05 })
 
 ## Index cards stacked from the bottom up, the last on top, each `w` wide,
 ## centred on cx with the bottom card's centre at cy, each with a tab of
@@ -307,7 +307,7 @@ pub fn cards(
         )
     group:
         contact(cx, cy + h * 0.52, w * 0.9, strength=0.35)
-        k.draw(light=Light { rim: color, bevel: h * 0.06 })
+        k.clone().draw(light=Light { rim: color, bevel: h * 0.06 })
 
 ## A cloakroom ticket `w` wide centred on (cx, cy): notched, perforated,
 ## a stub with a clock whose hands stand at `turn`, `words` printed on it.
@@ -360,7 +360,7 @@ pub fn ticket(
     k.words("No. 0042", stub + h * 0.14, cy + size * 0.45, size * 0.6, ink.fade(0.7))
     group:
         contact(cx, y + h + 3.0, w * 0.9, strength=0.35)
-        k.draw(light=Light { rim: color, bevel: h * 0.06 })
+        k.clone().draw(light=Light { rim: color, bevel: h * 0.06 })
 
 ## A satin ribbon bookmark hanging from (x, y), `h` long, forked at its
 ## foot: the place reached, the line running.
@@ -374,7 +374,7 @@ pub fn bookmark(x: f64, y: f64, h: f64, color: Color = amber()) -> Child $ Drawi
         .close()
     let mut k = Sketch {}
     k.fill(
-        shape,
+        shape.clone(),
         linear(x, y, x + w, y, [shade(color, 0.25), tint(color, 0.25), shade(color, 0.15)]),
         tape(0.6),
     )
@@ -384,8 +384,8 @@ pub fn bookmark(x: f64, y: f64, h: f64, color: Color = amber()) -> Child $ Drawi
         tint(color, 0.45).fade(0.6),
     )
     group:
-        k.draw(light=Light { rim: color, bevel: w * 0.12 })
-        path(shape, solid(color.fade(0.25))).look(glow(10.0, strength=0.5))
+        k.clone().draw(light=Light { rim: color, bevel: w * 0.12 })
+        path(shape.clone(), solid(color.fade(0.25))).look(glow(10.0, strength=0.5))
 
 ## A spiral notebook at (x, y), `w` by `h` when shut; `open` 0 → 1 spreads
 ## it to two ruled pages. Its `lines` are written on the right page one by
@@ -463,7 +463,7 @@ pub fn notebook(
         k.line(ellipse(sx, ry, h * 0.035, h * 0.022), line(h * 0.013), hex("#C9D2D6"), metal(0.9))
     group:
         contact(x + pw * 0.5, y + h + m + 3.0, pw * 1.05, strength=0.4)
-        k.draw(light=Light { rim: color, bevel: h * 0.025 })
+        k.clone().draw(light=Light { rim: color, bevel: h * 0.025 })
 
 ## A steel filing cabinet `w` by `h` at (x, y): three drawers with label
 ## holders and handles; `open` pulls the top one out, its folder tabs
@@ -563,7 +563,7 @@ pub fn cabinet(
     )
     group:
         contact(x + w * 0.55, y + h, w * 1.25, strength=0.5)
-        k.draw(light=Light { rim: color, bevel: w * 0.025 })
+        k.clone().draw(light=Light { rim: color, bevel: w * 0.025 })
         path(
             ellipse(x + w - pad * 0.9, y + pad * 0.5, pad * 0.16, pad * 0.16),
             solid(color.fade(0.6)),
@@ -616,7 +616,7 @@ pub fn folder(cx: f64, cy: f64, w: f64, words: string, color: Color = mint()) ->
     k.fill(ellipse(x + w * 0.84, y + h * 0.78, w * 0.06, w * 0.06), solid(color), plastic(0.7))
     group:
         contact(cx, y + h + 2.0, w, strength=0.4)
-        k.draw(light=Light { rim: color, bevel: w * 0.02 })
+        k.clone().draw(light=Light { rim: color, bevel: w * 0.02 })
 
 ## A work platform from x, `w` long, its top at `floor`: a metal deck with
 ## a light strip along its edge and a name plate. `lit_up` 0 → 1 powers
@@ -660,7 +660,7 @@ pub fn station(
     )
     k.words(name, x + 66.0, floor + 11.0, 14.0, tint(muted(), 0.2).mix(color, 0.45 * lit_up))
     group:
-        k.draw(light=Light { rim: color, rim_strength: 0.3 * lit_up, bevel: 4.0 })
+        k.clone().draw(light=Light { rim: color, rim_strength: 0.3 * lit_up, bevel: 4.0 })
         rect(x + 6.0, floor - 1.5, w - 12.0, 4.0, color.fade(0.6 * lit_up))
             .look(glow(12.0, strength=0.9 * lit_up))
 
@@ -721,7 +721,7 @@ pub fn envelope(cx: f64, cy: f64, w: f64, color: Color = sky()) -> Child $ Drawi
     )
     group:
         contact(cx, y + h + 2.0, w * 0.9, strength=0.35)
-        k.draw(light=Light { rim: color, bevel: w * 0.02 })
+        k.clone().draw(light=Light { rim: color, bevel: w * 0.02 })
 
 ## A shelf of `labels.len()` cubbies from (x, y), each `w` by `h`: a filled
 ## cubby holds a labelled box, an empty one is dark. Memory, registers, a
@@ -766,7 +766,7 @@ pub fn slots(
             k.words(labels[i], bx + w * 0.14, by + h * 0.22, h * 0.2, hex("#2C2A26"), weight=700.0)
     group:
         contact(x - gap + total * 0.5, y + h + gap, total, strength=0.4)
-        k.draw(light=Light { rim: color, bevel: gap * 0.5 })
+        k.clone().draw(light=Light { rim: color, bevel: gap * 0.5 })
 
 ## A waiting area from (x, y), `w` by `h`: a floor painted with a dashed
 ## border and chevrons toward its exit, and its `name`. A queue, a backlog,
@@ -804,7 +804,7 @@ pub fn lane(
             paint.fade(0.35 + 0.2 * f64(3 - i)),
         )
     group:
-        k.draw(light=Light { rim: color, rim_strength: 0.3, bevel: h * 0.06 })
+        k.clone().draw(light=Light { rim: color, rim_strength: 0.3, bevel: h * 0.06 })
         if name != "":
             text(name, size=18.0, font=MONO, color=muted().mix(color, 0.4), tracking=3.0)
                 .translate(x + 12.0, y + h + 10.0)
@@ -858,7 +858,7 @@ pub fn alarm(
     group:
         clock := group:
             contact(cx, cy + r * 1.06, size * 1.1, strength=0.45)
-            k.draw(light=Light { rim: color, bevel: r * 0.08 })
+            k.clone().draw(light=Light { rim: color, bevel: r * 0.08 })
         clock.rotate(wob, about=.Some(Point { x: cx, y: cy }))
         if ring > 0.0:
             for i in 0..3:
@@ -917,7 +917,7 @@ pub fn lock(cx: f64, cy: f64, size: f64, open: f64, color: Color = amber()) -> C
     k.print(rect_outline(cx - size * 0.02, by + bh * 0.4, size * 0.04, bh * 0.28), hex("#3A2A10"))
     group:
         contact(cx, by + bh + 2.0, w * 1.2, strength=0.45)
-        k.draw(light=Light { rim: color, bevel: size * 0.03 })
+        k.clone().draw(light=Light { rim: color, bevel: size * 0.03 })
 
 ## A brass key `size` long, its bow centred on (cx, cy): the right to
 ## open, a credential, a token of ownership.
@@ -1017,7 +1017,7 @@ pub fn counter(
     )
     group:
         contact(x + w * 0.5, floor, w * 1.2, strength=0.5)
-        k.draw(light=Light { rim: color, bevel: h * 0.015 })
+        k.clone().draw(light=Light { rim: color, bevel: h * 0.015 })
 
 ## An instant photo `w` wide centred on (cx, cy): a white card with a dark
 ## glossy window (x + 0.08w, y + 0.08w, 0.84w square) for whatever is
@@ -1057,7 +1057,7 @@ pub fn photo(
     )
     group:
         contact(cx, y + h + 2.0, w * 1.05, strength=0.4)
-        k.draw(light=Light { rim: color, rim_strength: 0.3, bevel: w * 0.02 })
+        k.clone().draw(light=Light { rim: color, rim_strength: 0.3, bevel: w * 0.02 })
         path(rounded_rect(x, y, w, h, radius=w * 0.02), solid(hex("#FFFFFF").fade(0.85 * flash)))
 
 ## A speech bubble with its corner at (x, y), `w` by `h`, its tail
@@ -1082,7 +1082,7 @@ pub fn bubble(
         for i in 0..3:
             f := 0.25 + 0.22 * f64(i)
             r := h * (0.08 + 0.05 * f64(i))
-            k.fill(ellipse(to.x + (cx - to.x) * f, to.y + (cy - to.y) * f, r, r), white, paper(0.5))
+            k.fill(ellipse(to.x + (cx - to.x) * f, to.y + (cy - to.y) * f, r, r), white.clone(), paper(0.5))
     else:
         bx := to.x.max(x + h * 0.4).min(x + w - h * 0.4)
         by := if to.y > cy: y + h * 0.8 else: y + h * 0.2
@@ -1091,10 +1091,10 @@ pub fn bubble(
                 .line_to(to.x, to.y)
                 .line_to(bx + h * 0.18, by)
                 .close(),
-            white,
+            white.clone(),
             paper(0.5),
         )
-    k.fill(rounded_rect(x, y, w, h, radius=h * 0.48), white, paper(0.5))
+    k.fill(rounded_rect(x, y, w, h, radius=h * 0.48), white.clone(), paper(0.5))
     size := h * 0.34
     k.words(
         words,
@@ -1106,7 +1106,7 @@ pub fn bubble(
         weight=700.0,
     )
     g := group:
-        k.draw(light=Light { rim: color, rim_strength: 0.25, bevel: h * 0.05, ink: 1.0 })
+        k.clone().draw(light=Light { rim: color, rim_strength: 0.25, bevel: h * 0.05, ink: 1.0 })
     g.scale(0.8 + 0.2 * shown, about=.Some(to)).opacity(shown)
 
 ## Sleep marks rising from (x, y) and drifting off, `t` seconds into the

@@ -1,0 +1,303 @@
+## Rough sketch kit for reviewing scene ideas: a painted-pastoral valley
+## drawn with gradients, glass panels for code, a terminal, a hover card,
+## the request timeline and a paper boat. Sketch quality only: the final
+## film uses a generated plate and polished parts.
+
+use dep.nippo.{
+    Child,
+    CodePalette,
+    CodeStyle,
+    Color,
+    Drawing,
+    FontFace,
+    FontSet,
+    Outline,
+    Paint,
+    StrokeStyle,
+    blur,
+    circle,
+    code,
+    ellipse,
+    glow,
+    group,
+    hex,
+    linear,
+    path,
+    radial,
+    rect,
+    rounded_rect,
+    stroke,
+    text,
+}
+
+pub let SANS: string = "Figtree"
+pub let MONO: string = "JetBrains Mono"
+pub let SERIF: string = "Georgia"
+
+pub let W: f64 = 1920.0
+pub let H: f64 = 1080.0
+
+## Sketch fonts. Georgia is a local stand-in for the title serif.
+pub fn fonts() -> FontSet:
+    FontSet::of(
+        [
+            FontFace { family: SANS, path: "../channel/fonts/Figtree.ttf" },
+            FontFace { family: MONO, path: "../channel/fonts/JetBrainsMono.ttf" },
+            FontFace { family: SERIF, path: "/System/Library/Fonts/Supplemental/Georgia.ttf" },
+        ],
+    )
+
+pub fn cream() -> Color:
+    hex("#FFF6E8")
+pub fn ink() -> Color:
+    hex("#1E2233")
+pub fn gold() -> Color:
+    hex("#F2C46D")
+pub fn rose() -> Color:
+    hex("#F49BB4")
+pub fn leaf() -> Color:
+    hex("#7FC48A")
+pub fn sky_blue() -> Color:
+    hex("#8EC5F0")
+pub fn red() -> Color:
+    hex("#F0566E")
+pub fn mint() -> Color:
+    hex("#5FE3C0")
+pub fn soft() -> Color:
+    hex("#C9D2E3")
+
+pub fn solid(c: Color) -> Paint:
+    .Solid(c)
+
+pub fn line(width: f64) -> StrokeStyle:
+    StrokeStyle::new(width)
+
+pub fn dashed(width: f64) -> StrokeStyle:
+    StrokeStyle { ...StrokeStyle::new(width), dashes: [10.0, 8.0] }
+
+## The hour of the valley: the film moves dawn → day → dusk → night → sunrise.
+@derive(Eq)
+pub enum Hour:
+    Dawn
+    Day
+    Dusk
+    Night
+
+fn sky_top(h: Hour) -> Color:
+    match h:
+        .Dawn => hex("#F7B7A3")
+        .Day => hex("#7DB8F0")
+        .Dusk => hex("#6A4C8C")
+        .Night => hex("#0E1430")
+
+fn sky_low(h: Hour) -> Color:
+    match h:
+        .Dawn => hex("#FFE7C2")
+        .Day => hex("#DDF0FF")
+        .Dusk => hex("#F4A37A")
+        .Night => hex("#2A3566")
+
+fn shade(h: Hour) -> f64:
+    match h:
+        .Dawn => 0.0
+        .Day => 0.0
+        .Dusk => 0.25
+        .Night => 0.6
+
+fn dim(c: Color, h: Hour) -> Color:
+    c.mix(hex("#141A36"), shade(h))
+
+## The valley: sky, sun or moon, snowy peaks, an observatory on a hill,
+## flower terraces stepping down to a lake.
+pub fn valley(h: Hour) -> Child $ Drawing:
+    group:
+        rect(0.0, 0.0, W, H, sky_top(h))
+        path(rounded_rect(0.0, 0.0, W, H), linear(0.0, 0.0, 0.0, 700.0, [sky_top(h), sky_low(h)]))
+        sun := match h:
+            .Night => hex("#E8EEFF")
+            .Dusk => hex("#FFC58A")
+            _ => hex("#FFF3D6")
+        circle(1380.0, 300.0, 70.0, sun).look(glow(80.0, strength=0.9))
+        if h == .Night:
+            for i in 0..40:
+                x := f64((i * 197) % 1920)
+                y := f64((i * 83) % 420)
+                circle(x, y, 1.8, Color::white().fade(0.7))
+        # far peaks with snow
+        peaks := Outline {}.move_to(0.0, 620.0)
+            .line_to(260.0, 380.0)
+            .line_to(430.0, 520.0)
+            .line_to(700.0, 300.0)
+            .line_to(980.0, 540.0)
+            .line_to(1220.0, 360.0)
+            .line_to(1500.0, 560.0)
+            .line_to(1750.0, 400.0)
+            .line_to(1920.0, 520.0)
+            .line_to(1920.0, 700.0)
+            .line_to(0.0, 700.0)
+            .close()
+        path(peaks, solid(dim(hex("#9DB0D6"), h)))
+        snow := Outline {}.move_to(700.0, 300.0)
+            .line_to(780.0, 370.0)
+            .line_to(740.0, 360.0)
+            .line_to(700.0, 390.0)
+            .line_to(660.0, 360.0)
+            .line_to(620.0, 370.0)
+            .close()
+            .and(Outline {}.move_to(1220.0, 360.0).line_to(1290.0, 420.0).line_to(1220.0, 410.0).line_to(1160.0, 420.0).close())
+        path(snow, solid(dim(Color::white(), h)))
+        # hill with the observatory
+        hill := Outline {}.move_to(1300.0, 700.0).quad_to(1560.0, 470.0, 1920.0, 560.0).line_to(1920.0, 760.0).line_to(1300.0, 760.0).close()
+        path(hill, solid(dim(hex("#86B98A"), h)))
+        rect(1600.0, 500.0, 60.0, 50.0, dim(hex("#F1EDE4"), h))
+        path(ellipse(1630.0, 500.0, 34.0, 30.0), solid(dim(hex("#E4DDF0"), h)))
+        # lake
+        path(rounded_rect(0.0, 690.0, W, 120.0), linear(0.0, 690.0, 0.0, 810.0, [dim(hex("#9FD3F2"), h), dim(hex("#6FA8D8"), h)]))
+        # flower terraces
+        for i in 0..4:
+            y := 790.0 + f64(i) * 75.0
+            band := Outline {}.move_to(0.0, y + 20.0)
+                .quad_to(960.0, y - 30.0, 1920.0, y + 20.0)
+                .line_to(1920.0, H)
+                .line_to(0.0, H)
+                .close()
+            green := dim(hex("#9CCB8E").mix(hex("#5E9A6A"), f64(i) * 0.25), h)
+            path(band, solid(green))
+            for j in 0..26:
+                fx := f64(j) * 76.0 + f64((i * 31) % 50)
+                flower := if (j + i) % 3 == 0: rose() else if (j + i) % 3 == 1: gold() else: Color::white()
+                circle(fx, y + 18.0 - 20.0 * (1.0 - ((fx - 960.0) / 960.0) * ((fx - 960.0) / 960.0)), 5.0, dim(flower, h))
+
+## A veil over the valley so panels read clearly.
+pub fn veil(amount: f64 = 0.35) -> Child $ Drawing:
+    rect(0.0, 0.0, W, H, hex("#141A2E").fade(amount))
+
+## A frosted glass panel with a thin gold rim.
+pub fn glass(x: f64, y: f64, w: f64, h: f64, tint: Color = hex("#20263C")) -> Child $ Drawing:
+    group:
+        rect(x + 8.0, y + 14.0, w, h, Color::black().fade(0.25), radius=18.0).look(blur(16.0))
+        rect(x, y, w, h, tint.fade(0.82), radius=18.0)
+        stroke(rounded_rect(x, y, w, h, radius=18.0), line(2.0), solid(gold().fade(0.8)))
+
+pub fn code_palette() -> CodePalette:
+    CodePalette {
+        keyword: hex("#C7A6FF"),
+        type_name: hex("#8FD6FF"),
+        call: hex("#F4F1EA"),
+        number: hex("#FFC27A"),
+        text: hex("#8FF0C9"),
+        comment: hex("#7A8299"),
+        mark: hex("#B7BFD2"),
+        word: hex("#E6E9F2"),
+    }
+
+## A code panel: glass, a file name tab, and highlighted TypeScript.
+pub fn code_card(x: f64, y: f64, w: f64, h: f64, source: string, file: string = "", size: f64 = 26.0) -> Child $ Drawing:
+    group:
+        glass(x, y, w, h)
+        if file != "":
+            text(file, size=20.0, font=MONO, color=gold()).translate(x + 28.0, y + 18.0)
+        code(source, "ts", CodeStyle::dark(size=size).colored(code_palette())).translate(x + 28.0, y + (if file != "": 58.0 else: 28.0))
+
+## A terminal: dark glass, a prompt line, then output lines in color.
+pub fn terminal(x: f64, y: f64, w: f64, h: f64, lines: List[(string, Color)]) -> Child $ Drawing:
+    group:
+        glass(x, y, w, h, tint=hex("#0C0F18"))
+        for i in 0..3:
+            circle(x + 26.0 + f64(i) * 22.0, y + 24.0, 6.0, soft().fade(0.5))
+        for i in 0..lines.len():
+            let (words, color) = lines[i]
+            text(words, size=24.0, font=MONO, color=color).translate(x + 26.0, y + 56.0 + f64(i) * 38.0)
+
+## An editor hover card: light, with a mono type line.
+pub fn hover(x: f64, y: f64, words: string, w: f64 = 520.0) -> Child $ Drawing:
+    group:
+        rect(x + 4.0, y + 8.0, w, 64.0, Color::black().fade(0.3), radius=10.0).look(blur(10.0))
+        rect(x, y, w, 64.0, hex("#F7F4EC"), radius=10.0)
+        stroke(rounded_rect(x, y, w, 64.0, radius=10.0), line(1.5), solid(hex("#C9C2B0")))
+        text(words, size=22.0, font=MONO, color=ink()).translate(x + 20.0, y + 18.0)
+
+## A red squiggle under text from x for w.
+pub fn squiggle(x: f64, y: f64, w: f64) -> Child $ Drawing:
+    let mut o = Outline {}.move_to(x, y)
+    let mut cx = x
+    let mut up = true
+    while cx < x + w:
+        o = o.quad_to(cx + 5.0, (if up: y - 6.0 else: y + 6.0), cx + 10.0, y)
+        cx = cx + 10.0
+        up = !up
+    stroke(o, line(2.5), solid(red()))
+
+## A plain label in the world.
+pub fn tag(words: string, x: f64, y: f64, color: Color = cream(), size: f64 = 26.0, weight: f64 = 600.0) -> Child $ Drawing:
+    text(words, size=size, weight=weight, font=SANS, color=color).translate(x, y)
+
+## A pill: rounded fill with a word.
+pub fn pill(words: string, x: f64, y: f64, color: Color, w: f64 = 0.0) -> Child $ Drawing:
+    width := if w > 0.0: w else: f64(words.chars().count()) * 15.0 + 40.0
+    group:
+        rect(x, y, width, 48.0, color.fade(0.22), radius=24.0)
+        stroke(rounded_rect(x, y, width, 48.0, radius=24.0), line(2.0), solid(color))
+        text(words, size=24.0, weight=600.0, font=MONO, color=cream()).translate(x + 20.0, y + 10.0)
+
+## An arrow from (x1, y1) to (x2, y2).
+pub fn arrow(x1: f64, y1: f64, x2: f64, y2: f64, color: Color, width: f64 = 3.0) -> Child $ Drawing:
+    dx := x2 - x1
+    dy := y2 - y1
+    len := (dx * dx + dy * dy).sqrt()
+    ux := dx / len
+    uy := dy / len
+    group:
+        stroke(Outline {}.move_to(x1, y1).line_to(x2, y2), line(width), solid(color))
+        head := Outline {}.move_to(x2, y2)
+            .line_to(x2 - ux * 18.0 - uy * 9.0, y2 - uy * 18.0 + ux * 9.0)
+            .line_to(x2 - ux * 18.0 + uy * 9.0, y2 - uy * 18.0 - ux * 9.0)
+            .close()
+        path(head, solid(color))
+
+## A small folded paper boat, the request, centred at (x, y).
+pub fn boat(x: f64, y: f64, s: f64 = 1.0) -> Child $ Drawing:
+    group:
+        hull := Outline {}.move_to(x - 40.0 * s, y).line_to(x + 40.0 * s, y).line_to(x + 26.0 * s, y + 18.0 * s).line_to(x - 26.0 * s, y + 18.0 * s).close()
+        sail := Outline {}.move_to(x - 4.0 * s, y - 46.0 * s).line_to(x + 26.0 * s, y).line_to(x - 22.0 * s, y).close()
+        path(hull.clone(), solid(Color::white()))
+        path(sail.clone(), solid(hex("#F3EFE6")))
+        stroke(hull.clone().and(sail.clone()), line(1.5), solid(hex("#B8AE98")))
+
+## The stops of one request, left to right.
+pub fn stops() -> List[string]:
+    ["request", "parse", "transform", "validate", "beforeHandle", "handler", "afterHandle", "mapResponse", "afterResponse"]
+
+## The request timeline across the frame at `y`. `marks` lists stop
+## indexes carrying a gold hook marker; `boat_at` puts the boat at a stop.
+pub fn timeline(y: f64, marks: List[usize] = [], boat_at: usize = 99, error_branch: bool = true) -> Child $ Drawing:
+    names := stops()
+    x0 := 140.0
+    step := 205.0
+    group:
+        stroke(Outline {}.move_to(x0 - 40.0, y).line_to(x0 + step * 8.0 + 40.0, y), line(4.0), solid(cream().fade(0.8)))
+        for i in 0..names.len():
+            x := x0 + step * f64(i)
+            big := names[i] == "validate" || names[i] == "handler"
+            r := if big: 18.0 else: 11.0
+            circle(x, y, r, if big: gold() else: cream())
+            text(names[i], size=if big: 24.0 else: 20.0, weight=if big: 700.0 else: 500.0, font=MONO, color=cream())
+                .translate(x - f64(names[i].chars().count()) * (if big: 7.2 else: 6.0), y + 30.0)
+            if error_branch && i > 0 && i < 8:
+                stroke(Outline {}.move_to(x, y + 70.0).line_to(x, y + 120.0), dashed(1.5), solid(red().fade(0.6)))
+        for m in marks.clone():
+            mx := x0 + step * f64(m)
+            path(Outline {}.move_to(mx, y - 24.0).line_to(mx - 14.0, y - 48.0).line_to(mx + 14.0, y - 48.0).close(), solid(gold()))
+                .look(glow(12.0, strength=0.8))
+        if error_branch:
+            stroke(Outline {}.move_to(x0 + step, y + 120.0).line_to(x0 + step * 7.0, y + 120.0), line(2.0), solid(red().fade(0.7)))
+            text("onError", size=22.0, weight=700.0, font=MONO, color=red()).translate(x0 + step * 7.0 + 16.0, y + 106.0)
+        if boat_at < names.len():
+            boat(x0 + step * f64(boat_at), y - 60.0, s=0.9)
+
+## The review label: scene number and name, small, top left.
+pub fn note(id: string, name: string) -> Child $ Drawing:
+    group:
+        rect(40.0, 30.0, f64(name.chars().count()) * 15.0 + 150.0, 54.0, Color::black().fade(0.55), radius=12.0)
+        text(id, size=24.0, weight=800.0, font=SANS, color=gold()).translate(60.0, 42.0)
+        text(name, size=24.0, weight=700.0, font=SANS, color=cream()).translate(140.0, 42.0)

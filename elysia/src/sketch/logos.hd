@@ -1,0 +1,89 @@
+## The official logos (assets/logos, from `scripts/logos.sh`; sources in
+## assets/logos/SOURCES.md) and a badge to show one beside its name.
+
+use dep.nippo.{Child, Color, Drawing, PrepareError, Preparing, Still, glow, group, prepare_image, rect, rounded_rect, stroke, text}
+use super.world.{SANS, cream, gold, ink, line, soft, solid}
+
+## Every mark, prepared once in `build!`.
+pub struct Logos:
+    ## The Elysia mark: the fox in a circle.
+    pub elysia: *Still
+    ## The Elysia wordmark, 1600 × 891: エリシア over "Elysia".
+    pub wordmark: *Still
+    pub go: *Still
+    pub java: *Still
+    pub rust: *Still
+    pub express: *Still
+    pub fastify: *Still
+    pub hono: *Still
+    pub bun: *Still
+    pub node: *Still
+    ## The runtimes of Elysia's "Run everywhere" ring, in its order.
+    pub ring: List[*Still]
+
+impl Logos:
+    ## Every image, for `Video::images`.
+    pub fn all(&self) -> List[Still]:
+        [(*self.elysia).clone(), (*self.wordmark).clone(), (*self.go).clone(), (*self.java).clone(), (*self.rust).clone(), (*self.express).clone(), (*self.fastify).clone(), (*self.hono).clone(), (*self.bun).clone(), (*self.node).clone(), [for r in &self.ring => (*(*r)).clone()]...]
+
+## The ring's names and details, in the order of `Logos.ring`.
+pub fn ring_names() -> List[(string, string)]:
+    [
+        ("Bun", ""),
+        ("Node.js", ""),
+        ("Deno", ""),
+        ("Cloudflare", "Workers"),
+        ("Fastly", "Compute"),
+        ("Supabase", "Edge Functions"),
+        ("GCP", "Cloud Run"),
+        ("Vercel", ""),
+        ("Netlify", ""),
+        ("Next.js", "API routes"),
+        ("Nuxt", "API routes"),
+        ("SvelteKit", "API routes"),
+        ("TanStack Start", "API routes"),
+        ("Expo", "API routes"),
+    ]
+
+pub fn load!() -> Result[Logos, PrepareError] $ Preparing:
+    .Ok(
+        Logos {
+            elysia: box(prepare_image!("assets/logos/elysia.png")?),
+            wordmark: box(prepare_image!("assets/logos/elysia-wordmark.png")?),
+            go: box(prepare_image!("assets/logos/go.png")?),
+            java: box(prepare_image!("assets/logos/java.png")?),
+            rust: box(prepare_image!("assets/logos/rust.png")?),
+            express: box(prepare_image!("assets/logos/express-black.png")?),
+            fastify: box(prepare_image!("assets/logos/fastify.png")?),
+            hono: box(prepare_image!("assets/logos/hono.png")?),
+            bun: box(prepare_image!("assets/logos/bun.png")?),
+            node: box(prepare_image!("assets/logos/nodejs.png")?),
+            ring: [
+                box(prepare_image!("assets/logos/bun.png")?),
+                box(prepare_image!("assets/logos/nodejs.png")?),
+                box(prepare_image!("assets/logos/deno-dark.png")?),
+                box(prepare_image!("assets/logos/cloudflare-workers.png")?),
+                box(prepare_image!("assets/logos/fastly.png")?),
+                box(prepare_image!("assets/logos/supabase-icon.png")?),
+                box(prepare_image!("assets/logos/google-cloud-run.png")?),
+                box(prepare_image!("assets/logos/vercel-dark.png")?),
+                box(prepare_image!("assets/logos/netlify.png")?),
+                box(prepare_image!("assets/logos/next-dark.png")?),
+                box(prepare_image!("assets/logos/nuxt.png")?),
+                box(prepare_image!("assets/logos/svelte.png")?),
+                box(prepare_image!("assets/logos/tanstack.png")?),
+                box(prepare_image!("assets/logos/expo-dark.png")?),
+            ],
+        },
+    )
+
+## A logo on a light card, `size` wide, with its name centred under it:
+## how a chart names a technology. `lit` rings it in gold.
+pub fn badge(logo: *Still, x: f64, y: f64, name: string, size: f64 = 96.0, lit: f64 = 0.0) -> Child $ Drawing:
+    group:
+        rect(x, y, size, size, Color::white().fade(0.92), radius=size * 0.18)
+        if lit > 0.0:
+            stroke(rounded_rect(x - 4.0, y - 4.0, size + 8.0, size + 8.0, radius=size * 0.2), line(4.0), solid(gold().fade(lit))).look(glow(18.0 * lit, strength=0.8))
+        logo.draw(width=size * 0.8).translate(x + size * 0.1, y + size * 0.1)
+        if name != "":
+            text(name, size=24.0, weight=700.0, font=SANS, color=cream()).translate(x + size / 2.0 - f64(name.chars().count()) * 6.6, y + size + 12.0)

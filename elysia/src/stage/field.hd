@@ -1,0 +1,104 @@
+## The field: the "Greenfield" landscape from Elysia's landing page, by
+## 寂しくない, day and night (assets/field, credited in the description).
+## Layered and moved the way the site moves it (assets/field/README.md):
+## depth from each layer's z; nearer layers scale up a little and shift
+## further; clouds drift and flowers sway on slow loops; on entry the front
+## layers rise from below; on leaving, the field scrolls away by depth.
+
+use dep.nippo.{Child, Drawing, Point, PrepareError, Preparing, Still, group, prepare_image}
+use super.look.{W, H, lerp, clamp01, secs}
+
+@derive(Clone)
+pub struct Layer:
+    pub still: *Still
+    pub z: i64
+    ## Drawn by adding light (CSS plus-lighter).
+    pub add: bool
+    ## A sine drift in x: amplitude in px and period in s.
+    pub drift: f64
+    pub period: f64
+    ## A sine sway in degrees, with the same period.
+    pub sway: f64
+
+pub struct Field:
+    pub day: List[Layer]
+    pub night: List[Layer]
+
+impl Field:
+    pub fn all(&self) -> List[Still]:
+        [[for l in &self.day => (*l.still).clone()]..., [for l in &self.night => (*l.still).clone()]...]
+
+fn layer!(name: string, z: i64, add: bool = false, drift: f64 = 0.0, period: f64 = 1.0, sway: f64 = 0.0) -> Result[Layer, PrepareError] $ Preparing:
+    dir := if name.starts_with("day"): "day" else: "night"
+    .Ok(Layer { still: box(prepare_image!("assets/field/${dir}/${name}.png")?), z, add, drift, period, sway })
+
+pub fn load!() -> Result[Field, PrepareError] $ Preparing:
+    .Ok(
+        Field {
+            day: [
+                layer!("day_sky", 1)?,
+                layer!("day_cloud_overview", 2)?,
+                layer!("day_cloud_back", 3, drift=10.0, period=80.0)?,
+                layer!("day_cloud_left", 4, drift=14.0, period=60.0)?,
+                layer!("day_cloud_right", 4, drift=12.0, period=66.0)?,
+                layer!("day_sea", 5)?,
+                layer!("day_mt_back", 6)?,
+                layer!("day_tulip", 7, period=7.0, sway=0.25)?,
+                layer!("day_mt_front", 8)?,
+                layer!("day_observatory", 8)?,
+                layer!("day_observatory_tree", 9)?,
+                layer!("day_fg", 10)?,
+                layer!("day_flower", 12, drift=4.0, period=5.4, sway=0.2)?,
+            ],
+            night: [
+                layer!("night_sky", 1)?,
+                layer!("night_stars_back", 2, add=true, drift=5.0, period=96.0)?,
+                layer!("night_stars_color", 3, add=true, drift=7.0, period=84.0)?,
+                layer!("night_stars_front", 4, add=true, drift=8.0, period=72.0)?,
+                layer!("night_lake", 5)?,
+                layer!("night_reflection", 5, add=true)?,
+                layer!("night_hills", 6)?,
+                layer!("night_observatory", 7)?,
+                layer!("night_tulips", 7)?,
+                layer!("night_field_lights", 7, add=true)?,
+                layer!("night_trees", 8)?,
+                layer!("night_slope", 9)?,
+                layer!("night_grass", 10)?,
+                layer!("night_haze", 10, add=true)?,
+                layer!("night_flowers", 12, drift=4.0, period=5.4, sway=0.2)?,
+                layer!("night_fireflies", 12, add=true, drift=6.0, period=9.0)?,
+            ],
+        }
+    )
+
+## The highest z, which has depth 1.
+let TOP: f64 = 12.0
+
+## Ease of the site's entry, cubic-bezier(0.32, 0.72, 0, 1), approximated.
+fn rise_ease(x: f64) -> f64:
+    t := clamp01(x)
+    1.0 - (1.0 - t).powf(4.0)
+
+## The field. `rise` 0 → 1 lifts the front layers in from below (the site's
+## entry, about 1.8 s); `scroll` is how far the page has scrolled, in px,
+## so the field leaves by depth; `cam` (-0.5 to 0.5 each) is the pointer
+## the site follows, here a slow camera; `push` zooms in a little.
+pub fn field(f: &Field, night: bool, rise: f64 = 1.0, scroll: f64 = 0.0, cam_x: f64 = 0.0, cam_y: f64 = 0.0, push: f64 = 0.0) -> Child $ Drawing:
+    s := secs()
+    layers := if night: f.night.clone() else: f.day.clone()
+    e := rise_ease(rise)
+    group:
+        for i in 0..layers.len():
+            l := layers[i].clone()
+            depth := (f64(l.z) - 1.0) / (TOP - 1.0)
+            k := 1.1 * (1.0 + 0.09 * depth.min(1.0)) * (1.0 + 0.04 * push * depth)
+            phase := f64(i) * 1.7
+            wave := (s / l.period * 6.2832 + phase).sin()
+            dx := -cam_x * 56.0 * depth + l.drift * wave
+            low := if l.z < 5: 0.0 else if l.z < 7: 0.35 * H else: (0.85 + 0.25 * depth.min(1.0)) * H
+            dy := -cam_y * 32.0 * depth + low * (1.0 - e) - scroll + scroll * (1.0 - depth) * 0.5
+            drawn := (*l.still).draw(width=W).translate(0.0, -60.0).scale(k, about=.Some(Point { x: W / 2.0, y: H / 2.0 }))
+            swayed := if l.sway != 0.0: drawn.rotate(l.sway * wave * 0.01745, about=.Some(Point { x: W / 2.0, y: H })) else: drawn
+            moved := swayed.translate(dx, dy)
+            if l.add:
+                moved.blend(.Add)

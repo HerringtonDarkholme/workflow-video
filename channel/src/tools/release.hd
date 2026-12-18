@@ -83,7 +83,7 @@ pub fn srt(cues: &List[List[Timed]]) -> string:
             next_start := cues[i + 1][0].start - 0.02
             if next_start < end:
                 end = next_start
-        out.push("${i + 1}\n${stamp(page[0].start)} --> ${stamp(end)}\n${wrap(joined(&page))}\n\n")
+        out.push("${i + 1}\n${stamp(page[0].start)} --> ${stamp(end)}\n${wrap(joined(page))}\n\n")
     out.join("")
 
 ## The YouTube chapter list: `m:ss name`, one line per chapter.

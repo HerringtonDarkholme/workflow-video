@@ -294,7 +294,7 @@ fn held(c: Cues) -> Child $ Drawing:
 
 ## The first worker: pops up as the function runs, takes things into her
 ## hands, and burns away into stardust when the process dies.
-fn first_worker(c: Cues, art: Art) -> Child $ Drawing:
+fn first_worker(c: Cues, art: *Art) -> Child $ Drawing:
     t := now()
     pose := pick([(c.runs, art.curious), (c.args, art.success)])
     top := FLOOR - WORKER_W * 1.45
@@ -307,7 +307,7 @@ fn first_worker(c: Cues, art: Art) -> Child $ Drawing:
         stardust(WORKER_X, top, WORKER_W, WORKER_W * 1.35, c.dies, ms(1500))
 
 ## The worker that comes up on restart: empty-handed, then startled.
-fn second_worker(c: Cues, art: Art) -> Child $ Drawing:
+fn second_worker(c: Cues, art: *Art) -> Child $ Drawing:
     t := now()
     pose := pick([(c.restart, art.curious), (c.idea + ms(250), art.oops)])
     q := pop(c.idea + ms(250))
@@ -353,7 +353,7 @@ fn aftermath(c: Cues) -> Child $ Drawing:
 
 # ---------------------------------------------------------------- the scene
 
-fn world(c: Cues, art: Art) -> Child $ Drawing:
+fn world(c: Cues, art: *Art) -> Child $ Drawing:
     t := now()
     first := t < c.restart
     # the bookmark's line: down the recipe while the first worker runs,
@@ -414,21 +414,21 @@ fn world(c: Cues, art: Art) -> Child $ Drawing:
             color=amber(),
         )
 
-fn video(art: Art, voice: VoiceTrack, sfx: List[AudioClip]) -> Video:
+fn video(art: *Art, voice: VoiceTrack, sfx: List[AudioClip]) -> Video:
     lead := ms(LEAD)
     length := lead + voice.duration + ms(TAIL)
     b := Beat {
         dur: length,
-        starts: [for w in voice.words => lead + w.span.start],
-        keys: [for w in voice.words => norm(w.display)],
+        starts: [for w in &voice.words => lead + w.span.start],
+        keys: [for w in &voice.words => norm(w.display)],
     }
     c := cues(&b)
     cam := shots(c)
-    pages := paginate(voice, lead, 54)
+    pages := paginate(voice.clone(), lead, 54)
     clip := Clip::from_view(length, fn():
         t := now()
         let words = ""
-        for p in pages:
+        for p in pages.clone():
             if t >= p.start && t < p.end:
                 words = p.words
         canvas(W, H):
@@ -454,12 +454,12 @@ fn video(art: Art, voice: VoiceTrack, sfx: List[AudioClip]) -> Video:
         (2, c.restart, -2.0),
         (3, c.idea + ms(250), -3.0),
     ]:
-        v = v.audio(sfx[k].gain_db(SE_GAIN + gain).at(at))
+        v = v.audio(sfx[k].clone().gain_db(SE_GAIN + gain).at(at))
     v
 
 fn build!() -> Result[List[Video], PrepareError] $ Preparing:
-    art := load_art!(COVER)?
-    segments := chapters()[2]
+    art := box(load_art!(COVER)?)
+    segments := chapters()[2].clone()
     voice := voiceover!(Voice::configured(VOICE), [segments[0], segments[1]], gap=ms(GAP))?
     let mut sfx: List[AudioClip] = []
     for name in ["dissolve", "record", "wake", "reject"]:

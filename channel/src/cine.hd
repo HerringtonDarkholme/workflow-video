@@ -67,9 +67,9 @@ pub struct Camera:
 ## that starts before the last one ends cuts it short.
 pub fn camera(first: Shot, moves: List[Move], shakes: List[(Time, f64)] = []) -> Camera:
     Camera {
-        xs: glide(first.x, [for m in moves => (m.start, m.over, m.to.x)]),
-        ys: glide(first.y, [for m in moves => (m.start, m.over, m.to.y)]),
-        zs: glide(first.zoom, [for m in moves => (m.start, m.over, m.to.zoom)]),
+        xs: glide(first.x, [for m in &moves => (m.start, m.over, m.to.x)]),
+        ys: glide(first.y, [for m in &moves => (m.start, m.over, m.to.y)]),
+        zs: glide(first.zoom, [for m in &moves => (m.start, m.over, m.to.zoom)]),
         shakes,
     }
 
@@ -85,7 +85,7 @@ impl Camera:
         s := self.at(t)
         let dx = 0.0
         let dy = 0.0
-        for (at, amount) in self.shakes:
+        for (at, amount) in self.shakes.clone():
             if t >= at:
                 e := (t - at).seconds()
                 k := amount * (1.0 - e / 0.6)
@@ -119,8 +119,8 @@ pub fn glide(first: f64, moves: List[(Time, Time, f64)]) -> Track[f64]:
 
 ## A point that holds `first`, then eases to each `(start, over, point)`.
 pub fn travel(first: Point, hops: List[(Time, Time, Point)]) -> Track[Point]:
-    xs := glide(first.x, [for h in hops => (h._0, h._1, h._2.x)])
-    ys := glide(first.y, [for h in hops => (h._0, h._1, h._2.y)])
+    xs := glide(first.x, [for h in &hops => (h._0, h._1, h._2.x)])
+    ys := glide(first.y, [for h in &hops => (h._0, h._1, h._2.y)])
     let mut keys: List[Key[Point]] = []
     for i in 0..xs.keys.len():
         k := xs.keys[i]
@@ -185,7 +185,7 @@ pub fn spotlight(
 ## wide: it pops up from the floor at `enter`, breathes while it stands,
 ## and casts a soft floor glow. `shown` fades it as a whole.
 pub fn actor(
-    art: Still,
+    art: *Still,
     x: f64,
     feet: f64,
     width: f64,
@@ -225,7 +225,7 @@ pub fn pulse(
 ## The pose (or anything) whose time has come: the last of `schedule`
 ## that has started, else the first. `pick([(t0, art.curious), (cue,
 ## art.oops)])` lets a character react on a word.
-pub fn pick(schedule: List[(Time, Still)]) -> Still $ Frame:
+pub fn pick(schedule: List[(Time, *Still)]) -> *Still $ Frame:
     t := now()
     let chosen = 0
     for i in 0..schedule.len():
@@ -303,10 +303,10 @@ pub fn token_flow(
             if t >= s && t < s + over:
                 f := progress(s, s + over, ease=.EaseInOut)
                 for k in 1..7:
-                    q := along(points, f - 0.018 * f64(k))
+                    q := along(points.clone(), f - 0.018 * f64(k))
                     r := size * (1.0 - f64(k) / 8.0)
                     path(ellipse(q.x, q.y, r, r), solid(color.fade(0.5 * (1.0 - f64(k) / 7.0))))
-                p := along(points, f)
+                p := along(points.clone(), f)
                 path(ellipse(p.x, p.y, size, size), solid(color)).look(glow(10.0, strength=0.9))
 
 ## How many of `token_flow`'s tokens have arrived by now.
@@ -532,8 +532,8 @@ tests:
 
     it("walks a polyline by length"):
         pts := [Point { x: 0.0, y: 0.0 }, Point { x: 10.0, y: 0.0 }, Point { x: 10.0, y: 30.0 }]
-        assert_equal(along(pts, 0.25), Point { x: 10.0, y: 0.0 })
-        assert_equal(along(pts, 1.0), Point { x: 10.0, y: 30.0 })
+        assert_equal(along(pts.clone(), 0.25), Point { x: 10.0, y: 0.0 })
+        assert_equal(along(pts.clone(), 1.0), Point { x: 10.0, y: 30.0 })
         assert_equal(along(pts, 0.0), Point { x: 0.0, y: 0.0 })
 
     it("pushes a part straight out from the centre"):

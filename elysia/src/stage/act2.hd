@@ -1,0 +1,1133 @@
+## Act 2, Type-safe. One schema, the marble mould, does four jobs: the
+## runtime check, the handler's type, the client's types (Eden) and the
+## docs. Errors are typed too; two gaps (thrown errors, the network) close
+## the act with an asterisk.
+##
+## Shared elements (anchors): "title" everywhere; "mould" from 2.1 to 2.4
+## and from 2.6 to 2.7 (the stone at the gate, small in the editor's
+## corner, on the server card, in the hub); "code" (the editor in 2.3 to the
+## server card in 2.4); "client" (2.4 → 2.5); "docs" (the page in 2.6 → the
+## docs place in 2.7).
+
+use dep.nippo.{Child, Color, Drawing, Frame, Outline, blur, Point, circle, ellipse, glow, group, hex, linear, path, rect, rounded_rect, stroke, text}
+use super.look.{
+    M,
+    MONO,
+    SANS,
+    SERIF,
+    blue,
+    blue_soft,
+    body,
+    card,
+    chip,
+    chip_c,
+    chip_h,
+    chip_w,
+    clamp01,
+    code_card,
+    code_top,
+    src,
+    typed,
+    cream,
+    cx,
+    dashed,
+    ease,
+    gold,
+    gold_soft,
+    hair,
+    heading,
+    ink,
+    lerp,
+    line,
+    ly,
+    mark,
+    mint,
+    mint_soft,
+    mono_w,
+    muted,
+    out,
+    pill,
+    red,
+    red_soft,
+    rose,
+    settle,
+    shadow,
+    solid,
+    squiggle,
+    Icon,
+    badge,
+    icon_at,
+    text_at,
+    text_c,
+    width_of,
+}
+use super.kit.{ERR, GREY, along, barrier, chute, ghost, peg, promises, seal, slip, slip_w, wire}
+use super.parts.Parts
+use super.act1a.{swap, title_area}
+use super.sc.{Area, Scene, Sc, area}
+
+pub let KICK: string = "PROMISE TWO · TYPE-SAFE"
+
+fn title(sc: &Sc, words: string) -> Child $ Drawing:
+    sc.el("title", title_area(), heading(words, kicker=KICK).opacity(swap(sc)))
+
+## A code card that morphs between scenes while its words swap: the old
+## file's code leaves in the first half of the transition and the new one
+## comes in the second, so the two never print over each other.
+fn swap_card(sc: &Sc, x: f64, y: f64, w: f64, h: f64, source: string, file: string, size: f64, t: f64 = 1.0) -> Child $ Drawing:
+    k := swap(sc)
+    group:
+        card(x, y, w, h)
+        text_at(file, x + 32.0, y + 35.0, size=24.0, weight=500.0, font=MONO, color=muted()).opacity(k)
+        stroke(Outline {}.move_to(x + 20.0, y + 54.0).line_to(x + w - 20.0, y + 54.0), line(1.0), solid(hair()))
+        src(x + 32.0, code_top(y, file=file), typed(source, t), size=size).opacity(k)
+
+## A one-off bump, 0 → 1 → 0, as `x` goes 0 → 1.
+fn bump(x: f64) -> f64:
+    c := clamp01(x)
+    4.0 * c * (1.0 - c)
+
+## A repeating phase 0 → 1 every `period` ms, starting `d` ms after beat
+## `n`; -1 before it.
+fn cycle(sc: &Sc, n: i64, d: f64, period: f64) -> f64 $ Frame:
+    s := sc.since(n) - d
+    if s < 0.0: -1.0 else: s / period - (s / period).floor()
+
+## A vector icon in its disc that pops in as `t` goes 0 → 1.
+fn pop_icon(icon: Icon, x: f64, y: f64, r: f64, color: Color, t: f64) -> Child $ Drawing:
+    a := clamp01(t)
+    icon_at(icon, x, y, r, color).scale(lerp(0.4, 1.0, settle(a)), about=.Some(Point { x, y })).opacity(clamp01(a * 3.0))
+
+## Where each of a row of chips starts, the row centred on `mid` with
+## `gap` between chips.
+fn chip_row(words: List[string], size: f64, gap: f64, mid: f64) -> List[f64]:
+    let mut total = 0.0
+    for w in words.clone():
+        total = total + chip_w(w, size=size)
+    total = total + gap * f64(words.len() - 1)
+    let mut xs: List[f64] = []
+    let mut x = mid - total / 2.0
+    for w in words:
+        xs.push(x)
+        x = x + chip_w(w, size=size) + gap
+    xs
+
+## A place's name: a chip whose middle sits on `cy`, its left at `x`.
+fn place_tag(x: f64, cy: f64, words: string) -> Child $ Drawing:
+    chip(x, cy - chip_h(26.0) / 2.0, words, color=lilac_ink().mix(ink(), 0.55), size=26.0)
+
+# ---------------------------------------------------------------- the mould
+
+## The centres of the mould part's slots, for a mould `w` wide at (x, y).
+fn round_c(x: f64, y: f64, w: f64) -> (f64, f64):
+    (x + w * 0.268, y + w * 0.307)
+
+fn square_c(x: f64, y: f64, w: f64) -> (f64, f64):
+    (x + w * 0.703, y + w * 0.307)
+
+fn mh(w: f64) -> f64:
+    w * 728.0 / 1170.0
+
+## The marble mould with its slots labelled: `names`, `prices` show each
+## field's type in its slot; `bad` reddens the square slot, `good` greens it.
+fn stone(p: *Parts, x: f64, y: f64, w: f64, names: f64 = 1.0, prices: f64 = 1.0, second: string = "price", bad: f64 = 0.0, good: f64 = 0.0, amount: f64 = 1.0) -> Child $ Drawing:
+    let (rx, ry) = round_c(x, y, w)
+    let (qx, qy) = square_c(x, y, w)
+    r := w * 0.184
+    hs := w * 0.175
+    size := (w * 0.06).max(26.0)
+    shown := group:
+        p.mould.box(x, y, w)
+        rect(qx - hs, qy - hs, hs * 2.0, hs * 2.0, red().fade(0.3 * bad), radius=w * 0.04).look(glow(14.0 * bad, strength=0.6))
+        rect(qx - hs, qy - hs, hs * 2.0, hs * 2.0, mint().fade(0.24 * good), radius=w * 0.04)
+        stroke(ellipse(rx, ry, r * 0.84, r * 0.84), dashed(1.6, on=6.0, off=6.0), solid(blue().fade(0.75 * names)))
+        stroke(rounded_rect(qx - hs * 0.84, qy - hs * 0.84, hs * 1.68, hs * 1.68, radius=w * 0.03), dashed(1.6, on=6.0, off=6.0), solid(blue().fade(0.75 * prices)))
+        slot_words("name", "string", rx, ry, size, ink(), names)
+        slot_words(second, "number", qx, qy, size, ink(), prices)
+    shown.opacity(amount)
+
+fn slot_words(top: string, under: string, x: f64, y: f64, size: f64, color: Color, amount: f64) -> Child $ Drawing:
+    small := (size * 0.84).max(24.0)
+    shown := group:
+        text_c(top, x, y - size * 0.46, size=size, weight=600.0, font=MONO, color=color)
+        text_c(under, x, y + size * 0.62, size=small, weight=500.0, font=SANS, color=color.mix(muted(), 0.6))
+    shown.opacity(amount)
+
+## The mould as a type: its outline in blue dashes, with no weight. The
+## second slot's name crossfades to `cost` as `renamed` goes 0 → 1.
+fn ghost_stone(x: f64, y: f64, w: f64, renamed: f64 = 0.0, amount: f64 = 1.0) -> Child $ Drawing:
+    h := mh(w)
+    let (rx, ry) = round_c(x, y, w)
+    let (qx, qy) = square_c(x, y, w)
+    r := w * 0.184
+    hs := w * 0.175
+    size := (w * 0.06).max(26.0)
+    shown := group:
+        rect(x, y, w, h, blue_soft().fade(0.45), radius=h * 0.3)
+        stroke(rounded_rect(x, y, w, h, radius=h * 0.3), dashed(1.6, on=6.0, off=5.0), solid(blue()))
+        stroke(ellipse(rx, ry, r, r), dashed(1.4, on=5.0, off=5.0), solid(blue()))
+        stroke(rounded_rect(qx - hs, qy - hs, hs * 2.0, hs * 2.0, radius=w * 0.04), dashed(1.4, on=5.0, off=5.0), solid(blue().mix(red(), 0.0)))
+        slot_words("name", "string", rx, ry, size, blue(), 1.0)
+        slot_words("price", "number", qx, qy, size, blue(), 1.0 - renamed)
+        slot_words("cost", "number", qx, qy, size, blue(), renamed)
+    shown.opacity(amount)
+
+# ---------------------------------------------------------------- the four places
+
+## The four places one schema reaches, as in the D1 mockup: the validate
+## gate, the editor, the client and the docs page.
+fn gate_place(p: *Parts, amount: f64, open: f64 = 0.0) -> Child $ Drawing:
+    shown := group:
+        barrier(p, 1110.0, 330.0, h=110.0, arm=220.0, open=open)
+        place_tag(1352.0, 252.0, "validate")
+    shown.translate(0.0, 16.0 * (1.0 - amount)).opacity(amount)
+
+fn editor_place(amount: f64, blink: bool = true) -> Child $ Drawing:
+    x := 1450.0
+    y := 340.0
+    colors := [hex("#8A4FD3"), hex("#2F7DB0"), hex("#C93A6E"), hex("#2F7DB0")]
+    widths := [70.0, 150.0, 92.0, 60.0]
+    shown := group:
+        card(x, y, 260.0, 160.0, r=14.0)
+        circle(x + 22.0, y + 20.0, 5.5, hex("#F3B6C8"))
+        circle(x + 40.0, y + 20.0, 5.5, hex("#F5DDA6"))
+        circle(x + 58.0, y + 20.0, 5.5, hex("#BCE8D4"))
+        for i in 0..4:
+            rect(x + 36.0, y + 52.0 + f64(i) * 24.0, widths[i], 7.0, colors[i].fade(0.55), radius=3.5)
+        if blink:
+            rect(x + 104.0, y + 118.0, 2.5, 22.0, ink())
+        place_tag(x + 278.0, y + 80.0, "editor")
+    shown.translate(0.0, 16.0 * (1.0 - amount)).opacity(amount)
+
+fn client_place(amount: f64, cases: f64 = 0.0, lit: f64 = 0.0) -> Child $ Drawing:
+    x := 1450.0
+    y := 590.0
+    shown := group:
+        card(x, y, 300.0, 125.0, r=14.0)
+        client_figure(x, y, 1.0 - cases)
+        text_at("case 401|409|422", x + 20.0, y + 40.0, size=26.0, weight=500.0, font=MONO, color=muted()).opacity(cases)
+        rect(x + 12.0, y + 66.0, 276.0, 42.0, gold_soft().fade(lit), radius=8.0)
+        text_at("default: retry()", x + 20.0, y + 87.0, size=26.0, weight=600.0, font=MONO, color=muted().mix(ink(), lit)).opacity(cases)
+        place_tag(x + 316.0, y + 62.0, "client")
+    shown.translate(0.0, 16.0 * (1.0 - amount)).opacity(amount)
+
+## The client's stand-in before its cases show: a figure and two lines.
+fn client_figure(x: f64, y: f64, amount: f64) -> Child $ Drawing:
+    shown := group:
+        circle(x + 50.0, y + 50.0, 15.0, Color::white())
+        stroke(ellipse(x + 50.0, y + 50.0, 13.0, 13.0), line(2.0), solid(lilac_ink()))
+        stroke(Outline {}.move_to(x + 26.0, y + 96.0).quad_to(x + 50.0, y + 60.0, x + 74.0, y + 96.0), line(2.0), solid(lilac_ink()))
+        rect(x + 100.0, y + 40.0, 150.0, 10.0, hair(), radius=5.0)
+        rect(x + 100.0, y + 70.0, 100.0, 10.0, hair(), radius=5.0)
+    shown.opacity(amount)
+
+fn lilac_ink() -> Color:
+    hex("#9A8BD8")
+
+## A page with a folded corner: blank, or with a few printed rows.
+fn page_shape(x: f64, y: f64, w: f64, h: f64, rows: f64 = 0.0) -> Child $ Drawing:
+    f := w * 0.22
+    o := Outline {}.move_to(x + 12.0, y).line_to(x + w - f, y).line_to(x + w, y + f).line_to(x + w, y + h - 12.0)
+        .quad_to(x + w, y + h, x + w - 12.0, y + h).line_to(x + 12.0, y + h).quad_to(x, y + h, x, y + h - 12.0)
+        .line_to(x, y + 12.0).quad_to(x, y, x + 12.0, y).close()
+    corner := Outline {}.move_to(x + w - f, y).line_to(x + w - f, y + f - 8.0).quad_to(x + w - f, y + f, x + w - f + 8.0, y + f).line_to(x + w, y + f)
+    group:
+        shadow(x, y, w, h, r=12.0)
+        path(o.clone(), solid(Color::white()))
+        stroke(o.clone(), line(1.5), solid(hair().mix(lilac_ink(), 0.4)))
+        stroke(corner.clone(), line(1.5), solid(hair().mix(lilac_ink(), 0.4)))
+        for i in 0..4:
+            rect(x + w * 0.16, y + h * (0.32 + 0.14 * f64(i)), w * (if i % 2 == 0: 0.62 else: 0.45), h * 0.04, lilac_ink().fade(0.35 * rows), radius=3.0)
+
+fn docs_place(amount: f64, rows: f64 = 0.0) -> Child $ Drawing:
+    shown := group:
+        page_shape(1450.0, 805.0, 135.0, 175.0, rows=rows)
+        place_tag(1603.0, 892.0, "docs")
+    shown.translate(0.0, 16.0 * (1.0 - amount)).opacity(amount)
+
+## The wires from a mould at (x, y, w) to the four places, as
+## (x1, y1, x2, y2, bend): validate, editor, client, docs.
+fn wires_from(x: f64, y: f64, w: f64) -> List[(f64, f64, f64, f64, f64)]:
+    h := mh(w)
+    [
+        (x + w * 0.5, y + 4.0, 1108.0, 334.0, -30.0),
+        (x + w - 6.0, y + h * 0.25, 1450.0, 420.0, 0.0),
+        (x + w - 6.0, y + h * 0.58, 1450.0, 652.0, 0.0),
+        (x + w * 0.85, y + h - 6.0, 1450.0, 892.0, 30.0),
+    ]
+
+# ---------------------------------------------------------------- small things
+
+## A bug, waiting in production: red, wriggling, until `dead` greys it.
+fn bug(x: f64, y: f64, k: f64, t: f64, dead: f64) -> Child $ Drawing:
+    wig := (1.0 - dead) * 0.16 * (t / 110.0).sin()
+    c := red().mix(muted(), dead)
+    shown := group:
+        for i in 0..3:
+            ly0 := y - 12.0 * k + f64(i) * 14.0 * k
+            kick := (1.0 - dead) * 5.0 * k * ((t / 80.0) + f64(i) * 2.0).sin()
+            stroke(Outline {}.move_to(x - 16.0 * k, ly0).line_to(x - 36.0 * k, ly0 - 6.0 * k + kick), line(2.4 * k), solid(c))
+            stroke(Outline {}.move_to(x + 16.0 * k, ly0).line_to(x + 36.0 * k, ly0 - 6.0 * k - kick), line(2.4 * k), solid(c))
+        stroke(Outline {}.move_to(x - 6.0 * k, y - 40.0 * k).line_to(x - 16.0 * k, y - 58.0 * k), line(2.0 * k), solid(c))
+        stroke(Outline {}.move_to(x + 6.0 * k, y - 40.0 * k).line_to(x + 16.0 * k, y - 58.0 * k), line(2.0 * k), solid(c))
+        path(ellipse(x, y, 22.0 * k, 28.0 * k), solid(c))
+        stroke(Outline {}.move_to(x, y - 26.0 * k).line_to(x, y + 26.0 * k), line(1.6 * k), solid(Color::white().fade(0.7)))
+        circle(x, y - 34.0 * k, 12.0 * k, c.mix(ink(), 0.35))
+    shown.rotate(wig, about=.Some(Point { x, y }))
+
+## A struck-out pill: something you don't need.
+fn struck(words: string, x: f64, y: f64, amount: f64, size: f64 = 26.0) -> Child $ Drawing:
+    shown := chip(x, y, words, color=body(), size=size, strike=clamp01((amount - 0.35) / 0.65))
+    shown.translate(0.0, 12.0 * (1.0 - out(clamp01(amount * 1.6)))).opacity(clamp01(amount * 1.6))
+
+## A soft tooltip in the editor: red for an error.
+fn tip(x: f64, y: f64, rows: List[string], color: Color, amount: f64, size: f64 = 28.0) -> Child $ Drawing:
+    let mut w = 0.0
+    for r in rows.clone():
+        w = w.max(mono_w(r, size))
+    w = w + 46.0
+    lh := size * 1.45
+    h := f64(rows.len()) * lh + 24.0
+    shown := group:
+        shadow(x, y, w, h, r=10.0, amount=0.7)
+        path(rounded_rect(x, y, w, h, radius=10.0), linear(0.0, y, 0.0, y + h, [Color::white().mix(color, 0.04), Color::white().mix(color, 0.10)]))
+        stroke(rounded_rect(x + 1.2, y + 1.2, w - 2.4, h - 2.4, radius=8.8), line(1.2), solid(Color::white().fade(0.85)))
+        stroke(rounded_rect(x, y, w, h, radius=10.0), line(1.3), solid(hair().mix(color, 0.5)))
+        rect(x + 9.0, y + 10.0, 3.5, h - 20.0, color, radius=2.0)
+        for i in 0..rows.len():
+            text_at(rows[i], x + 26.0, y + 12.0 + (f64(i) + 0.5) * lh, size=size, weight=500.0, font=MONO, color=ink().mix(color, 0.25))
+    shown.translate(0.0, -8.0 * (1.0 - amount)).opacity(amount)
+
+## A blue dashed hover with several rows: a type, as the editor shows it.
+fn hover(x: f64, y: f64, rows: List[string], amount: f64, size: f64 = 28.0) -> Child $ Drawing:
+    let mut w = 0.0
+    for r in rows.clone():
+        w = w.max(mono_w(r, size))
+    w = w + 40.0
+    h := f64(rows.len()) * size * 1.5 + 26.0
+    shown := group:
+        shadow(x, y, w, h, r=12.0, amount=0.6)
+        rect(x, y, w, h, Color::white().fade(0.94), radius=12.0)
+        rect(x, y, w, h, blue_soft().fade(0.55), radius=12.0)
+        stroke(rounded_rect(x, y, w, h, radius=12.0), dashed(1.6, on=6.0, off=5.0), solid(blue()))
+        for i in 0..rows.len():
+            text_at(rows[i], x + 20.0, y + 13.0 + (f64(i) + 0.5) * size * 1.5, size=size, weight=(if i == 0: 500.0 else: 600.0), font=MONO, color=(if i == 0: blue().mix(muted(), 0.4) else: blue()))
+    shown.translate(0.0, 10.0 * (1.0 - amount)).opacity(amount)
+
+## The network gap: a dashed vertical line with its name.
+fn gap(x: f64, top: f64, bottom: f64, amount: f64) -> Child $ Drawing:
+    shown := group:
+        stroke(Outline {}.move_to(x, top).line_to(x, lerp(top, bottom, amount)), dashed(1.6, on=4.0, off=8.0), solid(lilac_ink()))
+        chip_c(x, top - 28.0, "network", color=lilac_ink().mix(ink(), 0.4), size=24.0)
+    shown.opacity(clamp01(amount * 2.0))
+
+# ---------------------------------------------------------------- 2.0 What type safety means
+
+LINE := "const price: number = \"9.99\""
+
+## Beats (el-018): 0 "quick" the line `const price: number = "9.99"`; 1
+## "compiler" a scan passes over it; 2 "wrong" the squiggle and the
+## error; 3 "before" caught before it runs; 4 "end" (to end) the line
+## draws request → handler → front end; 5 "request", 6 "handler", 7
+## "front" a gold check runs along it; 8 "mismatches" production, with a
+## bug waiting; 9 "production" the gold slash.
+pub fn meaning() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        t := sc.t()
+        x0 := 560.0
+        y0 := 300.0
+        size := 40.0
+        shrink := sc.b(4, len=900.0)
+        # the end-to-end line
+        lx1 := 260.0
+        lx2 := 1660.0
+        ly0 := 690.0
+        stops := [360.0, 960.0, 1560.0]
+        run := if !sc.on(5): lerp(lx1, stops[0], 0.0) else if !sc.on(6): lerp(lx1, stops[0], sc.b(5, len=500.0)) else if !sc.on(7): lerp(stops[0], stops[1], sc.b(6, len=900.0)) else: lerp(stops[1], stops[2], sc.b(7, len=900.0))
+        line_a := sc.b(4, d=300.0, len=1000.0)
+        group:
+            title(&sc, "What type safety means")
+            top_card(sc.clone(), x0, y0, size, shrink)
+            stroke(Outline {}.move_to(lx1, ly0).line_to(lerp(lx1, lx2, line_a), ly0), dashed(2.0, on=8.0, off=8.0), solid(lilac_ink()))
+            if sc.on(5):
+                rect(lx1, ly0 - 2.5, run - lx1, 5.0, gold(), radius=2.5)
+                circle(run, ly0, 9.0, gold()).look(glow(14.0, strength=0.9))
+            end_label(sc.b(4, d=600.0))
+            stop_request(stops[0], ly0, sc.b(4, d=500.0), run >= stops[0] - 1.0)
+            stop_handler(stops[1], ly0, sc.b(4, d=800.0), run >= stops[1] - 1.0)
+            stop_front(stops[2], ly0, sc.b(4, d=1100.0), run >= stops[2] - 1.0)
+            production(sc.b(8), sc.b(9, len=500.0), t)
+    Scene { name: "2.0 What type safety means", anchors: [("title", title_area())], draw }
+
+fn top_card(sc: Sc, x0: f64, y0: f64, size: f64, shrink: f64) -> Child $ Drawing:
+    k := lerp(1.0, 0.75, shrink)
+    scan := sc.lin(1, len=1100.0)
+    top := group:
+        card(x0, y0, 800.0, 120.0)
+        text_at(LINE, x0 + 40.0, y0 + 60.0, size=size, weight=500.0, font=MONO, color=ink())
+        text_at("const", x0 + 40.0, y0 + 60.0, size=size, weight=500.0, font=MONO, color=hex("#8A4FD3"))
+        text_at("number", x0 + 40.0 + 13.0 * size * 0.6, y0 + 60.0, size=size, weight=500.0, font=MONO, color=hex("#2F7DB0"))
+        text_at("\"9.99\"", x0 + 40.0 + 22.0 * size * 0.6, y0 + 60.0, size=size, weight=500.0, font=MONO, color=hex("#3F6DB5").mix(red(), sc.b(2)))
+        # the compiler reads the line
+        if scan > 0.0 && scan < 1.0:
+            rect(x0 + 30.0 + 740.0 * scan, y0 + 14.0, 4.0, 92.0, gold().fade(0.8), radius=2.0).look(glow(10.0, strength=0.8))
+        pill("TypeScript", x0 + 590.0, y0 - 60.0, color=gold().mix(ink(), 0.3), size=26.0).opacity(sc.b(1) * (1.0 - sc.b(4)))
+        squiggle(x0 + 40.0 + 22.0 * size * 0.6, y0 + 92.0, 6.0 * size * 0.6, t=sc.b(2, len=500.0))
+        tip(x0, y0 + 150.0, ["Type 'string' is not assignable to type 'number'."], red(), sc.b(2, d=300.0) * (1.0 - shrink))
+        caught(x0, y0 + 260.0, sc.b(3) * (1.0 - shrink))
+    top.scale(k, about=.Some(Point { x: x0, y: y0 })).translate((M - x0) * shrink, (210.0 - y0) * shrink)
+
+fn caught(x: f64, y: f64, amount: f64) -> Child $ Drawing:
+    shown := chip(x, y, "caught as you type, before it ever runs", color=mint().mix(ink(), 0.4), size=28.0, icon=.Check)
+    shown.translate(0.0, 10.0 * (1.0 - amount)).opacity(amount)
+
+fn end_label(amount: f64) -> Child $ Drawing:
+    words := "end to end"
+    size := 40.0
+    shown := group:
+        text(words, size=size, weight=500.0, font=SERIF, color=ink()).center_in(1920.0, size * 1.6).translate(0.0, 470.0 - size * 0.2)
+    shown.translate(0.0, 12.0 * (1.0 - amount)).opacity(amount)
+
+fn stop_node(x: f64, y: f64, lit: bool, words: string) -> Child $ Drawing:
+    group:
+        circle(x, y, 13.0, Color::white())
+        circle(x, y, 13.0, gold_soft().fade(if lit: 1.0 else: 0.0))
+        stroke(ellipse(x, y, 13.0, 13.0), line(2.0), solid(if lit: gold() else: lilac_ink()))
+        if lit:
+            icon_at(.Check, x, y + 82.0, 17.0, gold())
+        text_c(words, x, y + 39.0, size=28.0, weight=600.0, color=if lit: ink() else: muted())
+
+fn stop_request(x: f64, y: f64, amount: f64, lit: bool) -> Child $ Drawing:
+    w := slip_w("POST /products", size=28.0)
+    shown := group:
+        slip(x - w / 2.0, y - 110.0, "POST /products", size=28.0)
+        stop_node(x, y, lit, "request")
+    shown.translate(0.0, 14.0 * (1.0 - amount)).opacity(amount)
+
+fn stop_handler(x: f64, y: f64, amount: f64, lit: bool) -> Child $ Drawing:
+    shown := group:
+        card(x - 150.0, y - 124.0, 300.0, 80.0, r=12.0)
+        text_c("({ body }) =>", x, y - 84.0, size=30.0, weight=500.0, font=MONO, color=ink())
+        stop_node(x, y, lit, "your handler")
+    shown.translate(0.0, 14.0 * (1.0 - amount)).opacity(amount)
+
+fn stop_front(x: f64, y: f64, amount: f64, lit: bool) -> Child $ Drawing:
+    shown := group:
+        card(x - 100.0, y - 120.0, 200.0, 86.0, r=12.0)
+        circle(x - 80.0, y - 102.0, 5.0, hex("#F3B6C8"))
+        circle(x - 64.0, y - 102.0, 5.0, hex("#F5DDA6"))
+        circle(x - 48.0, y - 102.0, 5.0, hex("#BCE8D4"))
+        rect(x - 80.0, y - 82.0, 110.0, 8.0, lilac_ink().fade(0.4), radius=4.0)
+        rect(x - 80.0, y - 64.0, 70.0, 8.0, rose().fade(0.35), radius=4.0)
+        stop_node(x, y, lit, "front end")
+    shown.translate(0.0, 14.0 * (1.0 - amount)).opacity(amount)
+
+## Production, bottom right, with a bug waiting in it; `slash` strikes it.
+fn production(amount: f64, slash: f64, t: f64) -> Child $ Drawing:
+    x := 1380.0
+    y := 840.0
+    shown := group:
+        card(x, y, 420.0, 170.0, r=16.0)
+        chip(x + 22.0, y + 18.0, "production", color=red().mix(ink(), 0.3), size=24.0, icon=.Dot)
+        text_at("2:00 a.m.", x + 394.0 - mono_w("2:00 a.m.", 26.0), y + 18.0 + chip_h(24.0) / 2.0, size=26.0, weight=500.0, font=MONO, color=muted())
+        bug(x + 210.0, y + 120.0, 0.9, t, slash)
+        stroke(Outline {}.move_to(x + 150.0, y + 160.0).line_to(x + 150.0 + 140.0 * slash, y + 160.0 - 110.0 * slash), line(7.0), solid(gold())).look(glow(10.0 * slash, strength=0.7))
+        chip(860.0, 880.0, "caught here, not there", color=gold().mix(ink(), 0.35), size=30.0, icon=.Check).opacity(slash)
+    shown.translate(0.0, 16.0 * (1.0 - amount)).opacity(amount)
+
+# ---------------------------------------------------------------- 2.1 One schema
+
+BARE := """app.post('/products', create)"""
+
+SCHEMA := """app.post('/products', {
+  body: t.Object({
+    name: t.String(),
+    price: t.Number({ minimum: 0 })
+  })
+}, create)"""
+
+let SX: f64 = 110.0
+let SY: f64 = 380.0
+let SW: f64 = 790.0
+let SH: f64 = 370.0
+let MX: f64 = 940.0
+let MY: f64 = 470.0
+let MW: f64 = 440.0
+
+fn code21() -> Area:
+    area(SX, SY, SW, SH)
+
+fn mould21() -> Area:
+    area(MX, MY, MW, mh(MW))
+
+## Beats (el-018): 0 "schema" the route, bare; 1 "object" the body schema
+## types in and the mould is born beside it; 2 "string" name fills the
+## round slot; 3 "number" price the square one; 4 "zero" ≥ 0 on it; 5
+## "once" the mould pulses; 6 "milks" the four places appear; 7 "four"
+## the wires grow to them, then beads run along them.
+pub fn schema() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        size := 34.0
+        top := code_top(SY)
+        x0 := SX + 32.0
+        typed_t := lerp(1.0 / 6.0, 1.0, sc.b(1, len=1300.0))
+        source := if sc.on(1): SCHEMA else: BARE
+        born := settle(sc.lin(1, d=300.0, len=900.0))
+        pulse := bump(sc.lin(5, len=900.0))
+        k := lerp(0.3, 1.0, born) * (1.0 + 0.04 * pulse)
+        let (rx, ry) = round_c(MX, MY, MW)
+        let (qx, qy) = square_c(MX, MY, MW)
+        r := MW * 0.184
+        places := [sc.b(6), sc.b(6, d=150.0), sc.b(6, d=300.0), sc.b(6, d=450.0)]
+        ends := wires_from(MX, MY, MW)
+        group:
+            title(&sc, "One schema")
+            sc.el("code", code21(), code_card(SX, SY, SW, SH, source, size=size, t=if sc.on(1): typed_t else: 1.0))
+            mark(x0, top, size, 1, 2, 16, gold(), sc.b(1) * (1.0 - sc.b(5)))
+            mark(x0, top, size, 2, 4, 17, blue(), sc.b(2) * (1.0 - sc.b(5)))
+            mark(x0, top, size, 3, 4, 31, blue(), sc.b(3) * (1.0 - sc.b(5)))
+            # the field lines reach into their slots
+            stroke(Outline {}.move_to(cx(x0, size, 22), ly(top, size, 2) + 18.0).quad_to(900.0, ly(top, size, 2) + 18.0, rx - r * 0.84, ry).trimmed(sc.b(2, len=600.0)), dashed(1.6, on=6.0, off=6.0), solid(blue()))
+            stroke(Outline {}.move_to(cx(x0, size, 36), ly(top, size, 3) + 18.0).quad_to(960.0, ly(top, size, 3) + 90.0, qx - MW * 0.15, qy + 10.0).trimmed(sc.b(3, len=600.0)), dashed(1.6, on=6.0, off=6.0), solid(blue()))
+            sc.el("mould", mould21(), born_mould(sc.clone(), k, pulse))
+            gate_place(sc.p, places[0])
+            editor_place(places[1])
+            client_place(places[2])
+            docs_place(places[3])
+            for i in 0..4:
+                let (x1, y1, x2, y2, bend) = ends[i]
+                grow := sc.b(7, d=f64(i) * 160.0, len=800.0)
+                wire(x1, y1, x2, y2, grow, lit=0.4 + 0.6 * pulse_light(&sc), bend=bend, pulse=cycle(&sc, 7, 1000.0 + f64(i) * 200.0, 1800.0))
+    Scene { name: "2.1 One schema", anchors: [("title", title_area()), ("code", code21()), ("mould", mould21())], draw }
+
+## The mould of 2.1, scaled by `k` as it is born, glowing with `pulse`.
+fn born_mould(sc: Sc, k: f64, pulse: f64) -> Child $ Drawing:
+    let (qx, qy) = square_c(MX, MY, MW)
+    shown := group:
+        path(ellipse(MX + MW / 2.0, MY + mh(MW) / 2.0, MW * 0.55, mh(MW) * 0.6), solid(gold_soft().fade(0.6 * pulse))).look(glow(40.0 * pulse, strength=0.8))
+        stone(sc.p, MX, MY, MW, names=sc.b(2, d=300.0), prices=sc.b(3, d=300.0))
+        pill("≥ 0", qx + MW * 0.08, qy - MW * 0.3, color=gold().mix(ink(), 0.3), size=28.0, font=MONO).opacity(sc.b(4))
+    shown.scale(k, about=.Some(Point { x: MX + MW / 2.0, y: MY + mh(MW) / 2.0 })).opacity(sc.b(1, d=300.0, len=400.0))
+
+fn pulse_light(sc: &Sc) -> f64 $ Frame:
+    bump(sc.lin(7, d=900.0, len=700.0))
+
+# ---------------------------------------------------------------- 2.2 The runtime check
+
+let GX: f64 = 990.0
+let TRACK: f64 = 720.0
+let M2X: f64 = 760.0
+let M2Y: f64 = 200.0
+let M2W: f64 = 460.0
+## The request slips' size, and where they ride.
+let SL: f64 = 34.0
+let SLY: f64 = 585.0
+
+fn mould22() -> Area:
+    area(M2X, M2Y, M2W, mh(M2W))
+
+## Beats (el-019): 0 the mould stands over the validate gate; 1 "sends"
+## a request slip rides in with price "free"; 2 "free" its values come
+## out as pegs and go to the mould: 'Mug' fits the round slot, 'free' is
+## round in the square slot; 3 "never" the gap shows red, the gate stays
+## shut, the handler waits; 4 "four" a red 422 is born at the gate and
+## goes back; 5 "problem" its problem+json opens; 6 "slash" /price points
+## at the slot; 7 "actual" a slip with price 12, a square peg; 8 "goes"
+## it fits, the gate opens, it rides on to the handler.
+pub fn runtime() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        let (rx, ry) = round_c(M2X, M2Y, M2W)
+        let (qx, qy) = square_c(M2X, M2Y, M2W)
+        peg_w := M2W * 0.27
+        # the first slip
+        w1 := slip_w("POST /products", extra=["{ name: 'Mug', price: 'free' }"], size=SL)
+        stop1 := GX - 30.0 - w1
+        ride1 := sc.b(1, len=1100.0)
+        x1 := lerp(-w1 - 40.0, stop1, ride1)
+        gone1 := sc.b(4, len=500.0)
+        # its pegs go up into the mould
+        up_a := sc.b(2, d=200.0, len=800.0)
+        up_b := sc.b(2, d=450.0, len=800.0)
+        # from where each value is printed on the slip
+        vy := SLY + SL * 1.95 + SL * 0.41
+        let (pax, pay) = along(stop1 + val_x("'Mug'", 8), vy, rx, ry, -120.0, up_a)
+        let (pbx, pby) = along(stop1 + val_x("'free'", 22), vy, qx, qy, -140.0, up_b)
+        bad := sc.b(3, len=400.0) * (1.0 - sc.b(7, len=400.0))
+        shake := (1.0 - sc.b(4)) * bump(sc.lin(3, len=600.0)) * (sc.t() / 30.0).sin()
+        # the second slip
+        w2 := slip_w("POST /products", extra=["{ name: 'Mug', price: 12 }"], size=SL)
+        stop2 := GX - 30.0 - w2
+        ride2 := sc.b(7, len=900.0)
+        through := sc.b(8, d=300.0, len=1100.0)
+        x2 := lerp(lerp(-w2 - 40.0, stop2, ride2), 1330.0, through)
+        up_c := sc.b(7, d=700.0, len=700.0)
+        let (pcx, pcy) = along(stop2 + val_x("12", 22), vy, qx, qy, -140.0, up_c)
+        good := sc.b(8, len=400.0)
+        # the 422 goes back
+        back := sc.b(4, d=300.0, len=1200.0)
+        rw := slip_w("422 Unprocessable", size=28.0)
+        rx422 := lerp(GX - rw - 30.0, M, back)
+        group:
+            title(&sc, "Job 1: check every request")
+            rect(M, TRACK, 1700.0, 3.0, hair(), radius=1.5)
+            stroke(Outline {}.move_to(GX, M2Y + mh(M2W) - 4.0).line_to(GX, TRACK - 150.0), line(2.0), solid(gold().fade(0.7)))
+            sc.el("mould", mould22(), stone(sc.p, M2X, M2Y, M2W, names=1.0 - 0.8 * up_a, prices=1.0 - 0.8 * up_b, bad=bad, good=good))
+            barrier(sc.p, GX, TRACK, h=180.0, arm=300.0, open=sc.b(8, len=600.0)).rotate(0.012 * shake, about=.Some(Point { x: GX, y: TRACK }))
+            chip(GX + 30.0, TRACK + 16.0, "validate", color=gold().mix(ink(), 0.35), size=26.0)
+            handler(sc.b(1, d=400.0), sc.b(3, d=200.0) * (1.0 - sc.b(7)), good * sc.b(8, d=1200.0))
+            # the first request and its pegs
+            slip(x1, SLY, "POST /products", extra=["{ name: 'Mug', price: 'free' }"], size=SL, amount=sc.b(1, len=300.0) * (1.0 - gone1))
+            peg(sc.p, pax, pay, true, "'Mug'", w=peg_w, amount=sc.b(2, len=250.0) * (1.0 - sc.b(7, len=400.0)))
+            peg(sc.p, pbx, pby, true, "'free'", w=peg_w, amount=sc.b(2, d=250.0, len=250.0) * (1.0 - sc.b(7, len=400.0)))
+            pop_icon(.Check, rx + M2W * 0.14, ry + M2W * 0.14, 18.0, mint(), sc.b(2, d=1000.0, len=500.0)).opacity(1.0 - sc.b(7, len=400.0))
+            pop_icon(.Cross, qx + M2W * 0.15, qy + M2W * 0.15, 18.0, red(), sc.b(3, len=500.0)).opacity(1.0 - sc.b(7, len=400.0))
+            chip(1390.0, 500.0, "never reaches your handler", color=red().mix(muted(), 0.45), size=26.0, icon=.Cross).opacity(sc.b(3, d=300.0) * (1.0 - sc.b(7)))
+            # the 422, and its problem details
+            slip(rx422, TRACK - 74.0, "422 Unprocessable", kind=ERR, size=28.0, amount=sc.b(4, len=300.0)).scale(lerp(0.4, 1.0, settle(sc.lin(4, len=500.0))), about=.Some(Point { x: GX - 40.0, y: TRACK - 40.0 }))
+            problem(sc.b(5, len=800.0), sc.b(6))
+            stroke(Outline {}.move_to(M + 520.0, 896.0).quad_to(1000.0, 880.0, qx - 30.0, qy + 70.0).trimmed(sc.b(6, d=200.0, len=800.0)), dashed(1.8, on=6.0, off=6.0), solid(red().fade(0.8 * (1.0 - sc.b(7)))))
+            # a real number
+            slip(x2, SLY, "POST /products", extra=["{ name: 'Mug', price: 12 }"], size=SL, amount=sc.b(7, len=300.0) * (1.0 - sc.b(8, d=1200.0, len=300.0))).scale(lerp(1.0, 0.45, through), about=.Some(Point { x: x2, y: SLY + 60.0 }))
+            peg(sc.p, pcx, pcy, false, "12", w=peg_w, amount=sc.b(7, d=700.0, len=250.0))
+            peg(sc.p, lerp(stop2 + val_x("'Mug'", 8), rx, up_c), lerp(vy, ry, up_c) - 120.0 * bump(up_c), true, "'Mug'", w=peg_w, amount=sc.b(7, d=700.0, len=250.0))
+            pop_icon(.Check, qx + M2W * 0.15, qy + M2W * 0.15, 18.0, mint(), sc.b(8, len=500.0))
+    Scene { name: "2.2 The runtime check", anchors: [("title", title_area()), ("mould", mould22())], draw }
+
+## Where a value sits on a request slip's second line: its centre, from
+## the slip's left edge, for `words` at column `col`.
+fn val_x(words: string, col: i64) -> f64:
+    SL * 0.9 + (f64(col) + f64(words.chars().count()) / 2.0) * SL * 0.82 * 0.6
+
+fn handler(amount: f64, waiting: f64, reached: f64) -> Child $ Drawing:
+    x := 1390.0
+    y := 578.0
+    shown := group:
+        card(x, y, 430.0, 116.0, r=14.0, tint=Color::white().mix(mint_soft(), reached))
+        text_at("({ body }) =>", x + 26.0, y + 37.0, size=28.0, weight=500.0, font=MONO, color=ink())
+        text_at("  createProduct(body)", x + 26.0, y + 79.0, size=28.0, weight=500.0, font=MONO, color=hex("#C93A6E"))
+        chip(x + 414.0 - chip_w("handler", size=24.0), y + 15.0, "handler", color=mint().mix(muted(), 1.0 - reached), size=24.0)
+    shown.opacity(amount * (1.0 - 0.45 * waiting))
+
+## The 422's body: a standard problem details document.
+fn problem(amount: f64, point: f64) -> Child $ Drawing:
+    x := M
+    y := 744.0
+    rows := ["{", "  \"status\": 422,", "  \"property\": \"/price\",", "  \"message\": \"Expected number\"", "}"]
+    shown := group:
+        card(x, y, 600.0, 270.0, r=14.0)
+        icon_at(.Dot, x + 36.0, y + 32.0, 14.0, red())
+        text_at("application/problem+json", x + 52.0, y + 32.0, size=24.0, weight=600.0, font=MONO, color=red())
+        stroke(Outline {}.move_to(x + 18.0, y + 56.0).line_to(x + 582.0, y + 56.0), line(1.0), solid(hair()))
+        rect(x + 16.0, y + 62.0 + 2.0 * 38.0, 568.0, 38.0, red().fade(0.14 * point), radius=6.0)
+        for i in 0..rows.len():
+            text_at(rows[i], x + 26.0, y + 81.0 + f64(i) * 38.0, size=28.0, weight=500.0, font=MONO, color=ink())
+    shown.translate(0.0, 20.0 * (1.0 - amount)).opacity(amount)
+
+# ---------------------------------------------------------------- 2.3 The handler's type
+
+let EX: f64 = 110.0
+let EY: f64 = 250.0
+let EW: f64 = 860.0
+let EH: f64 = 580.0
+let M3X: f64 = 1480.0
+let M3Y: f64 = 250.0
+let M3W: f64 = 300.0
+
+fn code23() -> Area:
+    area(EX, EY, EW, EH)
+
+fn mould23() -> Area:
+    area(M3X, M3Y, M3W, mh(M3W))
+
+fn handler_src(l1: string) -> string:
+    [
+        "app.post('/products', {",
+        "  body: t.Object({",
+        "    name: t.String(),",
+        "    price: t.Number({ minimum: 0 })",
+        "  })",
+        "}, ({ body }) => {",
+        l1,
+        "  return createProduct(body)",
+        "})",
+    ].join("\n")
+
+## Beats (el-020): 0 the handler in the editor, the mould in the corner; 1
+## "schema" a wire from the mould to `body`; 2 "hover" the mould's blue
+## ghost flies down and clips on as the hover; 3 "typo" `body.prise` types
+## in; 4 "typescript" the squiggle and the error; 5 "never" fixed to
+## price, and the type you never wrote is struck out.
+pub fn handler_type() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        size := 34.0
+        top := code_top(EY, file="routes/products.ts")
+        x0 := EX + 32.0
+        typing := ["  ", "  b", "  bo", "  bod", "  body", "  body.", "  body.p", "  body.pr", "  body.pri", "  body.pris", "  body.prise"]
+        n := usize((sc.lin(3, len=700.0) * 10.0).floor())
+        fixed := sc.on(5)
+        l1 := if fixed: "  body.price" else: typing[if n > 10: 10 else: n]
+        err := sc.b(4, len=500.0) * (1.0 - sc.b(5, len=400.0))
+        fly := sc.b(2, len=900.0)
+        hx := 1080.0
+        hy := 420.0
+        gx := lerp(M3X, hx + 300.0, fly)
+        gy := lerp(M3Y, hy + 20.0, fly)
+        gw := lerp(M3W, 90.0, fly)
+        group:
+            title(&sc, "Job 2: your handler is typed")
+            sc.el("code", code23(), swap_card(&sc, EX, EY, EW, EH, handler_src(l1), "routes/products.ts", size))
+            sc.el("mould", mould23(), stone(sc.p, M3X, M3Y, M3W))
+            mark(x0, top, size, 5, 6, 4, blue(), sc.b(1, d=500.0))
+            wire(M3X + 4.0, M3Y + mh(M3W) * 0.5, cx(x0, size, 19), ly(top, size, 5) + size * 0.62, sc.b(1, len=900.0), lit=0.6, bend=-70.0, pulse=cycle(&sc, 1, 900.0, 1600.0))
+            # the ghost leaves the mould and becomes the hover
+            ghost_stone(gx, gy, gw, amount=sc.b(2, len=200.0) * (1.0 - sc.b(2, d=450.0, len=400.0)))
+            stroke(Outline {}.move_to(cx(x0, size, 19), ly(top, size, 5) + size * 0.62).line_to(hx, hy + 30.0), dashed(1.4, on=4.0, off=5.0), solid(blue().fade(0.7 * sc.b(2, d=600.0))))
+            hover(hx, hy, ["(parameter) body", "{", "  name: string", "  price: number", "}"], sc.b(2, d=500.0))
+            # the typo, and the fix
+            squiggle(cx(x0, size, 7), ly(top, size, 6) + size * 1.15, 5.0 * size * 0.6, t=err)
+            tip(cx(x0, size, 4), ly(top, size, 7) + 8.0, ["Property 'prise' does not exist.", "Did you mean 'price'?"], red(), err)
+            mark(x0, top, size, 6, 7, 5, mint(), sc.b(5) * (1.0 - sc.b(5, d=1400.0)))
+            pop_icon(.Check, cx(x0, size, 15), ly(top, size, 6) + 22.0, 17.0, mint(), sc.b(5, d=200.0, len=500.0))
+            struck_type(hx, 760.0, sc.b(5, d=300.0, len=900.0))
+    Scene { name: "2.3 The handler's type", anchors: [("title", title_area()), ("code", code23()), ("mould", mould23())], draw }
+
+fn struck_type(x: f64, y: f64, amount: f64) -> Child $ Drawing:
+    words := "type Body = {"
+    rest := "  name: string; price: number }"
+    size := 26.0
+    w := mono_w(rest, size)
+    shown := group:
+        text_at("you never wrote:", x, y - 30.0, size=26.0, weight=600.0, color=muted())
+        text_at(words, x, y + 16.0, size=size, weight=500.0, font=MONO, color=muted())
+        text_at(rest, x, y + 54.0, size=size, weight=500.0, font=MONO, color=muted())
+        stroke(Outline {}.move_to(x - 4.0, y + 16.0).line_to(x - 4.0 + (mono_w(words, size) + 8.0) * clamp01((amount - 0.3) / 0.35), y + 16.0), line(2.6), solid(red()))
+        stroke(Outline {}.move_to(x - 4.0, y + 54.0).line_to(x - 4.0 + (w + 8.0) * clamp01((amount - 0.6) / 0.4), y + 54.0), line(2.6), solid(red()))
+    shown.translate(0.0, 10.0 * (1.0 - clamp01(amount * 2.0))).opacity(clamp01(amount * 2.0))
+
+# ---------------------------------------------------------------- 2.4 The client, with Eden
+
+fn server_src(renamed: bool) -> string:
+    [
+        "const app = new Elysia()",
+        "  .post('/products', {",
+        "    body: t.Object({",
+        "      name: t.String(),",
+        if renamed: "      cost: t.Number()" else: "      price: t.Number()",
+        "    })",
+        "  }, create)",
+        "export type App = typeof app",
+    ].join("\n")
+
+fn client_src(stage: i64) -> string:
+    rows := [
+        "import type { App } from '../server'",
+        "const api =",
+        "  treaty<App>('localhost:3000')",
+        "",
+        if stage >= 3: "api.products.post({" else: "api.",
+        "  name: 'Mug',",
+        "  price: 12",
+        "})",
+    ]
+    k := if stage <= 0: 0 else if stage == 1: 3 else if stage == 2: 5 else: 8
+    rows.take(usize(k)).join("\n")
+
+let SVX: f64 = 80.0
+let SVW: f64 = 690.0
+let CLX: f64 = 1040.0
+let CY: f64 = 290.0
+let CW: f64 = 800.0
+let CH: f64 = 520.0
+## The network gap, between the two cards.
+let GAPX: f64 = 905.0
+let M4X: f64 = 610.0
+let M4Y: f64 = 600.0
+
+fn code24() -> Area:
+    area(SVX, CY, SVW, CH)
+
+fn client24() -> Area:
+    area(CLX, CY, CW, CH)
+
+fn mould24() -> Area:
+    area(M4X, M4Y, 130.0, mh(130.0))
+
+## Beats (el-021): 0 the server; 1 "client" the client's file across the
+## network gap; 2 "imports" `import type`: only the blue ghost of the
+## routes and the mould floats across; 3 "none" the server's code bounces
+## off the gap; 4 "codegen", 5 "sync" struck out too; 6 "api" `api.`; 7
+## "every" the routes autocomplete; 8 "rename" price becomes cost on the
+## server, and the ghost reshapes; 9 "breaks" the client's price is red;
+## 10 "production" caught in the editor, not at 2 a.m.
+pub fn eden() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        size := 34.0
+        stop := top_of(CY)
+        renamed := sc.b(8, d=300.0, len=600.0)
+        stage := if sc.on(7) && sc.since(7) > 1300.0: 3 else if sc.on(6): 2 else if sc.on(2): 1 else: 0
+        float := sc.b(2, d=200.0, len=1100.0)
+        gw := lerp(130.0, 250.0, float)
+        gx := lerp(M4X, GAPX - 125.0, float)
+        gy := lerp(M4Y, 560.0, float)
+        bounce := sc.lin(3, len=1100.0)
+        bx := if bounce < 0.5: lerp(560.0, GAPX - 150.0, ease(bounce * 2.0)) else: lerp(GAPX - 150.0, 600.0, ease(bounce * 2.0 - 1.0))
+        broke := sc.b(9, len=500.0)
+        cx0 := CLX + 32.0
+        nots := chip_row(["the server's code", "a codegen step", "a schema to sync"], 28.0, 36.0, 960.0)
+        group:
+            title(&sc, "Job 3: the client, with Eden")
+            gap(GAPX, 300.0, 840.0, sc.b(1, len=900.0))
+            sc.el("code", code24(), swap_card(&sc, SVX, CY, SVW, CH, server_src(sc.on(8) && sc.since(8) > 300.0), "server.ts", size))
+            mark(SVX + 32.0, stop, size, 4, 6, 5, gold(), bump(sc.lin(8, len=1400.0)))
+            sc.el("mould", mould24(), stone(sc.p, M4X, M4Y, 130.0, names=0.0, prices=0.0))
+            sc.el("client", client24(), swap_card(&sc, CLX, CY, CW, CH, client_src(stage), "web/cart.ts", size).opacity(sc.b(1, len=500.0)))
+            # only the type crosses
+            ghost_routes(GAPX - 140.0, gy - 140.0, sc.b(2, d=200.0, len=500.0))
+            ghost_stone(gx, gy, gw, renamed=renamed, amount=sc.b(2, d=200.0, len=500.0))
+            # but not the code
+            mini_code(bx, 640.0, sc.b(3, len=200.0) * (1.0 - sc.b(3, d=900.0, len=300.0)))
+            pop_icon(.Cross, GAPX, 700.0, 24.0, red(), sc.b(3, d=500.0, len=500.0)).opacity(1.0 - sc.b(3, d=1400.0, len=400.0))
+            struck("the server's code", nots[0], 870.0, sc.b(3, d=600.0, len=900.0), size=28.0)
+            struck("a codegen step", nots[1], 870.0, sc.b(4, len=900.0), size=28.0)
+            struck("a schema to sync", nots[2], 870.0, sc.b(5, len=900.0), size=28.0)
+            # api. and its routes
+            completion(cx(cx0, size, 4), ly(stop, size, 5) + 4.0, sc.b(7, len=400.0) * (1.0 - sc.b(7, d=1300.0, len=300.0)))
+            squiggle(cx(cx0, size, 2), ly(stop, size, 6) + size * 1.2, 5.0 * size * 0.6, t=broke)
+            tip(cx(cx0, size, 1), ly(stop, size, 7) + 10.0, ["'price' does not exist in type", "'{ name: string; cost: number }'"], red(), broke)
+            chip_c(960.0, 950.0 + chip_h(30.0) / 2.0, "in your editor, not in production at 2 a.m.", color=mint().mix(ink(), 0.4), size=30.0, icon=.Check, amount=sc.b(10))
+    Scene { name: "2.4 The client, with Eden", anchors: [("title", title_area()), ("code", code24()), ("mould", mould24()), ("client", client24())], draw }
+
+fn top_of(y: f64) -> f64:
+    code_top(y, file="server.ts")
+
+## The routes' ghosts: two dashed chips over the ghost mould.
+fn ghost_routes(x: f64, y: f64, amount: f64) -> Child $ Drawing:
+    group:
+        ghost(x, y, "GET /products", amount=amount)
+        ghost(x, y + 78.0, "POST /products", amount=amount)
+
+## A small card of the server's code, trying to cross.
+fn mini_code(x: f64, y: f64, amount: f64) -> Child $ Drawing:
+    widths := [110.0, 80.0, 120.0, 60.0, 96.0]
+    shown := group:
+        card(x, y, 170.0, 120.0, r=10.0)
+        for i in 0..5:
+            rect(x + 18.0, y + 18.0 + f64(i) * 19.0, widths[i], 7.0, hex("#C93A6E").mix(hex("#2F7DB0"), f64(i % 2)).fade(0.5), radius=3.5)
+    shown.opacity(amount)
+
+## The editor's completion list for `api.`.
+fn completion(x: f64, y: f64, amount: f64) -> Child $ Drawing:
+    rows := ["products", "cart"]
+    shown := group:
+        shadow(x, y, 300.0, 124.0, r=12.0)
+        rect(x, y, 300.0, 124.0, Color::white(), radius=12.0)
+        stroke(rounded_rect(x, y, 300.0, 124.0, radius=12.0), line(1.2), solid(hair()))
+        rect(x + 8.0, y + 8.0, 284.0, 52.0, rose().fade(0.1), radius=8.0)
+        for i in 0..2:
+            ry := y + 34.0 + f64(i) * 56.0
+            rect(x + 22.0, ry - 14.0, 28.0, 28.0, blue().fade(0.12), radius=7.0)
+            stroke(rounded_rect(x + 22.0, ry - 14.0, 28.0, 28.0, radius=7.0), line(1.2), solid(blue().fade(0.6)))
+            rect(x + 30.0, ry - 6.0, 12.0, 12.0, blue(), radius=2.5)
+            text_at(rows[i], x + 64.0, ry, size=30.0, weight=500.0, font=MONO, color=ink())
+    shown.translate(0.0, -8.0 * (1.0 - amount)).opacity(amount)
+
+# ---------------------------------------------------------------- 2.5 Errors are typed too
+
+let C5X: f64 = 1110.0
+let C5Y: f64 = 300.0
+let C5W: f64 = 710.0
+let C5H: f64 = 570.0
+
+fn client25() -> Area:
+    area(C5X, C5Y, C5W, C5H)
+
+SWITCH := """const { error } =
+  await api.cart.post(item)
+
+switch (error?.status) {
+  case 401: return login()
+  case 409: return soldOut()
+  case 422: return fixForm()
+  default:  return retry()
+}"""
+
+## Beats (el-022): 0 the client; 1 "auth" a 401 is born at the auth
+## seal; 2 "nine" a 409 at status(); 3 "validation" a 422 at the mould;
+## 4 "flow" their ghosts cross the gap into the error's type; 5 "switch"
+## the switch types in; 6 "narrows" each status drops into its case.
+pub fn errors() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        size := 34.0
+        top := code_top(C5Y, file="web/cart.ts")
+        x0 := C5X + 32.0
+        rows := [360.0, 560.0, 760.0]
+        codes := ["401", "409", "422"]
+        names := ["401 Unauthorized", "409 Conflict", "422 Unprocessable"]
+        hover_x := cx(x0, size, 8) - 60.0
+        hover_y := C5Y - 92.0
+        typed_t := if sc.on(5): lerp(3.0 / 9.0, 1.0, sc.b(5, len=1000.0)) else: 1.0 / 9.0
+        group:
+            title(&sc, "Errors are typed too")
+            gap(1000.0, 300.0, 960.0, sc.b(0, d=300.0, len=900.0))
+            sc.el("client", client25(), swap_card(&sc, C5X, C5Y, C5W, C5H, SWITCH, "web/cart.ts", size, t=typed_t))
+            # where each error is born
+            seal(sc.p, 175.0, rows[0] + 36.0, words="auth", r=52.0, amount=sc.b(1, d=-300.0, len=400.0))
+            text_c("auth macro", 175.0, rows[0] + 112.0, size=26.0, weight=600.0, color=muted()).opacity(sc.b(1, d=-300.0, len=400.0))
+            chip(M - 8.0, rows[1] + 20.0 - chip_h(28.0) / 2.0, "status(409, …)", color=hex("#C93A6E"), size=28.0, font=MONO, amount=sc.b(2, d=-300.0, len=400.0))
+            text_c("the cart", M - 8.0 + chip_w("status(409, …)", size=28.0, font=MONO) / 2.0, rows[1] + 70.0, size=26.0, weight=600.0, color=muted()).opacity(sc.b(2, d=-300.0, len=400.0))
+            stone(sc.p, M, rows[2] - 20.0, 150.0, names=0.0, prices=0.0, bad=0.8, amount=sc.b(3, d=-300.0, len=400.0))
+            text_c("validation", M + 75.0, rows[2] + 96.0, size=26.0, weight=600.0, color=muted()).opacity(sc.b(3, d=-300.0, len=400.0))
+            for i in 0..3:
+                born := settle(sc.lin(i64(i) + 1, len=500.0))
+                slip(400.0, rows[i], names[i], kind=ERR, size=28.0, amount=sc.b(i64(i) + 1, len=300.0)).scale(lerp(0.3, 1.0, born), about=.Some(Point { x: 400.0, y: rows[i] + 32.0 }))
+                # the ghost crosses into the error's type
+                fly := sc.b(4, d=f64(i) * 220.0, len=1000.0)
+                let (fx, fy) = along(640.0, rows[i] + 10.0, hover_x + 229.0 + f64(i) * 101.0, hover_y + 8.0, -120.0, fly)
+                ghost(fx, fy, codes[i], amount=sc.b(4, d=f64(i) * 220.0, len=200.0) * (1.0 - sc.b(4, d=1300.0, len=300.0)))
+                # each drops into its case
+                case_y := ly(top, size, 4 + i64(i))
+                drop := sc.b(6, d=f64(i) * 350.0, len=600.0)
+                mark(x0, top, size, 4 + i64(i), 2, 9, blue(), drop)
+                ghost(lerp(hover_x + 229.0 + f64(i) * 101.0, cx(x0, size, 5), drop), lerp(hover_y + 8.0, case_y - 6.0, drop), codes[i], amount=sc.b(6, d=f64(i) * 350.0, len=200.0) * (1.0 - sc.b(6, d=f64(i) * 350.0 + 500.0, len=300.0)))
+            hover(hover_x, hover_y, ["error?.status: 401 | 409 | 422"], sc.b(4, d=1100.0, len=500.0))
+            stroke(Outline {}.move_to(cx(x0, size, 10), hover_y + 68.0).line_to(cx(x0, size, 10), top + 2.0), dashed(1.4, on=4.0, off=5.0), solid(blue().fade(0.7 * sc.b(4, d=1100.0, len=500.0))))
+    Scene { name: "2.5 Errors are typed too", anchors: [("title", title_area()), ("client", client25())], draw }
+
+# ---------------------------------------------------------------- 2.6 The docs
+
+fn docs_src(stage: i64) -> string:
+    use_lines := if stage >= 2: ["  .use(openapi({", "    references: fromTypes()", "  }))"] else if stage >= 1: ["  .use(openapi())"] else: [""]
+    let mut rows: List[string] = ["new Elysia()"]
+    for l in use_lines:
+        rows.push(l)
+    for l in ["  .get('/products', list)", "  .post('/products', {", "    body: Product", "  }, create)"]:
+        rows.push(l)
+    rows.join("\n")
+
+## The line the routes start on, in `docs_src(stage)`.
+fn docs_routes(stage: i64) -> i64:
+    if stage >= 2: 4 else: 2
+
+let D6X: f64 = 1080.0
+let D6Y: f64 = 230.0
+let D6W: f64 = 700.0
+let D6H: f64 = 740.0
+
+fn code26() -> Area:
+    area(M, 260.0, 720.0, 520.0)
+
+fn mould26() -> Area:
+    area(170.0, 820.0, 260.0, mh(260.0))
+
+fn docs26() -> Area:
+    area(D6X, D6Y, D6W, D6H)
+
+## Beats (el-023): 0 the server's code and the mould; a blank page; 1
+## "openapi" `.use(openapi())`; 2 "routes" the routes and the mould press
+## onto the page like a print; 3 "OpenAPI" the page lifts: the docs; 4
+## "types" fromTypes adds the typed error statuses; 5 "stale" generated
+## from your code.
+pub fn docs() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        size := 34.0
+        top := code_top(260.0, file="server.ts")
+        x0 := M + 32.0
+        stage := if sc.on(4): 2 else if sc.on(1): 1 else: 0
+        lift := sc.b(3, len=800.0)
+        first := docs_routes(stage)
+        group:
+            title(&sc, "Job 4: the docs write themselves")
+            sc.el("code", code26(), code_card(M, 260.0, 720.0, 520.0, docs_src(stage), file="server.ts", size=size))
+            mark(x0, top, size, 1, 2, 15, gold(), sc.b(1) * (1.0 - sc.b(2, d=600.0)) * (if stage >= 2: 0.0 else: 1.0))
+            mark(x0, top, size, 2, 4, 23, gold(), sc.b(4) * (1.0 - sc.b(5)))
+            sc.el("mould", mould26(), stone(sc.p, 170.0, 820.0, 260.0))
+            pill("Product", 450.0, 862.0, color=blue(), size=28.0, font=MONO).opacity(sc.b(0, d=600.0, len=500.0))
+            sc.el("docs", docs26(), docs_page(sc.b(0, d=1500.0, len=600.0), lift, sc.b(4, len=500.0), sc.b(5), sc.t()))
+            # the print: the routes and the mould fly onto the page
+            for i in 0..3:
+                fly := sc.b(2, d=f64(i) * 200.0, len=900.0)
+                ry := ly(top, size, first + i64(i))
+                words := ["GET /products", "POST /products", "{ name, price }"]
+                ghost(lerp(M + 700.0, D6X + 60.0, fly), lerp(ry - 8.0, D6Y + 170.0 + f64(i) * 84.0, fly), words[i], amount=sc.b(2, d=f64(i) * 200.0, len=200.0) * (1.0 - lift))
+            ghost_stone(lerp(170.0, D6X + 400.0, sc.b(2, d=600.0, len=900.0)), lerp(820.0, D6Y + 400.0, sc.b(2, d=600.0, len=900.0)), 260.0, amount=sc.b(2, d=600.0, len=200.0) * (1.0 - lift))
+            rect(D6X, D6Y, D6W, D6H, Color::white().fade(0.7 * bump(sc.lin(2, d=1300.0, len=500.0))), radius=14.0)
+    Scene { name: "2.6 The docs", anchors: [("title", title_area()), ("code", code26()), ("mould", mould26()), ("docs", docs26())], draw }
+
+## The docs page at /openapi: blank until `shown`, lifted by `lift`.
+fn docs_page(amount: f64, lift: f64, statuses: f64, fresh: f64, t: f64) -> Child $ Drawing:
+    x := D6X
+    y := D6Y
+    w := D6W
+    h := D6H
+    shown := group:
+        shadow(x, y + 10.0 * lift, w, h, r=14.0, amount=1.0 + lift)
+        rect(x, y, w, h, Color::white(), radius=14.0)
+        stroke(rounded_rect(x, y, w, h, radius=14.0), line(1.5), solid(hair()))
+        docs_rows(x, y, w, statuses, lift)
+        # generated from your code: never stale
+        fresh_tag(x + w - 300.0, y + h - 70.0, fresh, t)
+    shown.translate(0.0, -14.0 * lift).opacity(amount)
+
+fn docs_rows(x: f64, y: f64, w: f64, statuses: f64, lift: f64) -> Child $ Drawing:
+    rows := group:
+        path(rounded_rect(x + 24.0, y + 22.0, w - 48.0, 48.0, radius=24.0), linear(0.0, y + 22.0, 0.0, y + 70.0, [hex("#EEEBF5"), hex("#F7F5FB")]))
+        stroke(rounded_rect(x + 24.0, y + 22.0, w - 48.0, 48.0, radius=24.0), line(1.2), solid(hair()))
+        icon_at(.Dot, x + 52.0, y + 46.0, 13.0, mint())
+        text_at("localhost:3000/openapi", x + 72.0, y + 46.0, size=24.0, weight=500.0, font=MONO, color=muted())
+        text("Store API", size=44.0, weight=500.0, font=SERIF, color=ink()).translate(x + 40.0, y + 92.0)
+        endpoint(x + 40.0, y + 166.0, "GET", "/products", mint())
+        endpoint(x + 40.0, y + 248.0, "POST", "/products", blue())
+        text_at("body", x + 64.0, y + 341.0, size=24.0, weight=600.0, color=muted())
+        field_row(x + 64.0, y + 364.0, true, "name", "string")
+        field_row(x + 64.0, y + 412.0, false, "price", "number ≥ 0")
+        text_at("responses", x + 64.0, y + 485.0, size=24.0, weight=600.0, color=muted())
+        status_chip(x + 64.0, y + 506.0, "200", mint(), 1.0)
+        for i in 0..3:
+            codes := ["401", "409", "422"]
+            status_chip(x + 180.0 + f64(i) * 116.0, y + 506.0, codes[i], red(), clamp01(statuses * 3.0 - f64(i)))
+        endpoint(x + 40.0, y + 580.0, "POST", "/cart", blue())
+    rows.opacity(lift)
+
+fn endpoint(x: f64, y: f64, verb: string, route: string, color: Color) -> Child $ Drawing:
+    group:
+        path(rounded_rect(x, y, 620.0, 64.0, radius=12.0), linear(x, 0.0, x + 620.0, 0.0, [color.fade(0.11), color.fade(0.03)]))
+        stroke(rounded_rect(x, y, 620.0, 64.0, radius=12.0), line(1.2), solid(hair().mix(color, 0.35)))
+        rect(x + 12.0, y + 14.0, 92.0, 40.0, hex("#2A2140").fade(0.12), radius=9.0).look(blur(3.0))
+        path(rounded_rect(x + 12.0, y + 12.0, 92.0, 40.0, radius=9.0), linear(0.0, y + 12.0, 0.0, y + 52.0, [color.mix(Color::white(), 0.12), color.mix(ink(), 0.1)]))
+        text_c(verb, x + 58.0, y + 32.0, size=24.0, weight=700.0, font=MONO, color=Color::white())
+        text_at(route, x + 124.0, y + 32.0, size=30.0, weight=600.0, font=MONO, color=ink())
+
+fn field_row(x: f64, y: f64, round: bool, name: string, kind: string) -> Child $ Drawing:
+    group:
+        if round:
+            stroke(ellipse(x + 14.0, y + 17.0, 13.0, 13.0), dashed(1.4, on=4.0, off=3.0), solid(blue()))
+        else:
+            stroke(rounded_rect(x + 1.0, y + 4.0, 26.0, 26.0, radius=4.0), dashed(1.4, on=4.0, off=3.0), solid(blue()))
+        text_at(name, x + 44.0, y + 17.0, size=28.0, weight=600.0, font=MONO, color=ink())
+        text_at(kind, x + 160.0, y + 17.0, size=28.0, weight=500.0, font=MONO, color=blue())
+
+## A response status on the docs page: a fixed-width chip that pops in.
+fn status_chip(x: f64, y: f64, words: string, color: Color, amount: f64) -> Child $ Drawing:
+    a := clamp01(amount)
+    shown := chip(x, y, words, color=color.mix(ink(), 0.3), size=26.0, font=MONO, weight=700.0, w=100.0)
+    shown.scale(lerp(0.6, 1.0, settle(a)), about=.Some(Point { x: x + 50.0, y: y + chip_h(26.0) / 2.0 })).opacity(a)
+
+fn fresh_tag(x: f64, y: f64, amount: f64, t: f64) -> Child $ Drawing:
+    turn := t / 400.0
+    shown := group:
+        pill("generated from your code", x - 90.0, y - 8.0, color=gold().mix(ink(), 0.35), size=26.0)
+        stroke(Outline {}.move_to(x - 118.0 + 14.0 * turn.cos(), y + 16.0 + 14.0 * turn.sin())
+            .quad_to(x - 118.0 + 20.0 * (turn + 1.2).cos(), y + 17.0 + 20.0 * (turn + 1.2).sin(), x - 118.0 + 14.0 * (turn + 2.4).cos(), y + 17.0 + 14.0 * (turn + 2.4).sin())
+            .quad_to(x - 118.0 + 20.0 * (turn + 3.6).cos(), y + 17.0 + 20.0 * (turn + 3.6).sin(), x - 118.0 + 14.0 * (turn + 4.8).cos(), y + 17.0 + 14.0 * (turn + 4.8).sin()), line(2.6), solid(gold()))
+    shown.opacity(amount)
+
+# ---------------------------------------------------------------- 2.7 Verdict: type-safe
+
+let M7X: f64 = 520.0
+let M7Y: f64 = 380.0
+let M7W: f64 = 460.0
+
+fn mould27() -> Area:
+    area(M7X, M7Y, M7W, mh(M7W))
+
+fn docs27() -> Area:
+    area(1450.0, 805.0, 135.0, 175.0)
+
+## Beats (el-024): 0 the mould and its four lit wires; 1 "throw" a thrown
+## error falls down the chute, off every wire; 2 "client" a ? at the
+## client; 3 "network" the client's wire snaps; 4 "five" a grey 503
+## reaches the client; 5 "default" it lands in `default`; 6 "everything"
+## the rest stays lit; 7 "promise" the branch rises; 8 "kept" type-safe
+## blooms, a petal folded; 9 "asterisk" the asterisk glows.
+pub fn verdict() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        dim := sc.b(7, len=900.0)
+        group:
+            title(&sc, "Verdict: type-safe")
+            hub27(sc.clone())
+            rect(0.0, 560.0, 1920.0, 520.0, Color::white().fade(0.6 * dim)).look(blur(40.0))
+            star_glow(385.0, lerp(700.0, 600.0, dim), bump(sc.lin(9, len=1400.0)), false)
+            promises(sc.p, 385.0, lerp(700.0, 600.0, dim), [1.0, sc.b(8, len=1300.0), 0.0], stars=[false, true, false], tags=[1.0, 1.0, 1.0], amount=dim)
+            star_glow(385.0, lerp(700.0, 600.0, dim), sc.lin(9, len=1400.0), true)
+    Scene { name: "2.7 Verdict: type-safe", anchors: [("title", title_area()), ("mould", mould27()), ("docs", docs27())], draw }
+
+## Everything the schema reaches, and the two gaps.
+fn hub27(sc: Sc) -> Child $ Drawing:
+    t := sc.t()
+    ends := wires_from(M7X, M7Y, M7W)
+    snap := sc.b(3, len=400.0)
+    let (c1x, c1y, c2x, c2y, cb) = ends[2]
+    midx := (c1x + c2x) / 2.0
+    midy := (c1y + c2y) / 2.0
+    g := 40.0 * snap
+    drop := sc.lin(1, d=300.0, len=1500.0)
+    shard_x := if drop < 0.3: lerp(M7X + 80.0, 590.0, drop / 0.3) else: lerp(590.0, 830.0, ease((drop - 0.3) / 0.7))
+    shard_y := if drop < 0.3: lerp(M7Y + mh(M7W) - 10.0, 700.0, drop / 0.3) else: lerp(700.0, 960.0, ease((drop - 0.3) / 0.7))
+    fall := sc.b(4, len=900.0)
+    let (sx503, sy503) = along(midx, midy, 1330.0, 650.0, 40.0, fall)
+    into := sc.b(5, len=600.0)
+    glow_all := bump(sc.lin(6, len=1200.0))
+    dim := sc.b(7, len=900.0)
+    shown := group:
+        sc.el("mould", mould27(), stone(sc.p, M7X, M7Y, M7W, names=0.6, prices=0.6))
+        chute(sc.p, 540.0, 690.0, 280.0, open=sc.b(1, len=500.0))
+        gate_place(sc.p, 1.0)
+        editor_place(1.0)
+        client_place(1.0, cases=sc.b(5, d=-400.0), lit=into)
+        sc.el("docs", docs27(), docs_place(1.0, rows=1.0))
+        for i in 0..4:
+            let (x1, y1, x2, y2, bend) = ends[i]
+            if i == 2:
+                wire(x1, y1, midx - g, midy, 1.0, lit=1.0 - 0.7 * snap, pulse=if snap > 0.0: -1.0 else: cycle(&sc, 0, 200.0, 1800.0), color=gold().mix(muted(), snap))
+                wire(midx + g, midy, x2, y2, 1.0, lit=1.0 - 0.7 * snap, color=gold().mix(muted(), snap))
+            else:
+                wire(x1, y1, x2, y2, 1.0, lit=0.8 + 0.2 * glow_all, bend=bend, pulse=cycle(&sc, 0, f64(i) * 300.0, 1800.0))
+        if snap > 0.0 && snap < 1.0:
+            circle(midx, midy, 30.0 * snap, gold().fade(1.0 - snap)).look(glow(16.0, strength=0.9))
+        # a thrown error: off every wire, down the chute
+        throw_chip(sc.b(1, len=500.0))
+        shard(shard_x, shard_y, drop * 3.0, sc.b(1, d=300.0, len=200.0) * (1.0 - sc.b(1, d=1500.0, len=300.0)))
+        # beside the chute's onError chip, on its row
+        chip(1024.0, 899.0 - chip_h(26.0) / 2.0, "not in the type", color=red(), size=26.0, icon=.Cross, amount=sc.b(1, d=1300.0) * (1.0 - sc.b(3)))
+        # the client can't see it coming
+        question(1620.0, 560.0, sc.b(2, len=400.0) * (1.0 - sc.b(4, len=400.0)))
+        # the network: an undeclared 503 falls to default
+        slip(lerp(sx503, 1336.0, into) - 50.0, lerp(sy503, 690.0, into) - 30.0, "503", kind=GREY, size=28.0, amount=sc.b(4, len=300.0) * (1.0 - sc.b(7, len=400.0)))
+        for i in 0..3:
+            spots := [(1060.0, 262.0), (1590.0, 360.0), (1525.0, 815.0)]
+            let (tx, ty) = spots[i]
+            pop_icon(.Check, tx, ty, 16.0, gold(), sc.b(6, d=f64(i) * 200.0, len=500.0))
+    shown.opacity(1.0 - 0.85 * dim)
+
+fn throw_chip(amount: f64) -> Child $ Drawing:
+    words := "throw new Error('db down')"
+    shown := group:
+        pill(words, M, 290.0, color=red(), size=28.0, font=MONO)
+        stroke(Outline {}.move_to(M + 120.0, 344.0).quad_to(M + 160.0, 560.0, M7X + 60.0, M7Y + mh(M7W) - 30.0), dashed(1.6, on=5.0, off=5.0), solid(red().fade(0.6)))
+    shown.translate(0.0, -10.0 * (1.0 - amount)).opacity(amount)
+
+## A red shard, turning as it falls.
+fn shard(x: f64, y: f64, turn: f64, amount: f64) -> Child $ Drawing:
+    o := Outline {}.move_to(x, y - 22.0).line_to(x + 14.0, y - 4.0).line_to(x + 6.0, y + 2.0).line_to(x + 16.0, y + 20.0).line_to(x - 12.0, y + 8.0).line_to(x - 4.0, y).line_to(x - 16.0, y - 10.0).close()
+    path(o, solid(red())).look(glow(8.0, strength=0.6)).rotate(turn, about=.Some(Point { x, y })).opacity(amount)
+
+fn question(x: f64, y: f64, amount: f64) -> Child $ Drawing:
+    shown := badge(x, y, "?", color=muted(), r=26.0)
+    shown.scale(lerp(0.5, 1.0, settle(amount)), about=.Some(Point { x, y })).opacity(clamp01(amount * 2.0))
+
+## The asterisk is kit.promises' own star badge beside "type-safe"; this
+## lights it on "asterisk": a soft halo under it (`ring` false, `t` a
+## bump), then a ring that ripples out over it (`ring` true, `t` 0 → 1).
+## (x, y) is where the branch is drawn, as passed to `promises`.
+fn star_glow(x: f64, y: f64, t: f64, ring: bool) -> Child $ Drawing:
+    # where promises puts the badge: the middle bud, its tag, the tag's right
+    bx := x + 1150.0 * 0.54
+    by := y + 1150.0 * 0.180
+    sx := bx + chip_w("type-safe", size=26.0) / 2.0 + 26.0
+    sy := by + 34.0 + chip_h(26.0) / 2.0
+    if ring:
+        live := t > 0.0 && t < 1.0
+        r := lerp(19.0, 54.0, out(clamp01(t)))
+        stroke(ellipse(sx, sy, r, r), line(2.4), solid(gold().fade(if live: 0.8 * (1.0 - clamp01(t)) else: 0.0)))
+    else:
+        circle(sx, sy, 30.0, gold_soft().fade(0.9 * t)).look(glow(28.0 * t, strength=0.9))

@@ -63,46 +63,46 @@ pub let ONBOARD: string = """async function onboard(email: string) {
   await sendCheckInEmail(user.id)
 }"""
 
-pub fn scene(n: i64, b: Beat, art: Art) -> Child $ Drawing:
+pub fn scene(n: i64, b: Beat, art: *Art) -> Child $ Drawing:
     group:
         if n == 1:
-            s001(b)
+            s001(b.clone())
         else if n == 2:
-            s002(b, art)
+            s002(b.clone(), art)
         else if n == 3:
-            s003(b)
+            s003(b.clone())
         else if n == 4:
-            s004(b)
+            s004(b.clone())
         else if n == 5:
-            s005(b, art)
+            s005(b.clone(), art)
         else if n == 6:
-            s006(b, art)
+            s006(b.clone(), art)
         else if n == 7:
-            s007(b)
+            s007(b.clone())
         else if n == 8:
-            s008(b)
+            s008(b.clone())
         else if n == 9:
-            s009(b)
+            s009(b.clone())
         else if n == 10:
-            s010(b, art)
+            s010(b.clone(), art)
         else if n == 11:
-            s011(b)
+            s011(b.clone())
         else if n == 12:
-            s012(b, art)
+            s012(b.clone(), art)
         else if n == 13:
-            s013(b)
+            s013(b.clone())
         else if n == 14:
-            s014(b)
+            s014(b.clone())
         else if n == 15:
-            s015(b, art)
+            s015(b.clone(), art)
         else if n == 16:
-            s016(b)
+            s016(b.clone())
         else if n == 17:
-            s017(b)
+            s017(b.clone())
         else if n == 18:
-            s018(b)
+            s018(b.clone())
         else if n == 19:
-            s019(b, art)
+            s019(b.clone(), art)
 
 # ---------------------------------------------------------------- ch00
 
@@ -168,7 +168,7 @@ fn s001(b: Beat) -> Child $ Drawing:
 # ---------------------------------------------------------------- ch01
 
 ## Welcome, and two platforms shipping workflows.
-fn s002(b: Beat, art: Art) -> Child $ Drawing:
+fn s002(b: Beat, art: *Art) -> Child $ Drawing:
     vercel := b.on("vercel", or=0.5)
     voidp := b.on("void", nth=0, or=0.75)
     group:
@@ -230,7 +230,7 @@ fn s003(b: Beat) -> Child $ Drawing:
                 mark("step ${i + 1}", color=mint().fade(0.8)).translate(sx + 8.0, 600.0)
         mark("minutes … days", color=mint()).translate(1640.0, 536.0).opacity(keep)
         chips(
-            b,
+            b.clone(),
             [("a signup", "signup"), ("an order", "order"), ("an approval", "approval")],
             96.0,
             660.0,
@@ -239,7 +239,7 @@ fn s003(b: Beat) -> Child $ Drawing:
         )
         label("servers don't live that long", color=amber(), size=18.0)
             .translate(820.0, 676.0)
-            .opacity(b.on("servers", or=0.55))
+            .opacity(b.clone().on("servers", or=0.55))
         k := group:
             panel(96.0, 760.0, 860.0, 120.0, sky(), c=14.0, fill=0.08)
             draw_icon("db", 150.0, 820.0, 20.0, sky())
@@ -286,7 +286,7 @@ fn s004(b: Beat) -> Child $ Drawing:
             shown=b.on("means", or=0.15),
         )
         cards(
-            b,
+            b.clone(),
             [
                 Card { title: "Recover progress", icon: "doc", cue: "recover", tag: "r.01" },
                 Card { title: "Remember waits", icon: "clock", cue: "remember", tag: "r.02" },
@@ -329,7 +329,7 @@ fn s004(b: Beat) -> Child $ Drawing:
         g.translate(0.0, 24.0 * (1.0 - quote)).opacity(quote)
 
 ## Process and execution: two things we usually treat as one.
-fn s005(b: Beat, art: Art) -> Child $ Drawing:
+fn s005(b: Beat, art: *Art) -> Child $ Drawing:
     proc := b.on("a process is", or=0.2)
     exe := b.on("an execution is", or=0.45)
     welded := b.said("welded", or=0.75)
@@ -378,7 +378,7 @@ fn s005(b: Beat, art: Art) -> Child $ Drawing:
                     dashed(1.5, 4.0, 5.0),
                     solid(mint().fade(0.6 * apart)),
                 )
-        timeline_note(b, proc)
+        timeline_note(b.clone(), proc)
         mark("in ordinary code the two are welded together", color=red().fade(0.8))
             .translate(250.0, 740.0)
             .opacity(if welded && apart < 0.5: 1.0 else: 0.0)
@@ -408,7 +408,7 @@ fn timeline_note(b: Beat, on: f64) -> Child $ Drawing:
     g.opacity(on)
 
 ## The example: a signup that waits for a click, and sleeps for a week.
-fn s006(b: Beat, art: Art) -> Child $ Drawing:
+fn s006(b: Beat, art: *Art) -> Child $ Drawing:
     size := 25.0
     cues := ["create", "send", "wait for them", "workspace", "sleep", "check"]
     let mut ons: List[f64] = []
@@ -625,7 +625,7 @@ fn violet_() -> Color:
     hex("#8C7CFF")
 
 ## Business logic vs implementation: the process is scattered.
-fn s010(b: Beat, art: Art) -> Child $ Drawing:
+fn s010(b: Beat, art: *Art) -> Child $ Drawing:
     impl_ := b.on("implementation", or=0.35)
     head := b.on("head", or=0.85)
     pile := [
@@ -640,7 +640,7 @@ fn s010(b: Beat, art: Art) -> Child $ Drawing:
         heading("Business logic vs", second="implementation.", size=66.0, shown=b.at(0.0))
         label("business logic", color=mint(), size=18.0).translate(96.0, 352.0)
         flow(
-            b,
+            b.clone(),
             [
                 ("sign up", "user", "done", "sign"),
                 ("verify", "mail", "done", "verify"),
@@ -655,7 +655,7 @@ fn s010(b: Beat, art: Art) -> Child $ Drawing:
         )
         g := group:
             tab_panel(96.0, 520.0, 1240.0, 360.0, "Implementation", amber())
-            for (words, cue, x, y) in pile:
+            for (words, cue, x, y) in pile.clone():
                 o := b.on(cue, or=0.5)
                 pill(words, x + 20.0, y + 10.0 * (1.0 - o), amber(), size=24.0).opacity(o)
             for i in 0..4:
@@ -678,7 +678,7 @@ fn s011(b: Beat) -> Child $ Drawing:
     group:
         heading("And we haven't handled", second="failure yet.", size=66.0, shown=b.at(0.0))
         flow(
-            b,
+            b.clone(),
             [
                 ("create user", "user", "done", "creating"),
                 ("server dies?", "", "fail", "dies"),
@@ -692,7 +692,7 @@ fn s011(b: Beat) -> Child $ Drawing:
             size=26.0,
         )
         chips(
-            b,
+            b.clone(),
             [
                 ("retry", "retry"),
                 ("recover", "recover"),
@@ -716,7 +716,7 @@ fn s011(b: Beat) -> Child $ Drawing:
         )
 
 ## Three promises.
-fn s012(b: Beat, art: Art) -> Child $ Drawing:
+fn s012(b: Beat, art: *Art) -> Child $ Drawing:
     still := b.on("variable", or=0.85)
     group:
         host(art.confident, b.at(0.0))
@@ -727,7 +727,7 @@ fn s012(b: Beat, art: Art) -> Child $ Drawing:
             shown=b.at(0.0),
         )
         cards(
-            b,
+            b.clone(),
             [
                 Card {
                     title: "Survives crashes",
@@ -837,7 +837,7 @@ fn s014(b: Beat) -> Child $ Drawing:
         e := group:
             panel(960.0, 370.0, 866.0, 330.0, mint(), title="execution · progress", tag="ex")
             flow(
-                b,
+                b.clone(),
                 [
                     ("done", "", "done", "home"),
                     ("waiting", "clock", "wait", "home"),
@@ -862,7 +862,7 @@ fn s014(b: Beat) -> Child $ Drawing:
         g.opacity(gc)
 
 ## The three questions this video builds toward.
-fn s015(b: Beat, art: Art) -> Child $ Drawing:
+fn s015(b: Beat, art: *Art) -> Child $ Drawing:
     group:
         host(art.confident, b.at(0.0))
         heading(
@@ -872,7 +872,7 @@ fn s015(b: Beat, art: Art) -> Child $ Drawing:
             shown=b.at(0.0),
         )
         chips(
-            b,
+            b.clone(),
             [
                 ("workflow engines", "workflow"),
                 ("cloud services", "cloud"),
@@ -885,7 +885,7 @@ fn s015(b: Beat, art: Art) -> Child $ Drawing:
             mono=true,
         )
         cards(
-            b,
+            b.clone(),
             [
                 Card { title: "What does it save?", icon: "db", tag: "q.1", cue: "what does" },
                 Card { title: "How does it resume?", icon: "play", tag: "q.2", cue: "how" },
@@ -994,7 +994,7 @@ fn s018(b: Beat) -> Child $ Drawing:
             shown=b.at(0.0),
         )
         cards(
-            b,
+            b.clone(),
             [
                 Card {
                     title: "async / await",
@@ -1054,12 +1054,12 @@ fn s018(b: Beat) -> Child $ Drawing:
         g.opacity(none)
 
 ## The lines blur: ask whether it keeps the execution.
-fn s019(b: Beat, art: Art) -> Child $ Drawing:
+fn s019(b: Beat, art: *Art) -> Child $ Drawing:
     group:
         host(art.teacher, b.at(0.0), x=1440.0, y=300.0, width=480.0)
         heading("The lines blur.", size=72.0, shown=b.at(0.0))
         flow(
-            b,
+            b.clone(),
             [
                 ("job queue", "gear", "done", "queue"),
                 ("+ saved steps", "doc", "done", "saved"),
@@ -1079,7 +1079,7 @@ fn s019(b: Beat, art: Art) -> Child $ Drawing:
             x=96.0,
             width=1280.0,
             color=muted(),
-            shown=b.on("don't", or=0.6),
+            shown=b.clone().on("don't", or=0.6),
         )
         statement(
             "Ask whether it keeps the execution — and how much of it.",
