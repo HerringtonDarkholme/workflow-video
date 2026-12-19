@@ -16,7 +16,7 @@ use pkg.stage.play
 use pkg.stage.sc.Scene
 use pkg.hook.Art
 use pkg.sfx
-use pkg.sfx.{Hit, Sounds}
+use pkg.sfx.{Cue, Sounds}
 use super.frame.{VH, VW, pages, vcaption, vpage, vprogress, vtitle}
 
 ## One short: its project name, the kicker and the question over it (one
@@ -33,8 +33,8 @@ pub struct Def:
     pub answer: (string, string)
     ## Words the captions hold back until they are said (see `pages`).
     pub breaks: List[string] = []
-    ## Its sound effects, on the cue words their pictures land on.
-    pub sfx: List[Hit] = []
+    ## Its sound effects, on the beats of its scenes whose motion they sound.
+    pub sfx: List[Cue] = []
 
 ## Silence before the first word, and the hold after the last, in ms.
 let LEAD: i64 = 300
@@ -111,10 +111,7 @@ pub fn short(d: &Def, scenes: List[Scene], voice: VoiceTrack, p: *Parts, f: *Fie
         .images(images)
         .verify([Check::no_missing_glyphs()])
         .audio(voice.audio().at(pre))
-    units := [for h in d.sfx.clone() => h.unit]
-    let mut times: List[f64] = []
-    for (clip, t) in sfx.place(&d.sfx, &voice, &units, pre, sounds):
+    names := [for s in &scenes => s.name.clone()]
+    for (clip, t) in sfx.on_beats(&d.sfx, &sfx.beats(&vs, &names, 0.0), sounds):
         v = v.audio(clip.at(t))
-        times.push(t.seconds())
-    sfx.spaced(d.name.clone(), &times, sfx.MIN)
     v

@@ -10,6 +10,10 @@ pub struct Logos:
     pub elysia: *Still
     ## The Elysia wordmark, 1600 × 891: エリシア over "Elysia".
     pub wordmark: *Still
+    ## The wordmark in pieces, in the order of `wordmark_parts()`.
+    pub parts: List[*Still]
+    ## The wordmark's E alone, outlined all round (`E_SOLO` is its box).
+    pub e_solo: *Still
     pub go: *Still
     pub java: *Still
     pub rust: *Still
@@ -24,7 +28,39 @@ pub struct Logos:
 impl Logos:
     ## Every image, for `Video::images`.
     pub fn all(&self) -> List[Still]:
-        [(*self.elysia).clone(), (*self.wordmark).clone(), (*self.go).clone(), (*self.java).clone(), (*self.rust).clone(), (*self.express).clone(), (*self.fastify).clone(), (*self.hono).clone(), (*self.bun).clone(), (*self.node).clone(), [for r in &self.ring => (*(*r)).clone()]...]
+        [(*self.elysia).clone(), (*self.wordmark).clone(), [for p in &self.parts => (*(*p)).clone()]..., (*self.e_solo).clone(), (*self.go).clone(), (*self.java).clone(), (*self.rust).clone(), (*self.express).clone(), (*self.fastify).clone(), (*self.hono).clone(), (*self.bun).clone(), (*self.node).clone(), [for r in &self.ring => (*(*r)).clone()]...]
+
+## The wordmark's pieces (assets/logos/wordmark, cut by
+## scripts/wordmark_parts.py, which prints this table): each one's name and
+## box in the wordmark's 1600 × 891 pixels. Drawn in place they are the
+## wordmark. The letters first, E to a, then the ornaments left to right.
+pub fn wordmark_parts() -> List[(string, f64, f64, f64, f64)]:
+    [
+        ("e", 0.0, 213.0, 336.0, 500.0),
+        ("l", 296.0, 225.0, 218.0, 460.0),
+        ("y", 446.0, 305.0, 398.0, 448.0),
+        ("s", 726.0, 390.0, 298.0, 392.0),
+        ("i", 966.0, 418.0, 238.0, 416.0),
+        ("a", 1181.0, 442.0, 418.0, 448.0),
+        ("kana_e", 60.0, 5.0, 257.0, 229.0),
+        ("kana_ri", 280.0, 1.0, 226.0, 244.0),
+        ("kana_shi", 473.0, 70.0, 246.0, 248.0),
+        ("kana_a", 674.0, 147.0, 286.0, 228.0),
+        ("heart", 832.0, 265.0, 212.0, 176.0),
+        ("sparkle", 949.0, 89.0, 416.0, 370.0),
+        ("eyes", 1171.0, 352.0, 380.0, 193.0),
+        ("plus", 1191.0, 43.0, 171.0, 182.0),
+        ("cross", 1269.0, 155.0, 157.0, 211.0),
+        ("js", 1378.0, 199.0, 215.0, 178.0),
+    ]
+
+## The lone E's box in the wordmark's pixels: wider than the E's piece,
+## for the outline drawn round its cut side.
+pub fn e_solo_box() -> (f64, f64, f64, f64):
+    (-33.0, 173.0, 415.0, 542.0)
+
+## How many of `wordmark_parts()` are letters.
+pub let LETTERS: usize = 6
 
 ## The ring's names and details, in the order of `Logos.ring`.
 pub fn ring_names() -> List[(string, string)]:
@@ -46,10 +82,15 @@ pub fn ring_names() -> List[(string, string)]:
     ]
 
 pub fn load!() -> Result[Logos, PrepareError] $ Preparing:
+    let mut parts: List[*Still] = []
+    for (name, _, _, _, _) in wordmark_parts():
+        parts.push(box(prepare_image!("assets/logos/wordmark/$name.png")?))
     .Ok(
         Logos {
             elysia: box(prepare_image!("assets/logos/elysia.png")?),
             wordmark: box(prepare_image!("assets/logos/elysia-wordmark.png")?),
+            parts: parts,
+            e_solo: box(prepare_image!("assets/logos/wordmark/e_solo.png")?),
             go: box(prepare_image!("assets/logos/go.png")?),
             java: box(prepare_image!("assets/logos/java.png")?),
             rust: box(prepare_image!("assets/logos/rust.png")?),

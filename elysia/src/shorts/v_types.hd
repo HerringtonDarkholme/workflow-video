@@ -10,7 +10,7 @@
 ## schema → the editor → the server file in Eden) and "mould" (the
 ## schema's stone → the editor's corner).
 
-use pkg.sfx.Hit
+use pkg.sfx.{cue, soft}
 use dep.nippo.{Child, Color, Drawing, Frame, Outline, Point, blur, circle, ellipse, glow, group, hex, linear, path, rect, rounded_rect, stroke}
 use pkg.hook.Art
 use pkg.sketch.logos.Logos
@@ -104,18 +104,23 @@ pub fn def() -> Def:
         ],
         answer: ("el-021", "imports"),
         sfx: [
-            # the frontend card flashes red
-            Hit { unit: "hk-types", word: "turns", sound: "crack", gain: 0.0, shift: 250 },
-            # the body schema types in and the mould is born
-            Hit { unit: "el-018", word: "object", sound: "pop", gain: 0.0, shift: 150 },
-            # wires grow to the four places, beads run along them
-            Hit { unit: "el-018", word: "four", sound: "shimmer", gain: 0.0, shift: 700 },
-            # body.prise gets its squiggle (a subtle buzz, not a horn)
-            Hit { unit: "el-020", word: "typescript", sound: "buzz", gain: 0.0, shift: 250 },
-            # import type: the ghost of the routes floats across the gap
-            Hit { unit: "el-021", word: "imports", sound: "whoosh", gain: 0.0, shift: 200 },
-            # after the rename, the client's `price` goes red
-            Hit { unit: "el-021", word: "breaks", sound: "crack", gain: 0.0, shift: 350 },
+            cue("types 0 The hook", 1, "stamp", [250], "the Elysia seal stamps down"),
+            cue("types 0 The hook", 4, "buzz", [0], "the client goes red and shakes"),
+            cue("types 0 The hook", 5, "strike", [300], "codegen struck out"),
+            cue("types 1 One schema", 1, "pop", [900], "the mould is born"),
+            cue("types 1 One schema", 6, "shimmer", [0], "four wires grow from the mould"),
+            soft("types 2 The handler's type", 3, "key", [80, 160, 240, 320, 400, 480, 560, 640, 720, 800], "body.prise, typed"),
+            cue("types 2 The handler's type", 4, "buzz", [0], "a red squiggle under prise"),
+            cue("types 2 The handler's type", 5, "ok", [450], "body.price ✓"),
+            cue("types 2 The handler's type", 5, "strike", [615], "type Body struck out"),
+            cue("types 3 The client, with Eden", 2, "whoosh", [0], "the type wire grows across the network"),
+            cue("types 3 The client, with Eden", 3, "buzz", [600], "it bounces off ✗"),
+            cue("types 3 The client, with Eden", 3, "strike", [1700], "the server's code struck out"),
+            cue("types 3 The client, with Eden", 4, "strike", [500], "a codegen step struck out"),
+            cue("types 3 The client, with Eden", 5, "strike", [500], "a schema to sync struck out"),
+            cue("types 3 The client, with Eden", 9, "buzz", [0], "the client's price goes red"),
+            cue("types 3 The client, with Eden", 10, "ok", [300], "caught in your editor ✓"),
+            cue("types 3 The client, with Eden", 10, "strike", [500], "production, 2 a.m. struck out"),
         ],
     }
 

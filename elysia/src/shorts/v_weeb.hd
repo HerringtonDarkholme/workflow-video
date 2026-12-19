@@ -11,7 +11,7 @@
 ## pan: it wins, the fox girl still waving from the other side. Then Miku
 ## says hi to her.
 
-use pkg.sfx.Hit
+use pkg.sfx.{cue, soft}
 use dep.nippo.{Child, Color, Drawing, Outline, Point, blur, circle, ellipse, glow, group, hex, linear, path, rect, rounded_rect, stroke, text}
 use pkg.hook.Art
 use pkg.stage.look.{
@@ -108,16 +108,24 @@ pub fn def() -> Def:
         ],
         answer: ("el-031", "serious"),
         sfx: [
-            # the fox girl springs onto the homepage
-            Hit { unit: "hk-weeb", word: "fox", sound: "pop", gain: 0.0, shift: 250 },
-            # the token drops into the "serious" pan
-            Hit { unit: "el-001", word: "rust", sound: "impact", gain: 0.0, shift: 700 },
-            # five gold stars; the weeb pan thunks down
-            Hit { unit: "el-002", word: "gacha", sound: "gacha", gain: 0.0, shift: 0 },
-            # the E drops away: WEB
-            Hit { unit: "el-004", word: "drop", sound: "whoosh", gain: 0.0, shift: 600 },
-            # the fox girl bounds in, waving
-            Hit { unit: "el-032", word: "hi", sound: "sparkle", gain: 0.0, shift: 500 },
+            cue("weeb 0 The hook", 0, "sparkle", [0], "the wordmark pops in huge"),
+            cue("weeb 0 The hook", 5, "pop", [250], "the fox girl springs onto the homepage"),
+            cue("weeb 1 The rumour", 3, "rise", [250], "the gold bar grows past Go"),
+            cue("weeb 1 The rumour", 4, "rise", [250], "past Java"),
+            cue("weeb 1 The rumour", 5, "rise", [200], "the hype bar creeps up Rust's lane"),
+            cue("weeb 1 The rumour", 8, "clack", [1050], "the token lands in the serious pan"),
+            cue("weeb 2 The doubt", 3, "clack", [800], "the name lands in the weeb pan"),
+            cue("weeb 2 The doubt", 4, "pop", [400], "the fox girl rises on the landing page"),
+            soft("weeb 2 The doubt", 6, "clack", [800, 940, 1080], "valley, fox and sparkle land in the weeb pan"),
+            cue("weeb 2 The doubt", 8, "clack", [800], "it lands in the weeb pan"),
+            cue("weeb 2 The doubt", 11, "gacha", [0], "five gold stars; the weeb pan thunks"),
+            soft("weeb 4 The turn", 2, "clack", [250], "the gap snaps shut: WEB"),
+            cue("weeb 4 The turn", 3, "whoosh", [0], "the E flies up, turning blue"),
+            cue("weeb 4 The turn", 4, "sparkle", [300], "Elysia unrolls from its E"),
+            cue("weeb 5 The verdict", 2, "clack", [800], "TypeScript lands in the serious pan"),
+            cue("weeb 5 The verdict", 2, "ok", [1000], "serious wins ✓"),
+            soft("weeb 6 Hi, Elysia-chan", 1, "sparkle", [100], "she waves"),
+            cue("weeb 6 Hi, Elysia-chan", 2, "sparkle", [500], "she waves"),
         ],
     }
 

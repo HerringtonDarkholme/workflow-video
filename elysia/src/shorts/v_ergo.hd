@@ -11,7 +11,7 @@
 ## archway, scenes 1 to 3), "slots" (the empty slots, scenes 0 and 4 are
 ## not neighbours, so they simply return).
 
-use pkg.sfx.Hit
+use pkg.sfx.{climb, cue, soft}
 use dep.nippo.{Child, Color, Drawing, Frame, Outline, Point, blur, circle, ellipse, glow, group, hex, linear, path, rect, rounded_rect, stroke}
 use pkg.hook.Art
 use pkg.stage.look.{
@@ -100,18 +100,21 @@ pub fn def() -> Def:
         ],
         answer: ("er-payoff", "boilerplate"),
         sfx: [
-            # the wordmark is up from the first frame
-            Hit { unit: "hk-ergo", word: "", sound: "sparkle", gain: 0.0, shift: -250 },
-            # curl sends a slip through the port to the route
-            Hit { unit: "el-008", word: "request", sound: "whoosh", gain: 0.0, shift: 200 },
-            # the res.send line is struck out
-            Hit { unit: "el-009", word: "no", sound: "poof", gain: 0.0, shift: 0 },
-            # `products` comes back as JSON
-            Hit { unit: "el-009", word: "object", sound: "ding", gain: 0.0, shift: 700 },
-            # the stamp presses "409 Out of stock"
-            Hit { unit: "el-011", word: "four", sound: "stamp", gain: 0.0, shift: 600 },
-            # the struck boilerplate dissolves
-            Hit { unit: "er-payoff", word: "return", sound: "poof", gain: 0.0, shift: 300 },
+            cue("short 1 hook", 0, "sparkle", [0], "the wordmark is up from the first frame"),
+            cue("short 1 hook", 2, "stamp", [800], "the Elysia seal presses on"),
+            cue("short 1 hook", 3, "ok", [190], "complete ✓"),
+            cue("short 1 el-008 first route", 1, "power", [200], ".listen(3000): the port opens"),
+            cue("short 1 el-009 return values", 0, "strike", [400], "res.send struck out"),
+            cue("short 1 el-009 return values", 1, "strike", [400], "res.setHeader struck out"),
+            cue("short 1 el-009 return values", 5, "ok", [150], "content type: set for you ✓"),
+            cue("short 1 el-011 a returned error", 1, "paper", [600], "{ id: 99 } lands on body"),
+            cue("short 1 el-011 a returned error", 2, "buzz", [300], "out of stock ✗"),
+            cue("short 1 el-011 a returned error", 3, "strike", [400], "throw new Error struck out"),
+            cue("short 1 el-011 a returned error", 6, "stamp", [225], "it presses: 409 Out of stock"),
+            climb(soft("short 1 er-payoff", 1, "paper", [300, 410, 520, 630], "the boilerplate drops into the four slots"), [0, 1, 2, 3]),
+            soft("short 1 er-payoff", 1, "strike", [800, 890, 980, 1070], "each one struck out"),
+            cue("short 1 er-payoff", 1, "poof", [1300], "the struck boilerplate dissolves"),
+            cue("short 1 er-payoff", 2, "ok", [400], "just return values ✓"),
         ],
     }
 

@@ -6,7 +6,7 @@
 ## heading, Rewind and Runs anywhere), "code" (Rewind's blank index.ts,
 ## where 1.1's code card stands).
 
-use dep.nippo.{Child, Color, Drawing, Frame, Outline, Point, blur, circle, ellipse, glow, group, hex, linear, path, rect, rounded_rect, stroke, text, tint}
+use dep.nippo.{Child, Color, Drawing, Frame, Outline, Point, Still, blur, circle, ellipse, glow, group, hex, linear, path, rect, rounded_rect, stroke, text, tint}
 use super.look.{
     H,
     Icon,
@@ -55,7 +55,7 @@ use super.kit.{RES, along, slip, slip_w, terminal}
 use super.parts.Parts
 use super.sc.{Area, Scene, Sc, area}
 use super.field.field
-use pkg.sketch.logos.{Logos, ring_names}
+use pkg.sketch.logos.{LETTERS, Logos, e_solo_box, ring_names, wordmark_parts}
 
 ## A scene not built yet: its name as a heading.
 fn todo(name: string) -> Scene:
@@ -177,31 +177,77 @@ let LY: f64 = 700.0
 fn line_x() -> f64:
     W / 2.0 - mono_w(LINE, LSIZE) / 2.0
 
+## An image cut from the wordmark, its box `b` (x, y, w, h) in the
+## wordmark's pixels, sized as the wordmark in `r` would draw it times `k`,
+## and placed so the wordmark's point (ax, ay) is at (cx, cy), turned `rot`
+## about it.
+fn cut(img: *Still, b: (f64, f64, f64, f64), ax: f64, ay: f64, r: Area, cx: f64, cy: f64, k: f64, rot: f64, amount: f64) -> Child $ Drawing:
+    let (x, y, w, h) = b
+    s := r.w / 1600.0 * k
+    # faded as an image, and turned only when it is: a turned, then faded,
+    # child shows its box
+    shown := (*img).draw(width=w * s).opacity(amount).translate(cx + (x - ax) * s, cy + (y - ay) * s)
+    if rot == 0.0: shown else: shown.rotate(rot, about=.Some(Point { x: cx, y: cy }))
+
+## Piece `i` of the wordmark placed in `r`, its middle moved to (cx, cy),
+## scaled `k` and turned `rot` about its middle.
+fn piece(l: *Logos, i: usize, r: Area, cx: f64, cy: f64, k: f64, rot: f64, amount: f64) -> Child $ Drawing:
+    let (_, x, y, w, h) = wordmark_parts()[i]
+    cut(l.parts[i], (x, y, w, h), x + w / 2.0, y + h / 2.0, r, cx, cy, k, rot, amount)
+
+## The lone E, outlined all round, where piece 0 would be.
+fn e_alone(l: *Logos, r: Area, cx: f64, cy: f64, k: f64, amount: f64) -> Child $ Drawing:
+    let (_, x, y, w, h) = wordmark_parts()[0]
+    cut(l.e_solo, e_solo_box(), x + w / 2.0, y + h / 2.0, r, cx, cy, k, 0.0, amount)
+
+## Where piece `i`'s middle rests when the wordmark is in `r`.
+fn rest(i: usize, r: Area) -> (f64, f64):
+    let (_, x, y, w, h) = wordmark_parts()[i]
+    s := r.w / 1600.0
+    (r.x + (x + w / 2.0) * s, r.y + (y + h / 2.0) * s)
+
+## The E waits this much bigger, mid-screen, before the name comes out of it.
+let WAIT_K: f64 = 1.3
+## The font E's size as it turns into the logo's E.
+let E_SWAP: f64 = 250.0
+## When, after "put", the flying E turns into the logo's E, and how long the
+## letters take to come out of it after "Elysia", one after another.
+let SWAP_AT: f64 = 750.0
+let DEAL: f64 = 90.0
+
 ## Beats (el-004): 0 WEEB, the second E wobbling; 1 "E" it tips and drops;
-## 2 "web" the gap closes: WEB; 3 "put" WEB steps down and the E flies up,
-## grows and turns the wordmark's blue; 4 "Elysia" the wordmark unrolls
-## from it; 5 "anime" the wordmark bounces and sparkles; 6 "solid" the
-## line writes itself around WEB, which becomes its "web"; 7 "framework"
-## a gold underline.
+## 2 "web" the gap closes: WEB; 3 "put" WEB steps down and the E flies up
+## to the middle, turning blue, and with a flash becomes the logo's own E;
+## 4 "Elysia" the E slides to its place and l, y, s, i, a spring out of it
+## one after another; 5 "anime" the katakana, heart, sparkle, eyes and JS
+## badge pop on, with sparkles; 6 "solid" the line writes itself around
+## WEB, which becomes its "web"; 7 "framework" a gold underline.
 pub fn c4() -> Scene:
     draw := fn(sc: Sc) -> Child $ Drawing:
         t := sc.t()
         cx := W / 2.0
         y := 300.0
-        # the second E: wobble, fall, then fly to the wordmark's E
+        m := mark4()
+        # the second E: wobble, fall, then fly to the middle
         wob := if sc.on(1): 0.0 else: 0.07 * (t / 90.0).sin()
         let (fx, fy, fr) = fall(sc.lin(1, len=900.0))
         x2 := e2_x(cx, BIG)
-        m := mark4()
-        size2 := 178.0 / 0.70
-        tx := m.x + 0.0306 * m.w - 0.06 * size2
-        ty := m.y + 0.285 * m.h - 0.27 * size2 + 6.0
-        fly := sc.b(3, len=1300.0)
-        let (px, py) = along(x2 + fx, y + fy, tx, ty, -260.0, fly)
-        e_size := lerp(BIG, size2, fly)
+        let (ex, ey) = rest(0, m)
+        fly := sc.b(3, len=SWAP_AT + 150.0)
+        let (px, py) = along(x2 + fx + 0.3 * BIG, y + fy + 0.6 * BIG, cx, ey, -260.0, fly)
+        e_size := lerp(BIG, E_SWAP, fly)
         e_color := ink().mix(sky(), fly)
         e_rot := lerp(fr + wob, 0.0, fly)
-        e_alpha := 1.0 - sc.b(4, d=350.0, len=500.0)
+        swap := sc.lin(3, d=SWAP_AT, len=160.0)
+        landed := settle(sc.lin(3, d=SWAP_AT, len=520.0))
+        # the E waits, breathing, then slides to its place as the name comes out
+        slide := sc.b(4, len=800.0)
+        breathe := 0.015 * (t / 260.0).sin() * (1.0 - slide) * (if sc.on(3): 1.0 else: 0.0)
+        push := 0.1 * (clamp01(sc.lin(4, len=260.0)) * 3.14159).sin()
+        logo_x := lerp(cx, ex, slide)
+        logo_k := lerp(WAIT_K, 1.0, slide) * lerp(0.8, 1.0, landed) * (1.0 + breathe + push)
+        # the flash where the E turns
+        flash := sc.lin(3, d=SWAP_AT - 60.0, len=520.0)
         # WEB: closes, then steps down to wait for its line, then joins it
         closed := sc.b(2, len=500.0)
         park := sc.b(3, len=1000.0)
@@ -209,19 +255,75 @@ pub fn c4() -> Scene:
         web_size := lerp(lerp(BIG, 100.0, park), LSIZE * 0.6 * 3.0 / 2.23, join)
         web_cx := lerp(cx, line_x() + mono_w("a pretty solid ", LSIZE) + mono_w("web", LSIZE) / 2.0, join)
         web_y := lerp(lerp(y, 690.0, park), LY - 0.08 * LSIZE, join)
-        web_color := ink().mix(rose(), 0.0)
-        # the line
+        # the ornaments pop on "anime"; then the whole wordmark takes over
+        n := wordmark_parts().len()
+        pops := f64(n - LETTERS)
+        whole := sc.lin(5, d=pops * 70.0 + 450.0, len=1.0) >= 1.0
         written := sc.b(6, d=200.0, len=900.0)
         sparkle := sc.lin(5, len=1400.0)
-        bounce := 0.035 * (sparkle * 9.42).sin() * (1.0 - sparkle)
         group:
-            web(web_cx, web_y, web_size, closed, web_color).opacity(1.0 - sc.b(6, d=500.0, len=400.0))
-            sc.el("wordmark", m, wordmark(sc.l, m, sc.b(4, len=900.0), bounce=bounce))
-            e2(px, py, e_size, e_rot, e_color, amount=e_alpha)
+            web(web_cx, web_y, web_size, closed, ink()).opacity(1.0 - sc.b(6, d=500.0, len=400.0))
+            if whole:
+                sc.el("wordmark", m, wordmark(sc.l, m, 1.0))
+            else:
+                # the letters unroll: each comes out from behind the one before
+                let mut placed: List[(f64, f64, f64, f64)] = []
+                let mut from_x = logo_x
+                let mut from_y = ey
+                for i in 1..LETTERS:
+                    p := sc.lin(4, d=120.0 + f64(i - 1) * DEAL, len=600.0)
+                    s := settle(p)
+                    # its place beside the E, wherever the E has got to
+                    let (px0, ry) = rest(i, m)
+                    rx := px0 + logo_x - ex
+                    x := lerp(from_x, rx, s)
+                    y := lerp(from_y, ry, s)
+                    placed.push((x, y, s, p))
+                    from_x = x
+                    from_y = y
+                for j in 0..placed.len():
+                    i := placed.len() - j
+                    let (x, y, s, p) = placed[i - 1]
+                    if p > 0.0:
+                        piece(sc.l, i, m, x, y, lerp(0.6, 1.0, s), lerp(-0.25, 0.0, s), clamp01(p * 6.0))
+                # the ornaments
+                for i in LETTERS..n:
+                    p := sc.lin(5, d=f64(i - LETTERS) * 70.0, len=450.0)
+                    if p > 0.0:
+                        let (rx, ry) = rest(i, m)
+                        piece(sc.l, i, m, rx, ry, settle(p), lerp(0.6, 0.0, out(p)), clamp01(p * 4.0))
+                # the E: alone and outlined all round, then, as the l comes
+                # out of its side, the wordmark's own E
+                if sc.on(4):
+                    piece(sc.l, 0, m, logo_x, ey, logo_k, 0.0, 1.0)
+                alone := swap * (1.0 - sc.lin(4, d=120.0, len=200.0))
+                if alone > 0.0:
+                    e_alone(sc.l, m, logo_x, ey, logo_k, alone)
+            # the font E goes at once, under the flash's peak, rather than
+            # fading through the logo's E
+            if swap < 0.5 && sc.on(0):
+                e2(px - 0.3 * e_size, py - 0.6 * e_size, e_size, e_rot, e_color)
+            turn_flash(cx, ey, flash)
             sparkles(m, sparkle, sc.b(5, len=300.0) * (1.0 - sc.b(6, len=500.0)))
             line_words(written, sc.b(6, d=500.0, len=400.0))
             underline(sc.b(7, len=800.0))
     Scene { name: "c4 The turn", anchors: [("wordmark", mark4())], draw }
+
+## The flash as the E turns into the logo's: a soft white bloom and a ring
+## of small stars flying out, `t` 0 → 1.
+fn turn_flash(x: f64, y: f64, t: f64) -> Child $ Drawing:
+    if t <= 0.0 || t >= 1.0:
+        return group:
+            ()
+    o := out(t)
+    fade := 1.0 - t
+    group:
+        circle(x, y, lerp(60.0, 230.0, o), Color::white().fade(0.55 * fade)).look(blur(28.0))
+        stroke(ellipse(x, y, lerp(80.0, 260.0, o), lerp(80.0, 260.0, o)), line(4.0 * fade), solid(sky().fade(0.7 * fade)))
+        for k in 0..6:
+            a := f64(k) * 1.0472 + 0.5
+            d := lerp(90.0, 250.0, o)
+            star(x + a.cos() * d, y + a.sin() * d, 18.0 * fade + 4.0, if k % 2 == 0: rose().fade(0.9) else: lilac())
 
 ## Four sparkles round the wordmark, popping in turn as it bounces.
 fn sparkles(m: Area, t: f64, amount: f64) -> Child $ Drawing:

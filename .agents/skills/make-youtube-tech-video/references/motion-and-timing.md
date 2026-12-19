@@ -121,6 +121,7 @@ Record the selected asset ID, source hash, excerpt bounds, speech/scene anchors,
 - Listen through each changed entrance, switch, loop, and stop with surrounding narration. Check for loudness jumps, clashing overlaps, clipped musical phrases, unwanted silence, and interference with speech. Review a short affected range rather than rerendering the whole video.
 - Distinguish successful decoding from listening review. Record unreviewed mixing honestly; do not declare scene suitability from metadata alone.
 - Credit used music and actual edits, and disclose synthesized voice or generated imagery where appropriate.
+- Sound effects have their own rules (placement, design, loudness and the stem check): see [sound-effects.md](sound-effects.md).
 
 ## 8. Render economically
 

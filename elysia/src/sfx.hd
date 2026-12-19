@@ -1,31 +1,46 @@
-## Story sound effects: one short hit (under 3 s) on a cue word, at the
-## moment the picture lands the same thing, so sound, picture and words
-## move together. At least MIN apart (the owner's rule of 2026-12-18):
-## `spaced` checks the placed times as a video is prepared. assets/sfx/README.md lists the files and sources.
+## Sound effects, on the picture. Each sound falls where the picture moves:
+## a beat of a scene, plus the ms its motion takes to land, read off the
+## scene's code. The same kind of motion always gets the same sound (every
+## strike-out one strike, every lifecycle stop one dot, every 401 one buzz,
+## every 200 OK one chime). Small motions that come often get short, soft
+## sounds and sit SMALL dB lower; big moments get the rest. How often is
+## only a guide: the picture decides (owner, 2026-12-18).
+## assets/sfx/README.md lists the files and sources.
 ##
-## A hit names the shot cue word its picture is cued on, and `shift`: how
-## many ms after that word the motion lands (read off the frames).
+## The film and the shorts place `Cue`s on their own beat times, so a sound
+## moves with its motion when a take changes. The cold open places its own
+## sounds on its words (src/hook), at the same LEVEL.
 
-use dep.nippo.{AudioClip, PrepareError, Preparing, Time, VoiceTrack, audio_file, ms}
-use dep.channel.film.word_time
+use dep.nippo.{AudioClip, PrepareError, Preparing, Time, audio_file, ms}
+use pkg.stage.play.Visit
+use pkg.stage.sc.{DONE, NEVER}
 
-## A sound on a cue word of `unit`: `shift` ms after its `nth` match starts,
-## at `gain` dB.
+## A sound on the picture: one per offset in `at`, each that many ms after
+## beat `beat` of the scene named `scene` starts (a train of dots, a
+## staggered row of chips). `small` for the frequent, minor motions.
 @derive(Clone)
-pub struct Hit:
-    pub unit: string
-    pub word: string
+pub struct Cue:
+    pub scene: string
+    pub beat: i64
     pub sound: string
-    pub gain: f64
-    pub shift: i64
-    pub nth: usize = 0
+    pub at: List[i64] = [0]
+    pub small: bool = false
+    ## What the picture does there, for the reader of the table.
+    pub what: string = ""
+    ## For things that happen in order (a request's stops, cards filed one
+    ## after another): the scale step of each offset, played as `sound`
+    ## with its step, `dot0` .. `dot8`, `paper0` .. `paper7`, rising up C
+    ## major pentatonic (scripts/semantic_sfx.py). Empty: `sound` as is.
+    pub steps: List[i64] = []
 
-# Every sound a hit may name, each assets/sfx/NAME.wav.
+# Every sound a cue may name, each assets/sfx/NAME.wav.
 NAMES := [
-    "boom_fall", "buzz", "buzzer", "chime", "chime_star", "crack", "deflate", "ding", "double", "error",
-    "fan", "gacha", "impact", "keys", "laugh", "poof", "pop", "power", "reveal", "rip", "rise",
-    "scratch", "shatter", "shimmer", "slap", "sparkle", "stamp", "subscribe", "swell", "swish",
-    "switch", "whoosh",
+    "boom_fall", "buzz", "buzzer", "chime", "chime_star", "clack", "crack", "deflate", "ding", "dot",
+    "dot0", "dot1", "dot2", "dot3", "dot4", "dot5", "dot6", "dot7", "dot8",
+    "paper0", "paper1", "paper2", "paper3", "paper4", "paper5", "paper6", "paper7",
+    "double", "error", "fan", "gacha", "impact", "key", "keys", "laugh", "ok", "paper", "poof", "pop", "power",
+    "reveal", "rip", "rise", "scratch", "shatter", "shimmer", "slap", "sparkle", "stamp", "strike",
+    "subscribe", "swell", "swish", "switch", "whoosh",
 ]
 
 pub struct Sounds:
@@ -44,182 +59,248 @@ fn clip(sounds: &Sounds, name: string) -> AudioClip:
             return sounds.clips[i].clone()
     panic("no sound called $name: add it to NAMES and assets/sfx/")
 
-## Where each hit of `units` falls on the clock of `voice`, whose first word
-## is at `start`. A cue word that isn't said panics: a missing sound would
-## pass every check unheard.
-pub fn times(hits: &List[Hit], voice: &VoiceTrack, units: &List[string], start: Time) -> List[(Hit, Time)]:
-    let mut out: List[(Hit, Time)] = []
-    for h in hits:
-        if units.contains(&h.unit):
-            match word_time(voice.clone(), h.unit, h.word, nth=h.nth):
-                .Some(w) => out.push((h.clone(), start + w + ms(h.shift)))
-                .None => panic("sound ${h.sound}: \"${h.word}\" isn't said in ${h.unit}")
-    out
-
 ## Every sound's gain in the mix, in dB: the files are all at one loudness
 ## (scripts/story_sfx.py), so this sets them all: their loudest 200 ms
-## about 10 dB under the voice's (-16.3 LUFS typical), above the music bed
-## (owner, 2026-12-18: "between bgm and voice", "SE quieter").
-pub let LEVEL: f64 = -10.0
-## The least time between two sounds, in s (owner, 2026-12-18: about one
-## every 10 s; it was 10 s apart at the least before).
-pub let MIN: f64 = 8.0
+## about 14 dB under the voice's (-16.3 LUFS typical), above the music bed
+## (owner, 2026-12-18: "between bgm and voice", "SE quieter"; then, with a
+## sound on every motion, "SE is too loud now": down 4 dB from -10).
+pub let LEVEL: f64 = -14.0
+## How much lower the small, frequent sounds sit, in dB.
+pub let SMALL: f64 = -5.0
 
-## The clips to mix for `hits`: (clip at its gain, when).
-pub fn place(hits: &List[Hit], voice: &VoiceTrack, units: &List[string], start: Time, sounds: &Sounds) -> List[(AudioClip, Time)]:
-    [for (h, t) in times(hits, voice, units, start) => (clip(sounds, h.sound).gain_db(LEVEL + h.gain), t)]
+## Every beat that plays in `visits`, as (scene name, beat, ms): `names`
+## names the scenes the visits index, and `from` is where the visits' clock
+## starts, in ms of the whole video.
+pub fn beats(visits: &List[Visit], names: &List[string], from: f64) -> List[(string, i64, f64)]:
+    let mut out: List[(string, i64, f64)] = []
+    for vt in visits:
+        for n in 0..vt.beats.len():
+            b := vt.beats[n]
+            if b != DONE && b != NEVER:
+                out.push((names[vt.scene].clone(), i64(n), from + vt.start + b))
+    out
+
+## The clips for `cues` on `beats`, each at its beat plus its offset. A cue
+## whose beat never plays is a typo or a cut beat: it panics, naming it.
+pub fn on_beats(cues: &List[Cue], beats: &List[(string, i64, f64)], sounds: &Sounds) -> List[(AudioClip, Time)]:
+    let mut out: List[(AudioClip, Time)] = []
+    for c in cues:
+        let mut heard = false
+        for (scene, n, t) in beats:
+            if scene == c.scene && n == c.beat:
+                gain := LEVEL + (if c.small: SMALL else: 0.0)
+                for (k, d) in c.at.clone().enumerate():
+                    name := if c.steps.len() == 0: c.sound.clone() else: "${c.sound}${c.steps[k]}"
+                    out.push((clip(sounds, name).gain_db(gain), ms(i64(t) + d)))
+                heard = true
+        if !heard:
+            panic("sound ${c.sound}: beat ${c.beat} of \"${c.scene}\" never plays")
+    out
 
 ## A sound by name at the common level: for the cold open's own hits.
 pub fn leveled(sounds: &Sounds, name: string) -> AudioClip:
     clip(sounds, name).gain_db(LEVEL)
 
-## The closest two of `at` (seconds), apart.
-pub fn closest(at: &List[f64]) -> f64:
-    let mut sorted = at.clone()
-    sorted.sort_by(fn(a, b): a.partial_cmp(b).unwrap())
-    let best = 1.0e9
-    for i in 1..sorted.len():
-        gap := sorted[i] - sorted[i - 1]
-        if gap < best:
-            best = gap
-    best
+## A sound at full level on beat `beat` of `scene`, `at` ms after it.
+pub fn cue(scene: string, beat: i64, sound: string, at: List[i64], what: string) -> Cue:
+    Cue { scene, beat, sound, at, what }
 
-fn hit(unit: string, word: string, sound: string, shift: i64) -> Hit:
-    Hit { unit, word, sound, gain: 0.0, shift }
+## `c` climbing the scale: one step per offset, in order.
+pub fn climb(c: Cue, steps: List[i64]) -> Cue:
+    if steps.len() != c.at.len():
+        panic("sound ${c.sound} on \"${c.scene}\": ${c.at.len()} offsets but ${steps.len()} steps")
+    let mut out = c
+    out.steps = steps
+    out
 
-fn nth(unit: string, word: string, n: usize, sound: string, shift: i64) -> Hit:
-    Hit { unit, word, sound, gain: 0.0, shift, nth: n }
+## The same for a small, frequent motion, SMALL dB lower.
+pub fn soft(scene: string, beat: i64, sound: string, at: List[i64], what: string) -> Cue:
+    Cue { scene, beat, sound, at, small: true, what }
 
 ## The film's hits, after the cold open's own four (hook.hits): only big
 ## motions and moments that matter (the owner's notes of 2026-12-18), about
 ## one every 10 s, never under MIN apart. Every file is at one loudness
 ## (scripts/story_sfx.py), so `gain` is 0 unless a hit must differ.
-pub fn film() -> List[Hit]:
+## The film's sounds, scene by scene, from an inventory of every motion
+## in src/stage (its beat and the ms its motion takes to land).
+pub fn film() -> List[Cue]:
     [
-        # the wordmark bounces and sparkles
-        hit("el-004", "anime", "sparkle", 150),
-        # Elysia's bar shoots past the rest
-        hit("el-005", "benchmark", "rise", 0),
-        # `bun create elysia store` types in (1 s from "Bun"), then Enter
-        hit("el-006", "bun", "keys", 200),
-        # the chain between Elysia and Bun links, and snaps
-        hit("el-007", "locked", "crack", 500),
-        # Node turns to the front: the same slips go in and out
-        hit("el-007", "adapter", "whoosh", 0),
-        # .listen(3000) lights and the archway rises
-        hit("el-008", "listen", "power", 300),
-        # the Express-style res.send line is struck out
-        hit("el-009", "", "poof", 400),
-        # the context tray rises under the code
-        hit("el-010", "object", "swell", 0),
-        # only params lifts out into the handler
-        nth("el-010", "params", 1, "whoosh", 100),
-        # the stamp presses "409 Out of stock"
-        hit("el-011", "four", "stamp", 400),
-        # the camera zooms out: the route runs out into the track
-        hit("el-012", "", "whoosh", 200),
-        # the chute opens and GET /oops falls into onError
-        hit("el-012", "drops", "boom_fall", 100),
-        # three routes appear
-        hit("el-013", "jobs", "pop", 200),
-        # onAfterHandle slaps the x-store tag on the response
-        hit("el-013", "slaps", "slap", 150),
-        # the bad actor floats in, junk in hand
-        hit("el-014", "say", "laugh", 700),
-        # "Nice try": the ghost sags and shrinks away
-        hit("el-014", "nice", "deflate", 300),
-        # a balustrade rises around the code: a plugin
-        hit("el-015", "plugin", "swell", 0),
-        # the auth code is torn into its own file
-        hit("el-015", "rip", "rip", 200),
-        # scope 'plugin': the glow crosses, the slot fills
-        hit("el-015", "scope", "sparkle", 300),
-        # the second .use(auth) folds away: "registered twice, runs once"
-        hit("el-015", "once", "double", 200),
-        # /checkout has no check, and a request slips through
-        hit("el-016", "forgets", "buzz", 300),
-        # auth: true on three routes, three seals press on
-        hit("el-016", "pass", "stamp", 300),
-        # the auth seal stops /orders: 401 Unauthorized
-        hit("el-016", "instant", "buzzer", 400),
-        # the rule: something every route needs? A hook (it lights)
-        hit("el-017", "hook", "ding", 200),
-        # the ergonomic bud blooms: promise one, kept
-        hit("el-017", "kept", "chime", 150),
-        # the squiggle and the error under "9.99"
-        hit("el-018", "wrong", "buzz", 200),
-        # production, with a bug waiting: the gold slash
-        hit("el-018", "production", "swish", 100),
-        # the schema's four places appear
-        hit("el-018", "milks", "pop", 200),
-        # 'free' doesn't fit the mould: 422 Unprocessable
-        hit("el-019", "four", "error", 150),
-        # body.prise gets its squiggle (a subtle buzz, owner's note: not a horn)
-        hit("el-020", "typescript", "buzz", 200),
-        # import type: the ghost of the routes floats across the gap
-        hit("el-021", "imports", "whoosh", 200),
-        # price renamed cost: the client's `price` goes red
-        hit("el-021", "breaks", "crack", 100),
-        # a 401 is born at the auth seal, then a 409 and a 422
-        hit("el-022", "auth", "pop", 200),
-        # each status drops into its case
-        hit("el-022", "narrows", "ding", 300),
-        # a thrown error falls down the chute, off every wire
-        hit("el-024", "throw", "boom_fall", 200),
-        # the type-safe bud blooms, with its asterisk
-        nth("el-024", "asterisk", 1, "chime_star", 100),
-        # the rumour's bars race
-        hit("el-025", "benchmark", "rise", 0),
-        # the time axis: the test predates Elysia 2
-        hit("el-025", "before", "pop", 200),
-        # Elysia's own benchmark: the bars on Node and on Bun grow
-        hit("el-026", "benchmark", "rise", 0),
-        # the query toggle snaps on
-        hit("el-026", "switch", "switch", 200),
-        # each route's stack drops in
-        hit("el-027", "function", "pop", 250),
-        # requests stream through, all one shape
-        hit("el-027", "every", "whoosh", 200),
-        # "monomorphic"
-        hit("el-027", "monomorphic", "ding", 300),
-        # the route's own function builds, tile by tile
-        hit("el-027", "builds", "shimmer", 300),
-        # Cloudflare Workers: a red cross on "first request"
-        hit("el-028", "cloudflare", "buzzer", 150),
-        # Axum's bar rises over Elysia's
-        hit("el-029", "axum", "reveal", 100),
-        # Elysia beats Rocket
-        hit("el-029", "rocket", "ding", 300),
-        # the dates: the claim predates the release
-        hit("el-029", "predates", "scratch", 200),
-        # a stack trace into the generated function
-        hit("el-030", "throws", "buzz", 300),
-        # the fan spins up on "your laptop fan will have opinions"
-        hit("el-030", "laptop", "fan", 0),
-        # the fast bud blooms, with its asterisk
-        hit("el-030", "promise", "chime_star", 250),
-        # the recap: the ergonomic bud blooms again
-        hit("el-031", "ergonomic", "chime", 200),
-        # the cursor presses Subscribe
-        hit("el-032", "subscribe", "subscribe", 1450),
+        # ---- c4 The turn (el-004): WEEB → WEB → the E becomes Elysia
+        soft("c4 The turn", 2, "clack", [450], "the gap snaps shut: WEB"),
+        cue("c4 The turn", 3, "whoosh", [0], "the E flies up to the middle"),
+        cue("c4 The turn", 3, "sparkle", [690], "the flash: it becomes the logo's E"),
+        cue("c4 The turn", 5, "sparkle", [0], "the katakana, heart and sparkle pop on"),
+        # ---- c5 The answer (el-005)
+        cue("c5 The answer", 6, "rise", [300], "the benchmark bars grow, Elysia's shoots past"),
+        cue("c5 The answer", 8, "strike", [0], "all five claims struck through"),
+        # ---- Rewind (el-006): the store API, bun create
+        cue("Rewind", 5, "keys", [240], "$ bun create elysia store types in"),
+        # ---- Runs anywhere (el-007)
+        cue("Runs anywhere", 5, "crack", [650], "the middle link snaps"),
+        cue("Runs anywhere", 6, "stamp", [235], "Web Standard stamps down"),
+        cue("Runs anywhere", 9, "whoosh", [0], "the mark moves to the ring's centre"),
+        cue("Runs anywhere", 14, "ok", [1182], "unchanged on every runtime ✓"),
+        # ---- 1.1 The first route (el-008)
+        cue("1.1 The first route", 1, "power", [220], ".listen(3000): the port opens"),
+        # ---- 1.2 Return values (el-009)
+        cue("1.2 Return values", 0, "strike", [311], "res.send struck out"),
+        cue("1.2 Return values", 1, "strike", [311], "res.setHeader struck out"),
+        cue("1.2 Return values", 5, "ok", [70], "content type: set for you ✓"),
+        # ---- 1.3 The context (el-010)
+        cue("1.3 The context", 1, "pop", [70], "the context tray rises"),
+        climb(cue("1.3 The context", 2, "paper", [527], "7 drops into params"), [0]),
+        climb(cue("1.3 The context", 3, "paper", [527], "sort=price drops into query"), [1]),
+        climb(cue("1.3 The context", 4, "paper", [527], "Bearer ab12 drops into headers"), [2]),
+        climb(cue("1.3 The context", 5, "paper", [527], "cart=c_19 drops into cookie"), [3]),
+        # ---- 1.4 Status and a POST (el-011)
+        cue("1.4 Status and a POST", 1, "paper", [593], "{ id: 99 } drops into body"),
+        cue("1.4 Status and a POST", 2, "buzz", [270], "out of stock ✗"),
+        cue("1.4 Status and a POST", 3, "strike", [399], "throw new Error struck out"),
+        cue("1.4 Status and a POST", 6, "stamp", [250], "it presses: 409 Out of stock"),
+        # ---- 1.5 One request's lifecycle (el-012)
+        climb(soft("1.5 One request's lifecycle", 1, "dot", [200], "request lights"), [0]),
+        climb(soft("1.5 One request's lifecycle", 2, "dot", [300], "parse lights"), [1]),
+        climb(soft("1.5 One request's lifecycle", 3, "dot", [567, 733], "transform, validate light"), [2, 3]),
+        climb(soft("1.5 One request's lifecycle", 4, "dot", [317, 483], "beforeHandle, handler light"), [4, 5]),
+        cue("1.5 One request's lifecycle", 5, "ok", [50], "the slip turns into 200 { id: 7 }"),
+        climb(soft("1.5 One request's lifecycle", 6, "dot", [693, 1000, 1307], "afterHandle, mapResponse, afterResponse light"), [6, 7, 8]),
+        cue("1.5 One request's lifecycle", 9, "buzz", [30], "GET /oops shakes at transform"),
+        cue("1.5 One request's lifecycle", 10, "boom_fall", [150], "the red slip falls in"),
+        # ---- 1.6a What a hook is (el-013)
+        climb(soft("1.6a What a hook is", 8, "paper", [461, 571, 681, 721, 831, 941, 981, 1201], "each job copy drops into its route card"), [0, 1, 2, 3, 4, 5, 6, 7]),
+        cue("1.6a What a hook is", 9, "buzz", [250], "POST /cart forgot one ✗"),
+        # ---- 1.6 Adding a hook (el-014)
+        cue("1.6 Adding a hook", 3, "slap", [40], "the hook slaps x-store: elysia on"),
+        soft("1.6 Adding a hook", 5, "slap", [500, 1400, 2300], "each card's response gets its tag"),
+        # ---- 1.7 derive (el-014)
+        cue("1.7 derive", 8, "paper", [959], "Ada settles into it"),
+        # ---- 1.7b The bad actor (el-014)
+        cue("1.7b The bad actor", 0, "laugh", [700], "the ghost floats in"),
+        cue("1.7b The bad actor", 2, "pop", [80], "the shield"),
+        soft("1.7b The bad actor", 3, "buzz", [720, 1140, 1560, 1980], "each junk slip bounces off: 422"),
+        cue("1.7b The bad actor", 4, "ok", [70], "derive and the handler are safe ✓"),
+        cue("1.7b The bad actor", 5, "deflate", [1300], "the ghost shrinks away"),
+        # ---- 1.8a What a plugin is (el-015)
+        cue("1.8a What a plugin is", 2, "swell", [90], "the balustrade rises: a plugin"),
+        # ---- 1.8 Plugins and scopes (el-015)
+        cue("1.8 Plugins and scopes", 3, "buzz", [370], "blocked at the fence ✗"),
+        cue("1.8 Plugins and scopes", 5, "paper", [760], "Ada fills the empty slot"),
+        cue("1.8 Plugins and scopes", 8, "double", [1300], "the fences merge"),
+        cue("1.8 Plugins and scopes", 9, "ok", [60], "registered twice, runs once ✓"),
+        # ---- 1.9a Every route, or some (el-016)
+        cue("1.9a Every route, or some", 2, "paper", [405, 955], "the check lands on /orders, then /me"),
+        cue("1.9a Every route, or some", 3, "buzz", [50], "/checkout forgot ✗"),
+        # ---- 1.9 Macros (el-016)
+        cue("1.9 Macros", 2, "stamp", [736], "it seals /orders"),
+        cue("1.9 Macros", 5, "stamp", [736, 1086], "it seals /me, then /checkout"),
+        cue("1.9 Macros", 9, "buzz", [110], "401 Unauthorized"),
+        cue("1.9 Macros", 10, "ok", [1184], "200 OK"),
+        # ---- 1.10a The rule of thumb (el-017)
+        cue("1.10a The rule of thumb", 2, "ding", [50], "a hook"),
+        cue("1.10a The rule of thumb", 4, "ding", [50], "a macro"),
+        cue("1.10a The rule of thumb", 5, "ding", [950], "a plugin"),
+        # ---- 1.10 Verdict: ergonomic (el-017)
+        cue("1.10 Verdict: ergonomic", 2, "strike", [500], "controller classes struck out"),
+        cue("1.10 Verdict: ergonomic", 3, "strike", [400], "decorators struck out"),
+        cue("1.10 Verdict: ergonomic", 4, "strike", [900], "boilerplate struck out"),
+        soft("1.10 Verdict: ergonomic", 4, "poof", [1100], "the book squashes flat"),
+        cue("1.10 Verdict: ergonomic", 5, "chime", [1300], "the ergonomic bud blooms"),
+        cue("1.10 Verdict: ergonomic", 6, "ok", [70], "promise one: kept ✓"),
+        # ---- 2.0 What type safety means (el-018)
+        cue("2.0 What type safety means", 2, "buzz", [0], "a red squiggle under \"9.99\""),
+        cue("2.0 What type safety means", 3, "ok", [70], "caught as you type ✓"),
+        cue("2.0 What type safety means", 8, "buzz", [70], "2:00 a.m. in production: a bug"),
+        cue("2.0 What type safety means", 9, "strike", [0], "a gold slash strikes the bug"),
+        # ---- 2.1 One schema (el-018)
+        cue("2.1 One schema", 1, "pop", [340], "the mould is born"),
+        cue("2.1 One schema", 7, "shimmer", [0], "four wires grow from the mould"),
+        # ---- 2.2 The runtime check (el-019)
+        cue("2.2 The runtime check", 3, "buzz", [40], "the square slot: 'free' isn't a number ✗"),
+        cue("2.2 The runtime check", 4, "buzz", [30], "a 422 ticket"),
+        cue("2.2 The runtime check", 8, "clack", [0], "the barrier lifts"),
+        cue("2.2 The runtime check", 8, "ok", [40], "the square slot fits ✓"),
+        # ---- 2.3 The handler's type (el-020)
+        soft("2.3 The handler's type", 3, "key", [70, 140, 210, 280, 350, 420, 490, 560, 630, 700], "body.prise, typed"),
+        cue("2.3 The handler's type", 4, "buzz", [0], "a red squiggle under prise"),
+        cue("2.3 The handler's type", 5, "ok", [250], "body.price ✓"),
+        cue("2.3 The handler's type", 5, "strike", [680, 782], "both hand-written type lines struck out"),
+        # ---- 2.4 The client, with Eden (el-021)
+        cue("2.4 The client, with Eden", 2, "whoosh", [200], "import type: the ghosts float across"),
+        cue("2.4 The client, with Eden", 3, "buzz", [550], "it bounces off ✗"),
+        cue("2.4 The client, with Eden", 3, "strike", [1000], "the server's code struck out"),
+        cue("2.4 The client, with Eden", 4, "strike", [400], "a codegen step struck out"),
+        cue("2.4 The client, with Eden", 5, "strike", [400], "a schema to sync struck out"),
+        cue("2.4 The client, with Eden", 9, "buzz", [0], "a red squiggle under the client's price"),
+        cue("2.4 The client, with Eden", 10, "ok", [70], "in your editor, not in production ✓"),
+        # ---- 2.5 Errors are typed too (el-022)
+        cue("2.5 Errors are typed too", 1, "buzz", [30], "401 Unauthorized"),
+        cue("2.5 Errors are typed too", 2, "buzz", [30], "409 Conflict"),
+        cue("2.5 Errors are typed too", 3, "buzz", [30], "422 Unprocessable"),
+        climb(cue("2.5 Errors are typed too", 6, "paper", [540, 890, 1240], "each status lands in its case"), [2, 3, 4]),
+        # ---- 2.6 The docs (el-023): kept small, the page isn't a big motion
+        # ---- 2.7 Verdict: type-safe (el-024)
+        cue("2.7 Verdict: type-safe", 1, "buzz", [50], "throw new Error('db down')"),
+        cue("2.7 Verdict: type-safe", 1, "boom_fall", [300], "the red shard falls into the chute"),
+        cue("2.7 Verdict: type-safe", 3, "crack", [0], "the client's wire snaps"),
+        cue("2.7 Verdict: type-safe", 5, "paper", [540], "the 503 tucks into default: retry()"),
+        cue("2.7 Verdict: type-safe", 8, "chime_star", [650], "type-safe blooms, with an asterisk"),
+        # ---- 3.1 Back to the rumour (el-025)
+        cue("3.1 Back to the rumour", 1, "rise", [0], "Go, Java, Rust bars grow"),
+        cue("3.1 Back to the rumour", 1, "whoosh", [900], "Elysia's bar races off the chart"),
+        cue("3.1 Back to the rumour", 2, "stamp", [53], "citation needed?"),
+        # ---- 3.2a Reason one: Bun (el-025)
+        cue("3.2a Reason one: Bun", 2, "rise", [250], "the Node and Bun bars grow"),
+        # ---- 3.2 Elysia reads your code (el-026)
+        cue("3.2 Elysia reads your code", 1, "ok", [70], "reads it ✓"),
+        cue("3.2 Elysia reads your code", 2, "strike", [300], "runs it, struck out"),
+        cue("3.2 Elysia reads your code", 6, "switch", [360], "the query switch flips on"),
+        cue("3.2 Elysia reads your code", 9, "switch", [510], "the body switch flips on"),
+        # ---- 3.3 A function for each route (el-027)
+        climb(soft("3.3 A function for each route", 1, "paper", [256, 356, 406, 506, 556, 656, 706, 806], "both stacks' steps drop in"), [0, 1, 2, 3, 4, 5, 6, 7]),
+        soft("3.3 A function for each route", 4, "poof", [0], "it drifts away: skipped"),
+        cue("3.3 A function for each route", 5, "switch", [660], "route A's body switch flips on"),
+        cue("3.3 A function for each route", 6, "paper", [307], "the body-parse step drops in"),
+        cue("3.3 A function for each route", 7, "paper", [307], "check(schema, c.body) drops in"),
+        cue("3.3 A function for each route", 8, "stamp", [200, 360], "new Function stamps each stack"),
+        # ---- 3.3a Same shape, faster (el-027)
+        cue("3.3a Same shape, faster", 4, "shimmer", [0], "source turns into machine code"),
+        cue("3.3a Same shape, faster", 6, "ding", [180], "monomorphic"),
+        cue("3.3a Same shape, faster", 8, "buzz", [50], "slower"),
+        # ---- 3.4 When the function is built (el-028)
+        cue("3.4 When the function is built", 1, "stamp", [188], "default: stamped at the first request"),
+        cue("3.4 When the function is built", 2, "buzz", [50], "the first request waits"),
+        cue("3.4 When the function is built", 4, "stamp", [188], "precompile: stamped at start"),
+        cue("3.4 When the function is built", 6, "stamp", [188], "AOT plugin: stamped at build"),
+        cue("3.4 When the function is built", 7, "buzz", [338], "Cloudflare Workers: no new Function ✗"),
+        # ---- 3.5 The honest answer (el-029)
+        soft("3.5 The honest answer", 1, "rip", [0], "the rumour's stamp peels off"),
+        cue("3.5 The honest answer", 1, "rise", [150], "the real chart: every bar grows"),
+        cue("3.5 The honest answer", 2, "reveal", [50], "Axum on top"),
+        cue("3.5 The honest answer", 4, "ok", [60], "Echo and Spring beaten"),
+        cue("3.5 The honest answer", 5, "ok", [60], "Rocket beaten"),
+        cue("3.5 The honest answer", 10, "scratch", [60], "the chart predates Elysia 2"),
+        # ---- 3.6 Fast, with costs (el-030)
+        cue("3.6 Fast, with costs", 1, "buzz", [0], "Error: out of stock"),
+        cue("3.6 Fast, with costs", 3, "buzz", [817], "it misses your file ✗"),
+        cue("3.6 Fast, with costs", 6, "fan", [0], "your laptop fan spins up"),
+        cue("3.6 Fast, with costs", 8, "ok", [50], "Rocket: beaten ✓"),
+        cue("3.6 Fast, with costs", 9, "buzz", [50], "Axum: not beaten ✗"),
+        cue("3.6 Fast, with costs", 10, "chime_star", [700], "fast blooms, with an asterisk"),
+        # ---- Close (el-031, el-032)
+        soft("Close", 1, "clack", [950], "WEB"),
+        cue("Close", 2, "sparkle", [490], "the Elysia wordmark over the field"),
+        cue("Close", 6, "chime", [416], "ergonomic blooms"),
+        cue("Close", 7, "chime", [416], "type-safe blooms"),
+        cue("Close", 8, "chime_star", [623], "type-safe's asterisk"),
+        cue("Close", 9, "chime", [416], "fast blooms"),
+        cue("Close", 10, "chime_star", [623], "fast's asterisk"),
+        cue("Close", 12, "stamp", [235], "pin your versions"),
+        soft("Close", 15, "sparkle", [90], "she waves"),
+        soft("Close", 16, "sparkle", [590], "she waves"),
+        cue("Close", 18, "subscribe", [1250], "click: subscribed"),
     ]
 
-## Panics when two of `at` (seconds) are under `min` apart: the owner's
-## rule, checked on the real times as the video is prepared.
-pub fn spaced(what: string, at: &List[f64], min: f64) -> ():
-    let mut sorted = at.clone()
-    sorted.sort_by(fn(a, b): a.partial_cmp(b).unwrap())
-    let mut close: List[string] = []
-    for i in 1..sorted.len():
-        if sorted[i] - sorted[i - 1] < min:
-            close.push("${sorted[i - 1]:.1} s and ${sorted[i]:.1} s")
-    if !close.is_empty():
-        panic("$what: sounds under $min s apart: ${close.join(", ")}")
-
 tests:
-    it("finds the closest pair, in any order"):
-        assert_equal(closest(&[30.0, 10.0, 21.5, 50.0]), 8.5)
-
     it("names only sounds it loads"):
         for h in film():
             assert(NAMES.contains(&h.sound))

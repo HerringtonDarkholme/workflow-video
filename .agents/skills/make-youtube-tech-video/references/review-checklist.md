@@ -36,6 +36,15 @@
 - [ ] Verify caption text and audio meaning match even when wording differs.
 - [ ] Anchor every list highlight and keyword emphasis to spoken audio.
 - [ ] Preserve required sound effects after any voice regeneration.
+
+## Sound effects
+
+- [ ] Every sound is on a big visual motion or a moment the narration stresses. No label, chip or caption appearing gets one, and no code panel expanding.
+- [ ] The same kind of motion has the same sound everywhere, and paired outcomes have paired sounds.
+- [ ] Each sound lands on the frame where its motion lands (checked on stills at the onsets of a voice-muted stem).
+- [ ] Every cue is tied to a scene beat, and a cue whose beat never plays fails the build.
+- [ ] Files are leveled to one loudness with peaks capped; the loudest effect sits about 13 dB under the voice. Nothing startles.
+- [ ] Recordings are CC0 and credited; musical sounds are in the music bed's key.
 - [ ] Keep animation triggers independent from translated caption wording when an episode may be localized.
 - [ ] Export upload captions from the same measured JSON used by the composition.
 

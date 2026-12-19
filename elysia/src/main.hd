@@ -10,6 +10,7 @@ use pkg.film
 use pkg.hook
 use pkg.stage
 use pkg.shorts
+use pkg.thumb
 
 pub fn main!() -> ExitCode $ Commands:
-    command_line!([sketch.project(), film.project(), hook.project(), stage.project(), shorts.projects()...])
+    command_line!([sketch.project(), film.project(), hook.project(), stage.project(), shorts.projects()..., thumb.projects()...])

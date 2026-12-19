@@ -32,6 +32,7 @@ Use this approved channel description as the default unless the user requests a 
 - Read [platform-and-publishing.md](references/platform-and-publishing.md) before relying on platform behavior, preparing a submission, or making compliance and rights claims.
 - Read [project-layout.md](references/project-layout.md) before creating or reorganizing an episode in this repository.
 - Read [motion-and-timing.md](references/motion-and-timing.md) before choosing or switching BGM, or changing scenes, narration clips, captions, highlights, transitions, or audio timing.
+- Read [sound-effects.md](references/sound-effects.md) before placing, designing, leveling or reviewing sound effects.
 - Read the `visual-storytelling` skill before writing scene descriptions or a two-track script, and before designing or reviewing any scene's visuals. The video is visual storytelling with narration, never slides with narration.
 - Read [channel-look.md](references/channel-look.md) before using, adapting, or extending the `channel` package's look, props and motion.
 - Use [scene-transition-map.md](references/scene-transition-map.md) when translating a locked script into scene boundaries.
@@ -107,6 +108,8 @@ Create one transition-map row for every adjacent scene pair, including direct cu
 Generate one narration clip per semantic spoken unit. Measure real duration and derive scene, caption, word-anchor, highlight, and animation timing from the clips. Regenerate only changed units. Keep narration, BGM, and sound effects on separate tracks and preserve designed audio effects.
 
 Choose BGM by the scene's purpose and emotional intensity, using the shared audio library as a candidate pool. Plan musical handoffs as well as visual ones; retain narration alone when no track fits. Follow the selection, transition, and listening guidance in [motion-and-timing.md](references/motion-and-timing.md#7-select-and-mix-bgm-by-scene).
+
+Place sound effects from the picture: inventory the visual events by type, give each type one sound, and give one only to big motions and the moments the narration stresses. Keep them semantic, short, leveled to one loudness and well under the voice, then verify on a voice-muted stem. See [sound-effects.md](references/sound-effects.md).
 
 **Approval artifact:** segmented clips and canonical timing data.
 

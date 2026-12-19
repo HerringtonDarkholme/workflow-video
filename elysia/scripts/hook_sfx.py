@@ -4,7 +4,8 @@
     python3 scripts/hook_sfx.py      # writes assets/sfx/*.wav (48 kHz stereo)
 
 Each is one short, dry hit; src/hook/ places them on cue words, so a
-retimed voice moves them with it.
+retimed voice moves them with it. scripts/story_sfx.py later rewrites pop,
+whoosh and sparkle with scripts/semantic_sfx.py's, and levels them all.
 """
 
 from pathlib import Path

@@ -20,7 +20,8 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
-from hook_sfx import OUT, RATE, env, lowpass, t, write  # noqa: E402
+from hook_sfx import OUT, RATE, bandsweep, env, lowpass, t, write  # noqa: E402
+import semantic_sfx  # noqa: E402
 
 rng = np.random.default_rng(11)
 
@@ -86,11 +87,6 @@ def power() -> None:
     write("power", place(0.9, (0, hum * 0.6), (0.6, click(0.04, 3500) * 2.5)), peak=0.75)
 
 
-def stamp() -> None:
-    thump = tone(np.linspace(120, 55, int(0.4 * RATE)), 0.4, 0.09, attack=0.001)
-    paper = lowpass(rng.standard_normal(int(0.12 * RATE)), 2500) * env(int(0.12 * RATE), 0.001, 0.03)
-    write("stamp", place(0.5, (0, thump), (0, paper * 0.8)), peak=0.85)
-
 
 def boom_fall() -> None:
     boom = tone(np.linspace(90, 40, int(0.6 * RATE)), 0.6, 0.18, attack=0.002) + \
@@ -126,35 +122,8 @@ def error() -> None:
     write("error", place(0.4, (0, b), (0, click() * 0.6)), peak=0.55)
 
 
-def chime(star: bool) -> None:
-    notes = [1046.5, 1318.5, 1568.0]
-    parts = [(i * 0.09, bell(f, 1.6 - i * 0.09)) for i, f in enumerate(notes)]
-    if star:
-        # the asterisk: a fourth note that bends down a little, a wry wobble
-        x = t(1.2)
-        parts.append((0.42, tone(2093 * (1 - 0.035 * np.minimum(x / 0.5, 1)), 1.2, 0.4, partials=((1, 0.7), (2.01, 0.2)))))
-    write("chime_star" if star else "chime", place(1.7, *parts), peak=0.6)
 
 
-def swish() -> None:
-    n = int(0.5 * RATE)
-    x = np.arange(n) / n
-    noise = rng.standard_normal(n)
-    s = lowpass(noise, 400 + 5000 * x ** 1.5) * np.sin(np.pi * x) ** 1.5
-    glint = bell(3520, 0.5, 0.12) * 0.3
-    write("swish", place(0.7, (0, s), (0.38, glint)), peak=0.6)
-
-
-def switch() -> None:
-    write("switch", place(0.2, (0, click(0.02, 7000)), (0.035, click(0.03, 3000) * 1.4)), peak=0.7)
-
-
-def shimmer() -> None:
-    parts = []
-    for i in range(14):
-        f = 1200 * 2 ** (i / 7) * (1 + 0.01 * rng.standard_normal())
-        parts.append((i * 0.06, bell(f, 0.7, 0.18) * (0.6 + 0.4 * rng.random())))
-    write("shimmer", place(1.6, *parts), peak=0.55)
 
 
 def reveal() -> None:
@@ -168,15 +137,6 @@ def subscribe() -> None:
     write("subscribe", place(1.4, (0, mouse * 2), (0.12, bell(1760, 1.2, 0.5)), (0.12, bell(2637, 1.2, 0.4) * 0.5)), peak=0.6)
 
 
-def ding() -> None:
-    write("ding", place(1.2, (0, bell(1318.5, 1.2, 0.5))), peak=0.5)
-
-
-def poof() -> None:
-    n = int(0.6 * RATE)
-    x = np.arange(n) / RATE
-    puff = lowpass(rng.standard_normal(n), 2500 * np.exp(-x * 5) + 200) * env(n, 0.01, 0.15)
-    write("poof", place(0.8, (0, puff), (0.08, bell(2349, 0.5, 0.12) * 0.15)), peak=0.7)
 
 
 def fan() -> None:
@@ -219,14 +179,9 @@ def keys() -> None:
     enter[-len(fade):] *= fade
     parts.append((1.08, enter * 1.3))
     write("keys", place(1.35, *parts), peak=0.8)
+    # one keystroke, for text typed in a character at a time
+    write("key", place(0.1, (0, strokes[0])), peak=0.8)
 
-
-def buzz() -> None:
-    """A subtle error buzz, like a phone on a desk: two short low pulses."""
-    x = t(0.16)
-    sq = np.sign(np.sin(2 * np.pi * 118 * x)) * 0.6 + np.sin(2 * np.pi * 236 * x) * 0.4
-    pulse = lowpass(sq, 900) * np.minimum(1, np.minimum(x / 0.008, (0.16 - x) / 0.03))
-    write("buzz", place(0.45, (0, pulse), (0.22, pulse * 0.8)), peak=0.6)
 
 
 def deflate() -> None:
@@ -238,56 +193,86 @@ def deflate() -> None:
     write("deflate", s, peak=0.6)
 
 
-def rise() -> None:
-    """Bars growing on a chart: a soft synth pad gliding up a fifth, its
-    filter opening as the bars stretch, then settling (the owner's note of
-    2026-12-18: "the bar movement can make some subtle synth se")."""
-    x = t(1.0)
-    glide = np.minimum(x / 0.7, 1) ** 0.6
-    f = 220 * 2 ** (7 / 12 * glide)
-    saw = sum(np.sin(2 * np.pi * np.cumsum(f * d) / RATE * k) / k for d in (0.996, 1.0, 1.004) for k in (1, 2, 3, 4))
-    s = lowpass(saw, 400 + 2600 * glide) * np.minimum(1, x / 0.08) * np.minimum(1, (1.0 - x) / 0.35)
-    shine = bell(1318.5, 0.6, 0.15) * 0.12
-    write("rise", place(1.1, (0, s), (0.62, shine)), peak=0.6)
+
+
+
+
+
+
+def limit(s: np.ndarray, ceiling: float) -> np.ndarray:
+    """A look-ahead limiter: `s` (samples x 2) with its peaks held under
+    `ceiling`, the gain eased down over 2 ms before each spike and back up
+    over 60 ms, so it rounds a spike off instead of clipping it."""
+    from scipy.ndimage import minimum_filter1d
+    need = np.minimum(1.0, ceiling / (np.abs(s).max(1) + 1e-12))
+    need = minimum_filter1d(need, size=2 * int(0.004 * RATE) + 1)
+    down, up = np.exp(-1 / (0.002 * RATE)), np.exp(-1 / (0.06 * RATE))
+    g = np.empty_like(need)
+    acc = 1.0
+    for i, r in enumerate(need):
+        k = down if r < acc else up
+        acc = k * acc + (1 - k) * r
+        g[i] = min(acc, r)
+    return s * g[:, None]
 
 
 def level() -> None:
-    """Every file to one loudness: the loudest 200 ms, K-weighted (BS.1770's
-    filters), at LEVEL dB; a sound that rings on (over 1 s) 2 dB under it,
-    because it reads louder for longer. Peaks stay under -1 dBFS."""
+    """Every file to one loudness, and none that can startle.
+
+    Loudness: the loudest 200 ms, K-weighted (BS.1770's filters), at LEVEL
+    dB; a sound that rings on (over 1 s) 2 dB under it, because it reads
+    louder for longer. Startle: a short click averages quiet over 200 ms,
+    so leveling alone would push its peak far above everything else. No
+    sample peak may stand more than CREST dB over LEVEL: a limiter takes up
+    to 4 dB off the spikes, and what is still over lowers the whole sound
+    (owner, 2026-12-18: "SE should not surprise or scare users")."""
     import wave
     from scipy.signal import lfilter
     LEVEL = -16.0
+    CREST = 10.0
     # BS.1770 K-weighting at 48 kHz
     b1, a1 = [1.53512485958697, -2.69169618940638, 1.19839281085285], [1.0, -1.69065929318241, 0.73248077421585]
     b2, a2 = [1.0, -2.0, 1.0], [1.0, -1.99004745483398, 0.99007225036621]
+    n = int(0.2 * RATE)
+
+    def loudness(s: np.ndarray) -> tuple[float, bool]:
+        k = lfilter(b2, a2, lfilter(b1, a1, s, axis=0), axis=0)
+        ms = (k ** 2).sum(1)
+        win = np.convolve(ms, np.ones(n) / n, "full")[: len(ms) + n - 1]
+        env_db = 10 * np.log10(np.convolve(ms, np.ones(n) / n, "same") + 1e-12)
+        rings = (env_db > env_db.max() - 20).sum() / RATE > 1.0
+        return -0.691 + 10 * np.log10(win.max() + 1e-12), rings
+
+    def db(x: float) -> float:
+        return 20 * np.log10(x + 1e-12)
+
     for f in sorted(OUT.glob("*.wav")):
         with wave.open(str(f)) as w:
             s = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).reshape(-1, 2).astype(float) / 32767
-        k = lfilter(b2, a2, lfilter(b1, a1, s, axis=0), axis=0)
-        ms = (k ** 2).sum(1)
-        n = int(0.2 * RATE)
-        win = np.convolve(ms, np.ones(n) / n, "full")[: len(ms) + n - 1]
-        loud = -0.691 + 10 * np.log10(win.max() + 1e-12)
-        env_db = 10 * np.log10(np.convolve(ms, np.ones(n) / n, "same") + 1e-12)
-        rings = (env_db > env_db.max() - 20).sum() / RATE > 1.0
-        g = 10 ** ((LEVEL - (2.0 if rings else 0.0) - loud) / 20)
-        g = min(g, 0.89 / (np.abs(s).max() + 1e-9))
-        out = s * g
+        loud, rings = loudness(s)
+        target = LEVEL - (2.0 if rings else 0.0)
+        # where the peak would land at the target loudness, and how far over
+        over = db(np.abs(s).max()) + (target - loud) - (LEVEL + CREST)
+        if over > 0:
+            s = limit(s, 10 ** ((db(np.abs(s).max()) - min(over, 4.0)) / 20))
+            loud, _ = loudness(s)
+        g_db = target - loud
+        g_db = min(g_db, LEVEL + CREST - db(np.abs(s).max()))
+        out = s * 10 ** (g_db / 20)
         with wave.open(str(f), "wb") as w:
             w.setnchannels(2); w.setsampwidth(2); w.setframerate(RATE)
             w.writeframes((out * 32767).astype(np.int16).tobytes())
-        print(f"{f.stem:11} {loud:6.1f} -> {LEVEL - (2.0 if rings else 0.0):5.1f}{'  (peak-limited)' if g < 10 ** ((LEVEL - (2.0 if rings else 0.0) - loud) / 20) else ''}")
-
+        final, _ = loudness(out)
+        print(f"{f.stem:11} {loud:6.1f} -> {final:5.1f}  peak {db(np.abs(out).max()):5.1f}")
 
 if __name__ == "__main__":
     recorded()
     keys()
-    buzz()
     deflate()
-    rise()
-    for make in (power, stamp, boom_fall, bonk, double, buzzer, error, lambda: chime(False), lambda: chime(True),
-                 swish, switch, shimmer, reveal, subscribe, ding, poof, fan):
+    for make in (power, boom_fall, bonk, double, buzzer, error, reveal, subscribe, fan):
         make()
+    # the frequent ones, rebuilt with a body, a room and a meaning; this
+    # also replaces hook_sfx.py's pop, whoosh and sparkle
+    semantic_sfx.make_all()
     level()
     print("ok")

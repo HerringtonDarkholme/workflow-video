@@ -12,7 +12,7 @@
 ## Shared elements (anchors): "code", the handler card (0 → 1 → 2);
 ## "switches", the switch row (1 → 2).
 
-use pkg.sfx.Hit
+use pkg.sfx.{climb, cue, soft}
 use dep.nippo.{Child, Color, Drawing, Outline, Point, Still, blur, circle, ellipse, glow, group, hex, linear, path, rect, rounded_rect, stroke}
 use pkg.hook.Art
 use pkg.stage.kit.tile
@@ -102,18 +102,20 @@ pub fn def() -> Def:
         ],
         answer: ("el-026", "reads"),
         sfx: [
-            # the wordmark bursts in
-            Hit { unit: "hk-fast", word: "elysia", sound: "sparkle", gain: 0.0, shift: 50 },
-            # the lens reads the handler
-            Hit { unit: "el-026", word: "reads", sound: "swish", gain: 0.0, shift: 200 },
-            # the query toggle snaps on
-            Hit { unit: "el-026", word: "flips", sound: "switch", gain: 0.0, shift: 200 },
-            # the route's own function is built: its "new Function" stamp
-            Hit { unit: "el-027", word: "function", sound: "shimmer", gain: 0.0, shift: 1100 },
-            # requests stream through, all one shape
-            Hit { unit: "el-027+2", word: "every", sound: "whoosh", gain: 0.0, shift: 200 },
-            # "monomorphic" appears
-            Hit { unit: "el-027+2", word: "monomorphic", sound: "ding", gain: 0.0, shift: 500 },
+            cue("fast 0 hook", 0, "sparkle", [0], "the wordmark bursts in"),
+            cue("fast 0 hook", 2, "scratch", [0], "the code under the lens glitches"),
+            cue("fast 0 hook", 3, "buzz", [300], "the first request stops dead"),
+            cue("fast 1 reads", 1, "ok", [400], "reads it ✓"),
+            cue("fast 1 reads", 2, "strike", [300], "runs it, struck out"),
+            cue("fast 1 reads", 6, "switch", [300], "the query switch flips on"),
+            cue("fast 1 reads", 9, "switch", [450], "the body switch flips on"),
+            climb(soft("fast 2 writes", 1, "paper", [500, 650, 800, 950], "the four steps drop in"), [0, 1, 2, 3]),
+            cue("fast 2 writes", 1, "stamp", [1100], "new Function frames them"),
+            soft("fast 2 writes", 4, "poof", [0], "it drifts away"),
+            cue("fast 2 writes", 4, "buzz", [500], "body parsing: skipped"),
+            cue("fast 3 shape", 4, "shimmer", [0], "source turns into machine code"),
+            cue("fast 3 shape", 6, "ding", [500], "monomorphic"),
+            cue("fast 3 shape", 10, "buzz", [250], "slower ✗"),
         ],
     }
 

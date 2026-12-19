@@ -169,17 +169,17 @@ pub fn film(l: *logos.Logos, p: *parts.Parts, f: *field.Field, art: *hook.Art, h
     # the hook's sound effects at the film's one level, like every other
     for (clip, t, _) in hits:
         v = v.audio(clip.gain_db(sfx.LEVEL).at(t))
-    # the story's sound effects, each on its unit's chapter clock
-    story_hits := sfx.film()
-    let mut at: List[f64] = []
+    # the story's sound effects, on the beats whose motion they sound: the
+    # beats' film times come from the same visits that draw the picture
+    cues := sfx.film()
+    names := [for s in &every => s.name.clone()]
+    let mut beats: List[(string, i64, f64)] = []
     for i in 0..voices.len():
         let ids: List[string] = [for s in all_ids[i].clone() => s.id]
-        for (clip, t) in sfx.place(&story_hits, &voices[i], &ids, offsets[i], &story):
-            v = v.audio(clip.at(t))
-            at.push(t.seconds())
-    if at.len() != story_hits.len():
-        panic("placed ${at.len()} of ${story_hits.len()} sound effects")
-    sfx.spaced("film", &at, sfx.MIN)
+        from := (offsets[i] - lead(i)).seconds() * 1000.0
+        beats.extend(sfx.beats(&visits(i, voices[i].clone(), ids, i == 0), &names, from))
+    for (clip, t) in sfx.on_beats(&cues, &beats, &story):
+        v = v.audio(clip.at(t))
     v
 
 fn build!() -> Result[List[Video], PrepareError] $ Preparing:

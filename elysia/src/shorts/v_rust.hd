@@ -5,7 +5,7 @@
 ## cover. Numbers as in the film's 3.5 (TechEmpower Round 23, JSON
 ## serialization, requests per second).
 
-use pkg.sfx.Hit
+use pkg.sfx.{cue, soft}
 use dep.nippo.{Child, Color, Drawing, Frame, Outline, Point, Still, blur, circle, ellipse, glow, group, hex, linear, path, radial, rect, rounded_rect, stroke}
 use pkg.hook.Art
 use pkg.stage.look.{MONO, SANS, Icon, badge, body, card, chip, chip_c, chip_h, chip_w, clamp01, dashed, ease, gold, hair, icon_at, ink, lerp, lilac, line, mint, muted, red, rose, settle, shadow, solid, text_at, text_c}
@@ -63,16 +63,18 @@ pub fn def() -> Def:
         ],
         answer: ("el-030+2", "axum"),
         sfx: [
-            # the "?" mask shatters: it is Elysia
-            Hit { unit: "el-025", word: "elysias", sound: "shatter", gain: 0.0, shift: 100 },
-            # the real chart: its bars grow
-            Hit { unit: "el-029", word: "actual", sound: "rise", gain: 0.0, shift: 300 },
-            # Elysia beats Rocket
-            Hit { unit: "el-029+2", word: "rocket", sound: "ding", gain: 0.0, shift: 300 },
-            # the runtimes appear
-            Hit { unit: "el-029+3", word: "node", sound: "pop", gain: 0.0, shift: 200 },
-            # the cover lifts off Axum's bar
-            Hit { unit: "el-029+4", word: "axum", sound: "reveal", gain: 0.0, shift: 100 },
+            cue("rust: the claim", 0, "pop", [0], "a masked ? contender"),
+            cue("rust: the claim", 0, "rise", [0], "its gold bar surges out"),
+            cue("rust: the claim", 4, "whoosh", [250], "the gold bar races off the track"),
+            soft("rust: the claim", 4, "boom_fall", [600], "Rust's tile is knocked off"),
+            soft("rust: the claim", 5, "crack", [0], "cracks spread over the mask"),
+            cue("rust: the claim", 7, "shatter", [0], "the mask shatters: it is Elysia"),
+            cue("rust: the claim", 8, "stamp", [1000], "citation needed?"),
+            cue("rust: the honest chart", 1, "rise", [110], "the real chart: its bars grow"),
+            cue("rust: the honest chart", 5, "ok", [300], "Echo and Spring beaten"),
+            cue("rust: the honest chart", 15, "ok", [250], "Rocket: beaten ✓"),
+            cue("rust: the honest chart", 16, "reveal", [0], "the cover lifts off Axum's bar"),
+            cue("rust: the honest chart", 18, "buzz", [250], "Axum: not beaten ✗"),
         ],
         breaks: ["elysias"],
     }

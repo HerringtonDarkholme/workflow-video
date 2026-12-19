@@ -1,0 +1,213 @@
+## The film's YouTube thumbnails: three honest takes for YouTube's title and
+## thumbnail test, each one tension the video pays off, in a few big words.
+##
+##     hd run --release -- still thumb_weeb --at 0 --out release/thumbnails/weeb.png
+##
+## - weeb:     "WEEB?" with its second E falling out (WEB), over the painted
+##             valley, Elysia chan beside it. The cold open's question.
+## - rust:     "BEATS RUST?" over Rust's bar and Elysia's, whose dashed hype
+##             runs past it to a "?". Act 3's question; the video answers it
+##             (yes for Rocket, no for Axum).
+## - promises: "3 PROMISES, 2 ASTERISKS" over the blossom branch, the
+##             video's verdict.
+##
+## - guess:    (the default) a guess-who silhouette of Elysia's logo on a
+##             burst of rays, and "BEATS RUST?". The title asks the rest:
+##             "A JS weeb framework beats Rust?"
+##
+## Drawn at 1920 x 1080; scripts/thumbnails.sh exports them at 1280 x 720 and
+## a phone-size proof. Nothing essential sits in the bottom-right corner,
+## where YouTube puts the video's length.
+
+use dep.nippo.{
+    Child,
+    Color,
+    Drawing,
+    Outline,
+    Point,
+    PrepareError,
+    Preparing,
+    Project,
+    Rate,
+    Still,
+    Target,
+    Video,
+    blur,
+    ellipse,
+    group,
+    hex,
+    ms,
+    path,
+    prepare_image,
+    rect,
+    stroke,
+}
+use pkg.sketch.logos
+use pkg.sketch.logos.Logos
+use pkg.stage.look.{H, SANS, W, backdrop, dotted, fonts, gold, ink, lilac, line, rose, solid, star, text_at, width_of}
+use pkg.stage.parts
+use pkg.stage.parts.Parts
+use pkg.stage.field
+use pkg.stage.field.Field
+use pkg.stage.kit.promises
+use pkg.hook.{Art, load_art}
+
+## Thumbnail type: the heaviest Figtree.
+let HEAVY: f64 = 900.0
+
+## `words` with its left edge at `x` and its middle at `cy`, filled with
+## `fill` and edged in `edge` `w` px wide, over a soft drop shadow: it reads
+## over any picture, even at phone size.
+fn headline(words: string, x: f64, cy: f64, size: f64, fill: Color, edge: Color, w: f64 = 10.0) -> Child $ Drawing:
+    group:
+        text_at(words.clone(), x + 6.0, cy + 18.0, size=size, weight=HEAVY, font=SANS, color=edge.fade(0.45)).look(blur(16.0))
+        for i in 0..16:
+            a := f64(i) / 16.0 * 6.2832
+            text_at(words.clone(), x + w * a.cos(), cy + w * a.sin(), size=size, weight=HEAVY, font=SANS, color=edge)
+        text_at(words, x, cy, size=size, weight=HEAVY, font=SANS, color=fill)
+
+## The width `headline` takes.
+fn headline_w(words: string, size: f64) -> f64:
+    width_of(words, size, font=SANS, weight=HEAVY)
+
+fn navy() -> Color:
+    hex("#1E1838")
+
+## A: "WEEB?", its second E coming loose, over the painted valley.
+fn weeb(f: *Field, l: *Logos, a: *Art) -> Child $ Drawing:
+    size := 330.0
+    x := 96.0
+    cy := 540.0
+    we := headline_w("WE", size)
+    e := headline_w("E", size)
+    group:
+        field.field(&*f, false)
+        # shade under the words, so white type holds on the bright field
+        path(ellipse(660.0, 620.0, 840.0, 430.0), solid(navy().fade(0.42))).look(blur(120.0))
+        (*l.wordmark).draw(width=440.0).translate(110.0, 40.0)
+        headline("WE", x, cy, size, Color::white(), navy())
+        # the second E tips out of line: drop it and WEEB is WEB
+        headline("E", 0.0, 0.0, size, rose(), navy()).rotate(0.26).translate(x + we + 6.0, cy - 14.0)
+        headline("B?", x + we + e + 58.0, cy, size, Color::white(), navy())
+        headline("or WEB?", x + 10.0, cy + 320.0, 150.0, hex("#FFE9A8"), navy(), w=8.0)
+        (*a.stand).draw(height=1060.0).translate(1420.0, 60.0)
+
+## B: "BEATS RUST?" over two bars: Elysia's solid bar stops short of
+## Rust's, and only its dashed hype runs past.
+fn rust(p: *Parts, l: *Logos) -> Child $ Drawing:
+    left := 110.0
+    bar_x := 330.0
+    group:
+        backdrop()
+        headline("BEATS", left, 200.0, 230.0, ink(), Color::white(), w=6.0)
+        headline("RUST?", left + headline_w("BEATS ", 230.0), 200.0, 230.0, hex("#C2410C"), Color::white(), w=6.0)
+        # Rust's bar
+        (*l.rust).draw(width=170.0).translate(left, 450.0)
+        rect(bar_x, 470.0, 900.0, 130.0, hex("#B9B2CC"), radius=65.0)
+        text_at("Rust", bar_x + 48.0, 535.0, size=84.0, weight=800.0, font=SANS, color=Color::white())
+        # Elysia's: solid a little short, then the hype, dashed, running past
+        (*l.elysia).draw(width=170.0).translate(left, 730.0)
+        for i in 0..5:
+            rect(bar_x + 840.0 + f64(i) * 74.0, 750.0, 44.0, 130.0, gold().fade(0.75 - 0.11 * f64(i)), radius=22.0)
+        rect(bar_x, 750.0, 820.0, 130.0, gold(), radius=65.0)
+        text_at("Elysia", bar_x + 48.0, 815.0, size=84.0, weight=800.0, font=SANS, color=navy())
+        p.miku.at(1690.0, 650.0, 330.0)
+
+## C: "3 PROMISES, 2 ASTERISKS" over the branch, two blooms starred.
+fn verdict(p: *Parts, l: *Logos) -> Child $ Drawing:
+    left := 110.0
+    group:
+        backdrop()
+        (*l.wordmark).draw(width=380.0).translate(1460.0, 30.0)
+        headline("3 PROMISES", left, 190.0, 200.0, ink(), Color::white(), w=6.0)
+        headline("2 ASTERISKS", left, 400.0, 200.0, hex("#B7791F"), Color::white(), w=6.0)
+        headline("*", left + headline_w("2 ASTERISKS ", 200.0) - 30.0, 380.0, 220.0, gold(), Color::white(), w=6.0)
+        promises(p, 150.0, 520.0, [1.0, 1.0, 1.0], stars=[false, true, true], k=1.45)
+
+## G: who's that framework? Elysia's logo, the fox in a circle, as one navy
+## silhouette inside the docs' ring (solid above, dotted below, a sparkle at
+## top and bottom), on a burst of pastel rays, and "BEATS RUST?" beside it.
+## Everything that matters sits in the middle 4:3 (x 240 to 1680), which
+## YouTube's 4:3 surfaces keep.
+fn guess(logo: *Still) -> Child $ Drawing:
+    cx := 640.0
+    cy := 560.0
+    rays := 22
+    reach := 2600.0
+    size := 640.0
+    # the disc in the silhouette png: centre (760, 820), radius 700, of 1520
+    s := size / 1520.0
+    dx := cx
+    dy := cy + (820.0 - 760.0) * s
+    ring := 700.0 * s * 1.24
+    group:
+        rect(0.0, 0.0, W, H, hex("#B9A6EE"))
+        for i in 0..rays:
+            if i % 2 == 0:
+                a0 := f64(i) / f64(rays) * 6.2832 + 0.05
+                a1 := f64(i + 1) / f64(rays) * 6.2832 + 0.05
+                path(
+                    Outline {}.move_to(dx, dy).line_to(dx + reach * a0.cos(), dy + reach * a0.sin()).line_to(dx + reach * a1.cos(), dy + reach * a1.sin()).close(),
+                    solid(hex("#D3C6F7")),
+                )
+        # light at the middle, fading out to the rays
+        path(ellipse(dx, dy, 620.0, 620.0), solid(hex("#FBE7F3").fade(0.55))).look(blur(160.0))
+        path(ellipse(dx, dy, 380.0, 380.0), solid(Color::white().fade(0.8))).look(blur(120.0))
+        # the docs' ring: solid over the top, dotted under, a sparkle at each end
+        stroke(arc(dx, dy, ring, 3.1416, 6.2832), line(4.0), solid(hex("#8E7FB8")))
+        stroke(arc(dx, dy, ring, 0.0, 3.1416), dotted(6.0), solid(hex("#8E7FB8")))
+        star(dx, dy - ring, 36.0, hex("#8E7FB8"))
+        star(dx, dy + ring, 36.0, hex("#8E7FB8"))
+        # a shadow under the silhouette, then the logo itself
+        (*logo).draw(width=size).opacity(0.35).look(blur(30.0)).translate(cx - size / 2.0 + 16.0, cy - size / 2.0 + 26.0)
+        (*logo).draw(width=size).translate(cx - size / 2.0, cy - size / 2.0)
+        right := 1660.0
+        headline("BEATS", right - headline_w("BEATS", 215.0), 410.0, 215.0, navy(), Color::white(), w=8.0)
+        headline("RUST?", right - headline_w("RUST?", 215.0), 640.0, 215.0, hex("#D9480F"), Color::white(), w=8.0)
+
+## An arc of radius `r` about (x, y), from angle `a0` to `a1` (radians, clockwise
+## from the right), as short straight segments.
+fn arc(x: f64, y: f64, r: f64, a0: f64, a1: f64) -> Outline:
+    let mut o = Outline {}.move_to(x + r * a0.cos(), y + r * a0.sin())
+    for i in 1..65:
+        a := a0 + (a1 - a0) * f64(i) / 64.0
+        o = o.line_to(x + r * a.cos(), y + r * a.sin())
+    o
+
+fn video(images: List[Still]) -> Video:
+    Video::new(Target::landscape_1080p(), Rate::new(30, 1), ms(1000), hex("#FCFBFD"), fonts()).images(images)
+
+fn build_weeb!() -> Result[List[Video], PrepareError] $ Preparing:
+    l := box(logos.load!()?)
+    f := box(field.load!()?)
+    a := load_art!(l)?
+    let mut images = (*f).all()
+    images.extend((*l).all())
+    images.extend((*a).all())
+    .Ok([video(images).scene(fn(): weeb(f, l, a))])
+
+fn build_rust!() -> Result[List[Video], PrepareError] $ Preparing:
+    l := box(logos.load!()?)
+    p := box(parts.load!()?)
+    let mut images = (*p).all()
+    images.extend((*l).all())
+    .Ok([video(images).scene(fn(): rust(p, l))])
+
+fn build_verdict!() -> Result[List[Video], PrepareError] $ Preparing:
+    l := box(logos.load!()?)
+    p := box(parts.load!()?)
+    let mut images = (*p).all()
+    images.extend((*l).all())
+    .Ok([video(images).scene(fn(): verdict(p, l))])
+
+fn build_guess!() -> Result[List[Video], PrepareError] $ Preparing:
+    logo := box(prepare_image!("assets/logos/elysia-silhouette.png")?)
+    .Ok([video([(*logo).clone()]).scene(fn(): guess(logo))])
+
+pub fn projects() -> List[Project]:
+    [
+        Project { name: "thumb_guess", about: "Thumbnail G (default): who's that framework? BEATS RUST?", build: build_guess, fonts: fonts() },
+        Project { name: "thumb_weeb", about: "Thumbnail A: WEEB? (the cold open's question)", build: build_weeb, fonts: fonts() },
+        Project { name: "thumb_rust", about: "Thumbnail B: BEATS RUST? (act 3's question)", build: build_rust, fonts: fonts() },
+        Project { name: "thumb_promises", about: "Thumbnail C: 3 promises, 2 asterisks (the verdict)", build: build_verdict, fonts: fonts() },
+    ]

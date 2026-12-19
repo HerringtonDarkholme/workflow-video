@@ -1,0 +1,80 @@
+## Write the upload files from the recordings, with the film's timing:
+##
+##     hd run package
+##
+##   release/elysia.srt      subtitles, from the aligned words
+##   release/chapters.txt    YouTube chapters, one line each
+##
+## The chapters start where their first unit's voice starts, so they move
+## with the recordings. Each is named after the viewer's question there.
+## YouTube wants the first at 0:00 and none shorter than 10 s.
+##
+## The captions bleep what the audio bleeps (scripts/censor.py): the
+## Honkai line reads "Mi-[bleep] Honkai [bleep]", as it sounds.
+
+use std.fs.write_text
+use std.path.Path
+use pkg.tools
+use dep.channel.tools.release
+
+CHAPTERS := [
+    ("el-001", "Serious framework, or weeb framework?"),
+    ("el-006", "Three promises, one tiny store"),
+    ("el-008", "Promise 1: is it nice to write?"),
+    ("el-012", "One request's lifecycle, and hooks"),
+    ("el-014", "derive, and the bad actor"),
+    ("el-015", "Plugins and their scope"),
+    ("el-016", "Macros: a check for some routes"),
+    ("el-017", "Hook, macro or plugin?"),
+    ("el-018", "Promise 2: is it type-safe, end to end?"),
+    ("el-021", "Eden: the server's types on the client"),
+    ("el-022", "Errors are typed too"),
+    ("el-024", "What the types can't see"),
+    ("el-025", "Promise 3: does it really beat Rust?"),
+    ("el-026", "Why it's fast: it reads your code"),
+    ("el-028", "When the function is built"),
+    ("el-029", "The honest chart"),
+    ("el-030", "Fast, with costs"),
+    ("el-031", "The verdict"),
+]
+
+# What the audio bleeps, and how the captions show it.
+BLEEPS := [("miHoYo's", "Mi-[bleep]"), ("Impact.", "[bleep].")]
+
+fn stamp(seconds: f64) -> string:
+    whole := u64(seconds)
+    if whole >= 3600:
+        "${whole / 3600}:${whole / 60 % 60:02}:${whole % 60:02}"
+    else:
+        "${whole / 60}:${whole % 60:02}"
+
+timeline := tools.read_timeline!().expect("the manuscript and its recordings")
+
+let srt = release.srt(&release.subtitles(&timeline))
+for (said, shown) in BLEEPS.clone():
+    if !srt.contains(said.clone()):
+        panic("the captions don't say ${said}: check BLEEPS against scripts/censor.py")
+    srt = srt.replace(said, shown)
+write_text!(Path("release/elysia.srt"), srt).expect("subtitles written")
+
+let mut starts: List[f64] = []
+for (id, _) in CHAPTERS.clone():
+    let mut found = -1.0
+    for chapter in &timeline.chapters:
+        for unit in &chapter.units:
+            if unit.id == id:
+                # a chapter that opens on this unit starts with its lead-in
+                found = if chapter.units[0].id == id: chapter.start else: unit.start
+    if found < 0.0:
+        panic("chapter at ${id}: no such unit in the manuscript")
+    starts.push(found)
+starts[0] = 0.0
+let mut lines: List[string] = []
+for i in 0..CHAPTERS.len():
+    end := if i + 1 < starts.len(): starts[i + 1] else: timeline.length()
+    if end - starts[i] < 10.0:
+        panic("chapter \"${CHAPTERS[i]._1}\" is ${end - starts[i]:.1} s: YouTube needs 10 s")
+    lines.push("${stamp(starts[i])} ${CHAPTERS[i]._1}")
+write_text!(Path("release/chapters.txt"), lines.join("\n") + "\n").expect("chapters written")
+println(lines.join("\n"))
+println("${timeline.length():.2} s")
