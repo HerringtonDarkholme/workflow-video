@@ -1,0 +1,511 @@
+## Short: Elysia is ergonomic (just return values).
+##
+## The hook shows a whole server with four empty dashed slots under it and
+## a lens that searches the code: something is missing. The body builds
+## the first route (the port, the request, method/path/handler), returned
+## values coming back as text or JSON, and a returned 409. The payoff fills
+## the slots with the boilerplate you'd write elsewhere, strikes it and
+## lets it dissolve, leaving the clean code.
+##
+## Shared elements: "code" (the code card, every scene), "port" (the
+## archway, scenes 1 to 3), "slots" (the empty slots, scenes 0 and 4 are
+## not neighbours, so they simply return).
+
+use pkg.sfx.Hit
+use dep.nippo.{Child, Color, Drawing, Frame, Outline, Point, blur, circle, ellipse, glow, group, hex, linear, path, rect, rounded_rect, stroke}
+use pkg.hook.Art
+use pkg.stage.look.{
+    MONO,
+    badge,
+    bar,
+    body,
+    card,
+    chip,
+    chip_c,
+    chip_h,
+    chip_w,
+    clamp01,
+    cx,
+    dashed,
+    ease,
+    gold,
+    gold_soft,
+    hair,
+    ink,
+    lerp,
+    lilac,
+    line,
+    ly,
+    mark,
+    mint,
+    muted,
+    out,
+    red,
+    rose,
+    solid,
+    src,
+    star,
+    text_c,
+    typed,
+}
+use pkg.stage.kit.{ERR, RES, along, archway, slip, slip_h, slip_w, terminal, trail}
+use pkg.stage.sc.{Area, Sc, Scene, area}
+use pkg.stage.parts.Parts
+use pkg.sketch.logos.Logos
+use super.common.outro
+use super.frame.{CODE, LABEL, LEFT, RIGHT}
+use super.reel.Def
+
+pub fn def() -> Def:
+    Def {
+        name: "short_ergonomic",
+        about: "Short: Elysia is ergonomic (just return values)",
+        kicker: "ELYSIA 2 · PROMISE 1 OF 3",
+        title: ["Where did the", "boilerplate go?"],
+        shots: [
+            ("hk-ergo", "", 0, 0, 0),
+            ("hk-ergo", "elysia", 0, 0, 1),
+            ("hk-ergo", "server", 0, 0, 2),
+            ("hk-ergo", "complete", 0, 0, 3),
+            ("hk-ergo", "missing", 0, 0, 4),
+            ("hk-ergo", "spot", 0, 0, 5),
+            ("el-008", "", 0, 1, 0),
+            ("el-008", "listen", 0, 1, 1),
+            ("el-008", "request", 0, 1, 2),
+            ("el-008", "method", 0, 1, 3),
+            ("el-008", "path", 0, 1, 4),
+            ("el-008", "function", 0, 1, 5),
+            ("el-008", "route", 0, 1, 6),
+            ("el-008", "whatever", 0, 1, 7),
+            ("el-009", "", 0, 2, 0),
+            ("el-009", "setting", 0, 2, 1),
+            ("el-009", "string", 0, 2, 2),
+            ("el-009", "object", 0, 2, 3),
+            ("el-009", "values", 0, 2, 4),
+            ("el-009", "figures", 0, 2, 5),
+            ("el-011", "", 0, 3, 0),
+            ("el-011", "body", 0, 3, 1),
+            ("el-011", "stock", 0, 3, 2),
+            ("el-011", "throw", 0, 3, 3),
+            ("el-011", "return", 0, 3, 4),
+            ("el-011", "status", 0, 3, 5),
+            ("el-011", "four", 0, 3, 6),
+            ("el-011", "returned", 0, 3, 7),
+            ("el-011", "back", 0, 3, 8),
+            ("er-payoff", "", 0, 4, 0),
+            ("er-payoff", "boilerplate", 0, 4, 1),
+            ("er-payoff", "return", 0, 4, 2),
+            ("outro", "", 0, 5, 0),
+            ("outro", "channel", 0, 5, 1),
+        ],
+        answer: ("er-payoff", "boilerplate"),
+        sfx: [
+            # the wordmark is up from the first frame
+            Hit { unit: "hk-ergo", word: "", sound: "sparkle", gain: 0.0, shift: -250 },
+            # curl sends a slip through the port to the route
+            Hit { unit: "el-008", word: "request", sound: "whoosh", gain: 0.0, shift: 200 },
+            # the res.send line is struck out
+            Hit { unit: "el-009", word: "no", sound: "poof", gain: 0.0, shift: 0 },
+            # `products` comes back as JSON
+            Hit { unit: "el-009", word: "object", sound: "ding", gain: 0.0, shift: 700 },
+            # the stamp presses "409 Out of stock"
+            Hit { unit: "el-011", word: "four", sound: "stamp", gain: 0.0, shift: 600 },
+            # the struck boilerplate dissolves
+            Hit { unit: "er-payoff", word: "return", sound: "poof", gain: 0.0, shift: 300 },
+        ],
+    }
+
+## The scenes, in the order the shots name them.
+pub fn scenes(art: *Art) -> List[Scene]:
+    [hook(), first_route(), return_values(), status_post(), payoff(), outro()]
+
+# ---------------------------------------------------------------- layout
+
+# The server, scenes 0 to 2 and 4: six lines at 40 px.
+SERVER := """import { Elysia } from 'elysia'
+
+new Elysia()
+  .get('/', () => 'Hi from the store')
+  .get('/products', () => products)
+  .listen(3000)"""
+
+# The POST that returns its error, scene 3.
+STATUS := """.post('/cart', ({ body, status }) => {
+  if (!inStock(body.id))
+    return status(409, 'Out of stock')
+  return addToCart(body)
+})"""
+
+let CARD_Y: f64 = 500.0
+## The code's left inset inside the card (38 columns at 40 px fit).
+let INSET: f64 = 26.0
+let SMALL: f64 = 30.0
+
+fn card_h(n: i64) -> f64:
+    f64(n) * CODE * 1.5 + 60.0
+
+fn code_area(n: i64) -> Area:
+    area(LEFT, CARD_Y, RIGHT - LEFT, card_h(n))
+
+## Where the code's first line starts.
+fn x0() -> f64:
+    LEFT + INSET
+
+fn top() -> f64:
+    CARD_Y + 30.0
+
+## Text that changes inside a shared element leaves in the first half of
+## the transition and arrives in the second.
+fn swap(sc: &Sc) -> f64 $ Frame:
+    clamp01(2.0 * sc.entering() - 1.0) * clamp01(1.0 - 2.0 * sc.leaving())
+
+# The Elysia seal on the server card: the fox mark in a raised disc,
+# top right, clear of the code.
+let SEAL_X: f64 = 950.0
+let SEAL_Y: f64 = 580.0
+let SEAL_R: f64 = 54.0
+
+## The code card: `n` lines of `source`, typed in to `t`, the code
+## swapping when `swapping`. The server's card wears the Elysia seal.
+fn code(sc: &Sc, source: string, n: i64, t: f64 = 1.0, swapping: bool = false) -> Child $ Drawing:
+    k := if swapping: swap(sc) else: 1.0
+    sc.el("code", code_area(n), code_card(sc.l, source, n, t, k, if n == 6: 1.0 else: 0.0))
+
+fn code_card(l: *Logos, source: string, n: i64, t: f64, k: f64, sealed: f64, stamp: f64 = 1.0) -> Child $ Drawing:
+    group:
+        card(LEFT, CARD_Y, RIGHT - LEFT, card_h(n))
+        src(x0(), top(), typed(source, t), size=CODE).opacity(k)
+        if sealed > 0.0:
+            seal(l, SEAL_X, SEAL_Y, stamp, sealed)
+
+## The seal's disc: the fox mark in a raised white disc of radius r.
+fn disc(l: *Logos, x: f64, y: f64, r: f64) -> Child $ Drawing:
+    group:
+        circle(x, y + 5.0, r, hex("#4B3F7A").fade(0.16)).look(blur(8.0))
+        path(ellipse(x, y, r, r), linear(0.0, y - r, 0.0, y + r, [Color::white(), hex("#F3EEFB")]))
+        stroke(ellipse(x, y, r, r), line(2.0), solid(rose().mix(hair(), 0.45)))
+        stroke(ellipse(x, y, r - 6.0, r - 6.0), line(1.2), solid(lilac().fade(0.5)))
+        (*l).elysia.draw(width=r * 1.5).translate(x - r * 0.75, y - r * 0.75)
+
+## The seal at (x, y): `stamp` 0 → 1 presses it on (it drops from 1.7×
+## with a ring burst and a glint).
+fn seal(l: *Logos, x: f64, y: f64, stamp: f64, amount: f64) -> Child $ Drawing:
+    s := clamp01(stamp)
+    k := lerp(1.7, 1.0, out(s))
+    r := SEAL_R
+    ring := clamp01((s - 0.55) / 0.45)
+    group:
+        disc(l, x, y, r).scale(k, about=.Some(Point { x, y })).opacity(clamp01(s * 3.0) * amount)
+        if ring > 0.0 && ring < 1.0:
+            stroke(ellipse(x, y, r + 70.0 * out(ring), r + 70.0 * out(ring)), line(3.0), solid(rose().fade(0.55 * (1.0 - ring))))
+            star(x + r * 0.9 + 26.0 * out(ring), y - r * 0.9 - 26.0 * out(ring), 14.0 * (1.0 - ring) + 4.0, gold().fade(1.0 - ring))
+            star(x - r - 30.0 * out(ring), y + r * 0.3, 10.0 * (1.0 - ring) + 3.0, lilac().fade(1.0 - ring))
+
+## A highlight on line `i`, columns `c` to `c + len`.
+fn hi(i: i64, c: i64, len: i64, color: Color, amount: f64) -> Child $ Drawing:
+    mark(x0(), top(), CODE, i, c, len, color, amount)
+
+## The port: the archway, bottom left, with ":3000" at its foot.
+let PORT_X: f64 = 170.0
+let PORT_FOOT: f64 = 1262.0
+let PORT_H: f64 = 250.0
+
+fn port_area() -> Area:
+    w := PORT_H * 745.0 / 1110.0
+    area(PORT_X - w / 2.0, PORT_FOOT - PORT_H, w, PORT_H)
+
+fn door() -> (f64, f64):
+    (PORT_X, PORT_FOOT - PORT_H * 0.4)
+
+fn port(sc: &Sc, lit: f64, amount: f64) -> Child $ Drawing:
+    sc.el("port", port_area(), port_art(sc.p, lit, amount))
+
+fn port_art(p: *Parts, lit: f64, amount: f64) -> Child $ Drawing:
+    group:
+        archway(p, PORT_X, PORT_FOOT, PORT_H, lit=lit, amount=amount)
+        chip_c(PORT_X, PORT_FOOT + 40.0, ":3000", color=gold().mix(ink(), 0.3), size=LABEL, font=MONO, weight=700.0, amount=amount)
+
+## A gentle pulse, 0 → 1 → 0, over `len` ms from beat n.
+fn pulse(sc: &Sc, n: i64, d: f64 = 0.0, len: f64 = 900.0) -> f64 $ Frame:
+    (3.14159 * sc.lin(n, d=d, len=len)).sin()
+
+# ---------------------------------------------------------------- the slots
+
+## The four empty slots under the code, where the boilerplate would go.
+let SLOT_X: f64 = 100.0
+let SLOT_W: f64 = 800.0
+let SLOT_H: f64 = 74.0
+
+fn slot_y(i: i64) -> f64:
+    950.0 + f64(i) * 92.0
+
+## An empty slot: a recessed dashed well with a "?" badge, `amount` in,
+## breathing with `glow_k`.
+fn slot(i: i64, amount: f64, glow_k: f64) -> Child $ Drawing:
+    y := slot_y(i)
+    shown := group:
+        path(rounded_rect(SLOT_X, y, SLOT_W, SLOT_H, radius=16.0), linear(0.0, y, 0.0, y + SLOT_H, [hex("#F1EEF8").fade(0.85), hex("#FBFAFE").fade(0.6)]))
+        stroke(rounded_rect(SLOT_X, y, SLOT_W, SLOT_H, radius=16.0), dashed(2.0, on=9.0, off=7.0), solid(lilac().mix(hair(), 0.3).fade(0.6 + 0.4 * glow_k)))
+        badge(SLOT_X + 46.0, y + SLOT_H / 2.0, "?", color=rose(), r=20.0)
+    shown.translate(0.0, 16.0 * (1.0 - out(amount))).opacity(amount)
+
+## The magnifying lens at (x, y): a glass disc with a rim and a handle.
+fn lens(x: f64, y: f64, amount: f64) -> Child $ Drawing:
+    r := 84.0
+    hx := x + r * 0.72
+    hy := y + r * 0.72
+    shown := group:
+        circle(x, y + 8.0, r, hex("#4B3F7A").fade(0.12)).look(blur(12.0))
+        stroke(Outline {}.move_to(hx, hy).line_to(hx + 70.0, hy + 70.0), line(18.0), solid(hex("#6E6488")))
+        stroke(Outline {}.move_to(hx + 4.0, hy + 4.0).line_to(hx + 66.0, hy + 66.0), line(6.0), solid(Color::white().fade(0.25)))
+        path(ellipse(x, y, r, r), linear(x - r, y - r, x + r, y + r, [Color::white().fade(0.30), lilac().fade(0.10), Color::white().fade(0.05)]))
+        stroke(ellipse(x, y, r, r), line(7.0), solid(hex("#8A80A6")))
+        stroke(ellipse(x, y, r - 7.0, r - 7.0), line(1.6), solid(Color::white().fade(0.8)))
+        stroke(Outline {}.move_to(x - r * 0.55, y - r * 0.2).quad_to(x - r * 0.5, y - r * 0.55, x - r * 0.15, y - r * 0.6), line(5.0), solid(Color::white().fade(0.7)))
+    shown.opacity(amount)
+
+# ---------------------------------------------------------------- 0 the hook
+
+## A damped spring, 0 → 1 with a bounce past 1 (x in 0 → 1).
+fn spring(x: f64) -> f64:
+    if x <= 0.0:
+        0.0
+    else if x >= 1.0:
+        1.0
+    else:
+        1.0 - (-7.0 * x).exp() * (9.0 * x).cos()
+
+## Beats (hk-ergo): 0 frame 0 already shows the Elysia wordmark, big,
+## zooming in, with glints; 1 "elysia" it flashes, stars burst; 2 "server"
+## the wordmark flies onto the card as its seal while the server card slams
+## down with a bounce and the code types in fast; 3 "complete" a mint
+## "complete" chip pops on the card's corner; 4 "missing" four empty slots
+## pop open under it, shaking and glowing, each with a "?"; 5 "spot" a lens
+## sweeps the code.
+fn hook() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        t := sc.t()
+        # the wordmark: big from frame 0, zooming in, then onto the seal
+        zoom := out(clamp01(t / 520.0))
+        flash := pulse(&sc, 1, len=650.0)
+        fly := ease(sc.lin(2, len=600.0))
+        ww := lerp(lerp(900.0, 760.0, zoom), 150.0, fly) * (1.0 + 0.05 * flash)
+        wcx := lerp(540.0, SEAL_X, fly)
+        wcy := lerp(760.0, SEAL_Y, fly)
+        wh := ww * 891.0 / 1600.0
+        word_a := 1.0 - clamp01((fly - 0.7) / 0.3)
+        # the card slams down
+        drop := sc.lin(2, d=80.0, len=900.0)
+        fall := 760.0 * (1.0 - spring(drop))
+        stamp := sc.lin(2, d=520.0, len=520.0)
+        # the slots pop, shake and glow on "missing"
+        miss := sc.since(4)
+        shake := if sc.on(4): 9.0 * (miss / 28.0).sin() * clamp01(1.0 - miss / 700.0) else: 0.0
+        seek := sc.lin(5, len=1500.0)
+        lx := 260.0 + 520.0 * (seek * 6.0).sin().abs()
+        ly_ := lerp(590.0, 880.0, ease(seek))
+        group:
+            # a soft aurora glow behind the wordmark
+            path(ellipse(540.0, 760.0, 470.0, 300.0), solid(lilac().fade(0.16 * word_a * (1.0 - fly)))).look(blur(60.0))
+            sc.el("code", code_area(6), code_card(sc.l, SERVER, 6, sc.b(2, d=380.0, len=650.0), 1.0, 1.0, stamp=stamp).translate(shake * 0.4, -fall).opacity(clamp01(drop * 6.0)))
+            (*sc.l).wordmark.draw(width=ww).translate(wcx - ww / 2.0, wcy - wh / 2.0).opacity(word_a)
+            for i in 0..5:
+                a := (f64(i) * 1.257 + t / 900.0)
+                gx := 540.0 + (430.0 + 30.0 * f64(i % 2)) * a.cos()
+                gy := 760.0 + 250.0 * a.sin()
+                tw := 0.5 + 0.5 * (t / 260.0 + f64(i) * 1.7).sin()
+                star(gx, gy, (9.0 + 16.0 * flash) * (0.5 + 0.5 * tw), (if i % 2 == 0: gold() else: lilac()).fade((0.4 + 0.6 * tw) * (1.0 - fly)))
+            done_chip(sc.b(3, len=420.0), pulse(&sc, 3, len=500.0))
+            for i in 0..4:
+                k := spring(sc.lin(4, d=f64(i) * 90.0, len=650.0))
+                pop_slot(i, k, shake * (if i % 2 == 0: 1.0 else: -1.0), pulse(&sc, 4, d=f64(i) * 90.0, len=900.0), 0.5 + 0.5 * (t / 380.0 + f64(i)).sin())
+            lens(lx, ly_, sc.b(5, len=300.0))
+    Scene { name: "short 1 hook", anchors: [("code", code_area(6))], draw }
+
+## "complete": a mint chip that pops onto the card's bottom right corner.
+fn done_chip(amount: f64, pop: f64) -> Child $ Drawing:
+    w := chip_w("complete", LABEL, icon=.Check)
+    x := RIGHT - w - 36.0
+    y := CARD_Y + card_h(6) - chip_h(LABEL) / 2.0
+    k := lerp(0.6, 1.0, spring(amount)) + 0.06 * pop
+    chip(x, y, "complete", color=mint().mix(ink(), 0.15), size=LABEL, icon=.Check, amount=clamp01(amount * 3.0)).scale(k, about=.Some(Point { x: x + w / 2.0, y: y + chip_h(LABEL) / 2.0 }))
+
+## A slot popping open: `k` its spring (scaling up from its centre),
+## `dx` its shake, `flare` a rose glow as it opens, `breath` its idle glow.
+fn pop_slot(i: i64, k: f64, dx: f64, flare: f64, breath: f64) -> Child $ Drawing:
+    y := slot_y(i)
+    cx_ := SLOT_X + SLOT_W / 2.0
+    cy_ := y + SLOT_H / 2.0
+    shown := group:
+        rect(SLOT_X - 6.0, y - 6.0, SLOT_W + 12.0, SLOT_H + 12.0, rose().fade(0.22 * flare + 0.06 * breath), radius=20.0).look(blur(16.0))
+        slot(i, 1.0, breath)
+    shown.scale(lerp(0.55, 1.0, k), about=.Some(Point { x: cx_, y: cy_ })).translate(dx, 0.0).opacity(clamp01(k * 2.5))
+
+# ---------------------------------------------------------------- 1 the first route
+
+## Beats (el-008): 0 the server; 1 "listen" the last line lights and the
+## port rises with ":3000"; 2 "request" curl's slip goes in by the port to
+## the /products line; 3 "method", 4 "path", 5 "function" light in turn;
+## 6 "route" names them; 7 "whatever" the products come back as a mint
+## slip and print in the terminal.
+fn first_route() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        let (dx, dy) = door()
+        line4 := ly(top(), CODE, 4)
+        tx := 330.0
+        ty := 1012.0
+        go := sc.b(2, len=1400.0)
+        let (gx, gy) = if go < 0.5: along(tx + 300.0, ty + 70.0, dx, dy, 60.0, go * 2.0) else: along(dx, dy, x0() + 200.0, line4 + 20.0, -80.0, go * 2.0 - 1.0)
+        back := sc.b(7, d=250.0, len=1500.0)
+        answer := "[{\"id\":7,\"name\":\"Mug\"}]"
+        rw := slip_w(answer, size=SMALL)
+        let (rx, ry) = if back < 0.5: along(cx(x0(), CODE, 26), line4 + 20.0, dx, dy, 80.0, back * 2.0) else: along(dx, dy, tx + 24.0 + rw / 2.0, ty + 150.0, -40.0, back * 2.0 - 1.0)
+        group:
+            code(&sc, SERVER, 6)
+            hi(5, 2, 13, gold(), sc.b(1) * (1.0 - sc.b(2, len=400.0)))
+            port(&sc, sc.b(1, d=200.0) * (0.55 + 0.45 * (sc.t() / 600.0).sin().abs()), sc.arrive("port", 1, d=150.0))
+            terminal(tx, ty, RIGHT - 80.0 - tx, 176.0, [("$ curl :3000/products", ink()), (if back > 0.97: answer else: "", mint())], size=SMALL).opacity(sc.b(2, d=-350.0, len=450.0))
+            trail(tx + 300.0, ty + 70.0, dx, dy, bend=60.0, t=go * 2.0)
+            slip(gx - slip_w("GET /products", size=SMALL) / 2.0, gy - 34.0, "GET /products", size=SMALL, turn=-0.05 * (1.0 - go), amount=sc.b(2, len=300.0) * (1.0 - sc.b(2, d=1250.0, len=400.0)))
+            circle(x0() + 200.0, line4 + 20.0, 54.0, gold_soft().fade(0.6 * pulse(&sc, 2, d=1250.0, len=700.0))).look(glow(18.0, strength=0.6))
+            hi(4, 3, 3, gold(), sc.b(3))
+            hi(4, 7, 11, gold(), sc.b(4))
+            hi(4, 20, 14, gold(), sc.b(5))
+            names(sc.b(6))
+            slip(rx - rw / 2.0, ry - 34.0, answer, kind=RES, size=SMALL, amount=sc.b(7, len=300.0) * (1.0 - sc.b(7, d=1550.0, len=300.0)))
+    Scene { name: "short 1 el-008 first route", anchors: [("code", code_area(6)), ("port", port_area())], draw }
+
+## "method", "path", "handler": gold chips hanging under the /products
+## line's three parts, just below the card.
+fn names(amount: f64) -> Child $ Drawing:
+    y := CARD_Y + card_h(6) + 14.0
+    words := ["method", "path", "handler"]
+    cols := [4.5, 12.5, 27.0]
+    shown := group:
+        for i in 0..3:
+            px := cx(x0(), CODE, 0) + cols[i] * CODE * 0.6
+            chip_c(px, y + chip_h(LABEL) / 2.0, words[i], color=gold().mix(ink(), 0.3), size=LABEL, font=MONO, amount=ease(clamp01(amount * 1.6 - f64(i) * 0.25)))
+    shown.translate(0.0, 12.0 * (1.0 - amount))
+
+# ---------------------------------------------------------------- 2 return values
+
+## Beats (el-009): 0 "no res dot send" a res.send chip rises and is struck;
+## 1 "setting" so is setHeader; 2 "string" the string return lights and
+## comes out of the port as a text/plain slip; 3 "object" the object
+## return lights and comes out as application/json; 4 "values" both
+## returns glow; 5 "figures" a gold note: the content type, set for you.
+fn return_values() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        let (dx, dy) = door()
+        gone := 1.0 - sc.b(2, len=450.0)
+        a := sc.b(2, d=250.0, len=1100.0)
+        b := sc.b(3, d=250.0, len=1100.0)
+        wa := "'Hi from the store'"
+        wb := "[{\"id\":7,\"name\":\"Mug\"}]"
+        let (ax, ay) = along(dx, dy, 330.0, 1030.0, -40.0, out(a))
+        let (bx, by) = along(dx, dy, 330.0, 1150.0, -20.0, out(b))
+        both := sc.b(4)
+        group:
+            code(&sc, SERVER, 6)
+            port(&sc, 0.35 + 0.65 * (pulse(&sc, 2, d=150.0) + pulse(&sc, 3, d=150.0)), 1.0)
+            struck("res.send(products)", 300.0, 1010.0, sc.b(0, len=900.0), gone)
+            struck("res.setHeader('Content-Type', …)", 300.0, 1100.0, sc.b(1, len=900.0), gone)
+            hi(3, 18, 19, mint(), sc.b(2) * (1.0 - 0.4 * both) + 0.4 * both + 0.3 * pulse(&sc, 4))
+            hi(4, 26, 8, mint(), sc.b(3) * (1.0 - 0.4 * both) + 0.4 * both + 0.3 * pulse(&sc, 4))
+            slip(ax, ay, wa, kind=RES, size=SMALL, amount=sc.b(2, d=200.0, len=300.0))
+            ctype(ax + slip_w(wa, size=SMALL) - 30.0, ay, "text/plain", sc.b(2, d=1100.0, len=400.0))
+            slip(bx, by, wb, kind=RES, size=SMALL, amount=sc.b(3, d=200.0, len=300.0))
+            ctype(bx + slip_w(wb, size=SMALL) - 30.0, by, "application/json", sc.b(3, d=1100.0, len=400.0))
+            chip(330.0, 1262.0 + 10.0 * (1.0 - sc.b(5)), "content type: set for you", color=gold().mix(ink(), 0.3), size=LABEL, icon=.Check, amount=sc.b(5))
+    Scene { name: "short 1 el-009 return values", anchors: [("code", code_area(6)), ("port", port_area())], draw }
+
+## A content-type tab clipped onto a slip's top edge, its right end at x.
+fn ctype(right: f64, y: f64, words: string, amount: f64) -> Child $ Drawing:
+    w := chip_w(words, LABEL, MONO)
+    chip(right - w, y + 12.0 - chip_h(LABEL), words, color=gold().mix(ink(), 0.3), size=LABEL, font=MONO, amount=clamp01(amount))
+
+## Code you'd write elsewhere: a chip that rises in, is struck, and is
+## gone when `stay` falls.
+fn struck(words: string, x: f64, y: f64, amount: f64, stay: f64) -> Child $ Drawing:
+    a := clamp01(amount)
+    chip(x, y + 14.0 * (1.0 - out(a)) - 30.0 * (1.0 - stay), words, color=body(), size=SMALL, font=MONO, weight=500.0, strike=clamp01((a - 0.35) / 0.65), amount=clamp01(a * 2.5) * stay)
+
+# ---------------------------------------------------------------- 3 a returned error
+
+## Beats (el-011): 0 a POST slip comes in from the right and goes in by the
+## port; 1 "body" its body flies up to `body`; 2 "stock" inStock says no;
+## 3 "throw" the throw you'd write is struck; 4 "return" the return line
+## lights red; 5 "status" the status stamp lifts; 6 "four" it stamps a red
+## 409 slip; 7 "returned" the slip heads for the port; 8 "back" it leaves
+## the way the POST came.
+fn status_post() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        let (dx, dy) = door()
+        bob := 4.0 * (sc.t() / 520.0).sin()
+        come := out(sc.b(0, d=300.0, len=1000.0))
+        go := sc.b(0, d=1500.0, len=900.0)
+        post_w := slip_w("POST /cart", extra=["{ id: 99 }"], size=SMALL)
+        let (gx, gy) = along(lerp(1120.0, 470.0, come), 930.0 + bob, dx - post_w / 2.0, dy - 50.0, -30.0, go)
+        fly := out(sc.b(1, len=900.0))
+        bodyx := cx(x0(), CODE, 20)
+        let (px, py) = along(dx, dy, bodyx, ly(top(), CODE, 0) + 22.0, -120.0, fly)
+        line2 := ly(top(), CODE, 2)
+        stamp_x := cx(x0(), CODE, 14)
+        home_x := 830.0
+        home_y := 1220.0
+        lift := sc.b(5, len=800.0)
+        home := sc.b(7, d=250.0, len=700.0)
+        sx1 := lerp(lerp(home_x, stamp_x, out(lift)), home_x, home)
+        press := sc.b(6, len=450.0)
+        sy1 := lerp(lerp(home_y, line2 - 58.0, out(lift)) + 40.0 * press * (1.0 - press) * 4.0 * (1.0 - home), home_y, home)
+        born := sc.b(6, d=160.0, len=400.0)
+        way := sc.b(7, d=200.0, len=1200.0)
+        leave := sc.b(8, len=1200.0)
+        ew := slip_w("409 Out of stock", size=SMALL)
+        let (rx, ry) = if leave <= 0.0: along(cx(x0(), CODE, 11), line2 + 30.0, dx - ew / 2.0, dy - 40.0, 90.0, way) else: along(dx - ew / 2.0, dy - 40.0, 1140.0, 930.0, 60.0, leave)
+        group:
+            code(&sc, STATUS, 5, swapping=true)
+            port(&sc, 0.3 + 0.7 * (pulse(&sc, 0, d=1500.0) + pulse(&sc, 8, len=900.0)), 1.0)
+            slip(gx, gy, "POST /cart", extra=["{ id: 99 }"], size=SMALL, turn=-0.03 * (1.0 - go), amount=(1.0 - go) * sc.b(0, len=300.0))
+            if fly > 0.0 && fly < 1.0:
+                chip_c(px, py, "{ id: 99 }", color=gold().mix(ink(), 0.3), size=SMALL, font=MONO, amount=clamp01(fly * 5.0))
+            hi(0, 18, 4, gold(), sc.b(1, d=700.0) * (1.0 - sc.b(2)))
+            hi(1, 7, 7, gold(), sc.b(2) * (1.0 - sc.b(4)))
+            chip(cx(x0(), CODE, 24) + 12.0 * (1.0 - out(sc.b(2, d=200.0))), ly(top(), CODE, 1) + CODE * 0.66 - chip_h(LABEL) / 2.0, "out of stock", color=red(), size=LABEL, weight=700.0, icon=.Cross, amount=sc.b(2, d=200.0))
+            struck("throw new Error('Out of stock')", 330.0, 900.0, sc.b(3, len=900.0), 1.0 - sc.b(5, len=500.0))
+            hi(2, 4, 34, red(), sc.b(4))
+            bar(x0(), top(), CODE, 2, sc.b(4), color=red())
+            (*sc.p).stamp_status.at(sx1, sy1 + 20.0 * (1.0 - sc.b(3, d=300.0, len=500.0)), 92.0 + 26.0 * out(lift) * (1.0 - home), turn=-0.12 * (1.0 - press), amount=sc.b(3, d=300.0, len=500.0))
+            trail(cx(x0(), CODE, 11), line2 + 30.0, dx - ew / 2.0, dy - 40.0, bend=90.0, t=way, color=red())
+            slip(rx, ry, "409 Out of stock", kind=ERR, size=SMALL, turn=-0.04 * (1.0 - born), amount=born)
+    Scene { name: "short 1 el-011 a returned error", anchors: [("code", code_area(5)), ("port", port_area())], draw }
+
+# ---------------------------------------------------------------- 4 the payoff
+
+## The boilerplate the slots were waiting for.
+fn ghosts() -> List[string]:
+    ["res.send(products)", "res.setHeader('Content-Type', …)", "JSON.stringify(products)", "try { … } catch (err) { … }"]
+
+## Beats (er-payoff): 0 the server comes back with its empty slots; 1
+## "boilerplate" each slot fills with the code you'd write elsewhere, it
+## is struck out, and it dissolves; 2 "return" the two returns light and
+## a mint chip: you just return values.
+fn payoff() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        t := sc.t()
+        fill_ := sc.b(1, len=500.0)
+        melt := sc.b(1, d=1300.0, len=700.0)
+        g := ghosts()
+        group:
+            code(&sc, SERVER, 6, swapping=true)
+            for i in 0..4:
+                slot(i, sc.b(0, d=200.0 + f64(i) * 90.0, len=450.0) * (1.0 - sc.b(1, d=1500.0, len=500.0)), 0.5 + 0.5 * (t / 420.0 + f64(i)).sin() * (1.0 - fill_))
+            for i in 0..4:
+                k := sc.b(1, d=f64(i) * 110.0, len=420.0)
+                s := sc.b(1, d=600.0 + f64(i) * 90.0, len=500.0)
+                y := slot_y(i) + (SLOT_H - chip_h(SMALL)) / 2.0
+                chip(SLOT_X + 84.0, y - 40.0 * melt + 10.0 * (1.0 - out(k)), g[usize(i)], color=body(), size=SMALL, font=MONO, weight=500.0, strike=s, amount=clamp01(k * 2.5) * (1.0 - melt))
+            hi(3, 18, 19, mint(), sc.b(2))
+            hi(4, 26, 8, mint(), sc.b(2, d=120.0))
+            chip_c(540.0, 1130.0 + 12.0 * (1.0 - sc.b(2, d=200.0)), "just return values", color=mint().mix(ink(), 0.15), size=40.0, icon=.Check, amount=sc.b(2, d=200.0))
+    Scene { name: "short 1 er-payoff", anchors: [("code", code_area(6))], draw }

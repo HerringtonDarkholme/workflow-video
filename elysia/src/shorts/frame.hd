@@ -1,0 +1,171 @@
+## The vertical frame the Elysia shorts share: the page (white, the docs
+## aurora, the threads), the title band that keeps the short's question on
+## screen until it is answered, a thin progress line, and the caption band
+## with the spoken word lit. Same look as the film (pkg.stage.look), laid
+## out for 1080×1920.
+##
+## Phones cover the top ~140 px (search), a column at the right from about
+## y 1000 (like, comment, share) and the bottom ~380 px (title, channel).
+## Scenes draw in x LEFT–RIGHT (RIGHT_LOW below y 1000) and y TOP–BOTTOM;
+## captions sit at y 1380–1520. Text sizes: code at least 40 px, labels at
+## least 30 px (a short fills the phone's width; the film's floor is 34/24).
+
+use dep.nippo.{Child, Drawing, Outline, Time, VoiceTrack, blur, group, hex, linear, ms, path, rect, rounded_rect, stroke, text}
+use dep.channel.kit.norm
+use pkg.stage.look.{SANS, SERIF, aurora, clamp01, ease, hair, ink, line, muted, page, rose, sans_w, solid, text_at, threads}
+
+pub let VW: f64 = 1080.0
+pub let VH: f64 = 1920.0
+## The scene area.
+pub let LEFT: f64 = 60.0
+pub let RIGHT: f64 = 1020.0
+pub let RIGHT_LOW: f64 = 940.0
+pub let TOP: f64 = 480.0
+pub let BOTTOM: f64 = 1340.0
+## The middle of the frame, across.
+pub let MID: f64 = 540.0
+## Code and label floors for the shorts.
+pub let CODE: f64 = 40.0
+pub let LABEL: f64 = 30.0
+
+## The page: white, the aurora (the film's, its bright corner moved over
+## the narrow frame), and the hanging threads.
+pub fn vpage() -> Child $ Drawing:
+    group:
+        rect(0.0, 0.0, VW, VH, page())
+        aurora(strength=0.4).translate(-820.0, 0.0)
+        threads().translate(-420.0, 0.0)
+
+## The title band: the kicker with the rose bar, then the short's question
+## in the serif, one entry per line. `answered` 0 → 1 settles it once
+## the short has answered it: it greys a little and a rose underline draws.
+pub fn vtitle(kicker: string, title: List[string], amount: f64 = 1.0, answered: f64 = 0.0) -> Child $ Drawing:
+    shown := group:
+        rect(LEFT, 196.0, 5.0, 32.0, rose(), radius=2.5)
+        text(kicker, size=30.0, weight=600.0, font=SANS, color=muted(), tracking=0.8).translate(LEFT + 20.0, 212.0 - 0.61 * 30.0)
+        for i in 0..title.len():
+            text(title[i], size=70.0, weight=500.0, font=SERIF, color=ink().mix(muted(), 0.35 * answered)).translate(LEFT, 244.0 + f64(i) * 84.0)
+    shown.translate(0.0, 14.0 * (1.0 - amount)).opacity(amount)
+
+## The progress line under the title: `t` of the short played.
+pub fn vprogress(t: f64) -> Child $ Drawing:
+    y := 446.0
+    group:
+        rect(LEFT, y, RIGHT - LEFT, 4.0, hair().fade(0.7), radius=2.0)
+        rect(LEFT, y, (RIGHT - LEFT) * clamp01(t), 4.0, rose().fade(0.85), radius=2.0)
+
+## A caption word: what it shows, when it is said (ms from the short's
+## start), and whether it is bleeped (drawn as a black bar).
+@derive(Clone)
+pub struct CapWord:
+    pub words: string
+    pub start: f64
+    pub end: f64
+    pub bleep: bool
+
+## A caption page: one line of words, shown from `start` to `end` (ms).
+@derive(Clone)
+pub struct CapPage:
+    pub start: f64
+    pub end: f64
+    pub words: List[CapWord]
+
+## Words the film bleeps (scripts/censor.py), as `norm` gives them.
+fn bleeped(word: string) -> bool:
+    n := norm(word)
+    n.starts_with("mihoyo") || n == "impact"
+
+let CAP_SIZE: f64 = 58.0
+
+let CAP_WEIGHT: f64 = 700.0
+let CAP_MAX: f64 = 900.0
+
+## Whether the words from `k` to the end of their sentence are short
+## enough (under `limit` px) to make a line of their own: then a long
+## sentence breaks here, in two balanced lines, not before its last word.
+fn rest_fits(words: &List[string], k: usize, limit: f64) -> bool:
+    space := sans_w(" ", CAP_SIZE, weight=CAP_WEIGHT)
+    let width = 0.0
+    for i in k..words.len():
+        width = width + sans_w(words[i].clone(), CAP_SIZE, weight=CAP_WEIGHT) + space
+        d := words[i].clone()
+        if d.ends_with(".") || d.ends_with("?") || d.ends_with("!") || d.ends_with(":"):
+            return width < limit
+    width < limit
+
+## The narration as one-line caption pages that break at sentence ends,
+## after about 2.4 s, or when the line would pass the caption's width. A
+## word in `breaks` (as `norm` gives it) starts a new page, so a reveal
+## isn't shown early as a word still to come.
+pub fn pages(voice: &VoiceTrack, offset: Time, breaks: List[string] = []) -> List[CapPage]:
+    off := offset.seconds() * 1000.0
+    space := sans_w(" ", CAP_SIZE, weight=CAP_WEIGHT)
+    let shown: List[string] = [for w in voice.words.clone() => w.display]
+    let mut out: List[CapPage] = []
+    let mut cur: List[CapWord] = []
+    let width = 0.0
+    for (k, w) in voice.words.clone().enumerate():
+        s := off + w.span.start.seconds() * 1000.0
+        e := off + w.span.end.seconds() * 1000.0
+        ww := sans_w(w.display, CAP_SIZE, weight=CAP_WEIGHT)
+        if !cur.is_empty() && (breaks.contains(&norm(w.display.clone())) || width + space + ww > CAP_MAX || e - cur[0].start > 2400.0 || (width > CAP_MAX * 0.55 && rest_fits(&shown, k, CAP_MAX * 0.6))):
+            out.push(CapPage { start: cur[0].start, end: cur[cur.len() - 1].end, words: cur.clone() })
+            cur = []
+            width = 0.0
+        width = if cur.is_empty(): ww else: width + space + ww
+        cur.push(CapWord { words: w.display.clone(), start: s, end: e, bleep: bleeped(w.display.clone()) })
+        d := w.display
+        if d.ends_with(".") || d.ends_with("?") || d.ends_with("!") || d.ends_with(":"):
+            out.push(CapPage { start: cur[0].start, end: cur[cur.len() - 1].end, words: cur.clone() })
+            cur = []
+            width = 0.0
+    if !cur.is_empty():
+        out.push(CapPage { start: cur[0].start, end: cur[cur.len() - 1].end, words: cur.clone() })
+    # each page holds until the next begins, or 500 ms past its last word
+    let mut held: List[CapPage] = []
+    for i in 0..out.len():
+        p := out[i].clone()
+        gap := if i + 1 < out.len(): out[i + 1].start - p.end else: 100000.0
+        end := if gap < 1200.0: out[i + 1].start else: p.end + 500.0
+        held.push(CapPage { start: p.start, end, words: p.words })
+    held
+
+## The caption at `t` ms: a frosted strip with the page's words centred,
+## the word being said on a soft rose highlight, words to come lighter.
+pub fn vcaption(all: &List[CapPage], t: f64) -> Child $ Drawing:
+    cy := 1450.0
+    shown := (*all).clone()
+    group:
+        for p in shown.clone():
+            if t >= p.start && t < p.end:
+                space := sans_w(" ", CAP_SIZE, weight=CAP_WEIGHT)
+                let total = 0.0
+                for (i, w) in p.words.enumerate():
+                    total = total + sans_w(w.words, CAP_SIZE, weight=CAP_WEIGHT) + (if i > 0: space else: 0.0)
+                pad := 36.0
+                bh := CAP_SIZE * 1.75
+                bx := MID - total / 2.0 - pad
+                bw := total + 2.0 * pad
+                inn := ease(clamp01((t - p.start) / 160.0))
+                strip := group:
+                    rect(bx, cy - bh / 2.0 + 6.0, bw, bh, hex("#4B3F7A").fade(0.10), radius=bh / 2.0).look(blur(14.0))
+                    path(rounded_rect(bx, cy - bh / 2.0, bw, bh, radius=bh / 2.0), linear(0.0, cy - bh / 2.0, 0.0, cy + bh / 2.0, [hex("#FFFFFF").fade(0.96), hex("#FBF8FD").fade(0.96)]))
+                    stroke(rounded_rect(bx, cy - bh / 2.0, bw, bh, radius=bh / 2.0), line(1.4), solid(hair()))
+                    # the word being said: the last to start (word spans can overlap)
+                    let current: i64 = -1
+                    for (i, w) in p.words.enumerate():
+                        if t >= w.start:
+                            current = i64(i)
+                    let x = MID - total / 2.0
+                    for (i, w) in p.words.clone().enumerate():
+                        ww := sans_w(w.words, CAP_SIZE, weight=CAP_WEIGHT)
+                        now_said := i64(i) == current && t < w.end + 250.0
+                        said := t >= w.start
+                        if now_said:
+                            rect(x - 10.0, cy - CAP_SIZE * 0.62, ww + 20.0, CAP_SIZE * 1.24, rose().fade(0.16), radius=14.0)
+                        if w.bleep:
+                            rect(x, cy - CAP_SIZE * 0.36, ww, CAP_SIZE * 0.72, ink(), radius=8.0)
+                        else:
+                            text_at(w.words, x, cy, size=CAP_SIZE, weight=CAP_WEIGHT, font=SANS, color=if said: ink() else: muted().mix(hair(), 0.3))
+                        x = x + ww + space
+                strip.translate(0.0, 10.0 * (1.0 - inn)).opacity(inn)

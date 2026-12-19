@@ -20,3 +20,8 @@ Http = []
 [dependencies]
 nippo = "github.com/HerringtonDarkholme/nippo@0.2.5"
 channel = { path = "../channel" }
+
+# Extra grants for tests and the scripts in tasks/ only.
+[dev-capabilities]
+# tasks/se_candidates.hd: Freesound's search pages and previews
+Http = ["freesound.org", "*.freesound.org"]

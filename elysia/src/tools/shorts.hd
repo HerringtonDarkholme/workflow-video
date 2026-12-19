@@ -1,0 +1,107 @@
+## The Elysia shorts: three pillars (ergonomic, type-safe, fast) and two
+## hooks (weeb or web, beats Rust?). Each opens on a question and pays it
+## off at the end. Most words are cut from the long video's takes; the new
+## lines are recorded by the series voice (Fish, ../channel/scripts/
+## fish_voice.py --units tmp/shorts-new-lines.json). The machinery is
+## dep.channel.tools.shorts.
+
+pub use dep.channel.tools.shorts.{
+    DOCS,
+    SCRIPT_HD,
+    Said,
+    Segment,
+    Short,
+    Source,
+    cut,
+    length,
+    manuscript,
+    said,
+    script_hd,
+}
+
+## The new lines, by id. Everything else is the long video's own wording.
+pub fn new_lines() -> List[(string, string)]:
+    [
+        ("hk-ergo", "This Elysia server is complete, and something's missing. Can you spot it?"),
+        ("er-payoff", "What's missing is the boilerplate. You just return values."),
+        (
+            "hk-types",
+            "In Elysia, rename one field on your server, and your frontend turns red, before you run anything. No codegen. So how does it know?",
+        ),
+        ("hk-fast", "Elysia does something strange with your code, before your first request even arrives."),
+        (
+            "hk-weeb",
+            "Elysia might be the fastest TypeScript framework around. It also has a fox girl on its homepage.",
+        ),
+        ("hk-rust", "This JavaScript framework says it beats Go, Java, even Rust. Does it really?"),
+        ("outro", "The full Elysia deep dive is on my channel."),
+    ]
+
+## Sentences are counted from 0; `.Cut(id, first, last, skip)` drops `skip`
+## words from the front.
+pub fn shorts() -> List[Short]:
+    [
+        Short {
+            name: "short_ergonomic",
+            title: "Where did the boilerplate go?",
+            segments: [
+                .Line("hk-ergo"),
+                .Cut("el-008", 1, .None, 0),
+                .Line("el-009"),
+                .Cut("el-011", 0, .Some(3), 0),
+                .Line("er-payoff"),
+                .Line("outro"),
+            ],
+        },
+        Short {
+            name: "short_typesafe",
+            title: "Your frontend breaks before you run it",
+            segments: [
+                .Line("hk-types"),
+                .Cut("el-018", 7, .None, 1),
+                .Line("el-020"),
+                .Line("el-021"),
+                .Line("outro"),
+            ],
+        },
+        Short {
+            name: "short_fast",
+            title: "What Elysia does before your first request",
+            segments: [
+                .Line("hk-fast"),
+                .Cut("el-026", 4, .None, 1),
+                .Cut("el-027", 0, .Some(2), 0),
+                .Cut("el-027", 4, .Some(8), 1),
+                .Line("outro"),
+            ],
+        },
+        Short {
+            name: "short_weeb",
+            title: "Serious framework, or weeb framework?",
+            segments: [
+                .Line("hk-weeb"),
+                .Cut("el-001", 1, .None, 0),
+                .Line("el-002"),
+                .Line("el-003"),
+                .Cut("el-004", 0, .Some(1), 0),
+                .Cut("el-031", 2, .Some(2), 0),
+                .Cut("el-032", 0, .Some(1), 0),
+                .Line("outro"),
+            ],
+        },
+        Short {
+            name: "short_rust",
+            title: "Does it really beat Rust?",
+            segments: [
+                .Line("hk-rust"),
+                .Cut("el-025", 2, .Some(4), 0),
+                .Cut("el-029", 1, .Some(1), 0),
+                .Cut("el-029", 3, .Some(4), 0),
+                .Cut("el-029", 6, .Some(7), 0),
+                .Cut("el-030", 5, .Some(6), 0),
+                .Cut("el-029", 2, .Some(2), 0),
+                .Cut("el-030", 7, .Some(7), 0),
+                .Line("outro"),
+            ],
+        },
+    ]

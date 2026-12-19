@@ -1,0 +1,548 @@
+## Short: does Elysia really beat Rust? The claim (a masked JavaScript
+## framework racing past Go, Java and Rust, revealed as Elysia) is the bait; the fine print says where
+## it came from; then the honest TechEmpower chart builds bar by bar with
+## its top row covered, until "Axum, a Rust framework, is on top" lifts the
+## cover. Numbers as in the film's 3.5 (TechEmpower Round 23, JSON
+## serialization, requests per second).
+
+use pkg.sfx.Hit
+use dep.nippo.{Child, Color, Drawing, Frame, Outline, Point, Still, blur, circle, ellipse, glow, group, hex, linear, path, radial, rect, rounded_rect, stroke}
+use pkg.hook.Art
+use pkg.stage.look.{MONO, SANS, Icon, badge, body, card, chip, chip_c, chip_h, chip_w, clamp01, dashed, ease, gold, hair, icon_at, ink, lerp, lilac, line, mint, muted, red, rose, settle, shadow, solid, text_at, text_c}
+use pkg.stage.sc.{Area, Sc, Scene, area}
+use super.common.outro
+use super.frame.{LABEL, LEFT, RIGHT}
+use super.reel.Def
+
+pub fn def() -> Def:
+    Def {
+        name: "short_rust",
+        about: "Short: does Elysia really beat Rust?",
+        kicker: "JS FRAMEWORKS · THE BENCHMARK CLAIM",
+        title: ["This framework says", "it beats Rust. Does it?"],
+        shots: [
+            # the claim: a masked framework races past Go, Java and Rust
+            ("hk-rust", "", 0, 0, 0),
+            ("hk-rust", "javascript", 0, 0, 1),
+            ("hk-rust", "go", 0, 0, 2),
+            ("hk-rust", "java", 0, 0, 3),
+            ("hk-rust", "rust", 0, 0, 4),
+            ("hk-rust", "really", 0, 0, 5),
+            # the reveal: it is Elysia; then where the chart came from
+            ("el-025", "benchmark", 0, 0, 6),
+            ("el-025", "elysias", 0, 0, 7),
+            ("el-025", "homepage", 0, 0, 8),
+            ("el-025", "fine", 0, 0, 9),
+            ("el-025", "techempower", 0, 0, 10),
+            ("el-025", "json", 0, 0, 11),
+            ("el-025", "february", 0, 0, 12),
+            ("el-025", "before", 0, 0, 13),
+            # the honest chart, its top row covered
+            ("el-029", "", 0, 1, 0),
+            ("el-029", "actual", 0, 1, 1),
+            ("el-029+2", "", 0, 1, 2),
+            ("el-029+2", "second", 0, 1, 3),
+            ("el-029+2", "one", 0, 1, 4),
+            ("el-029+2", "beat", 0, 1, 5),
+            ("el-029+2", "rocket", 0, 1, 6),
+            ("el-029+2", "three", 0, 1, 7),
+            ("el-029+3", "headline", 0, 1, 8),
+            ("el-029+3", "eight", 0, 1, 9),
+            ("el-029+3", "twice", 0, 1, 10),
+            ("el-029+3", "node", 0, 1, 11),
+            ("el-029+3", "bun", 0, 1, 12),
+            ("el-029+3", "gap", 0, 1, 13),
+            # the verdict, Rust frameworks only
+            ("el-030", "rust", 0, 1, 14),
+            ("el-030", "rocket", 0, 1, 15),
+            ("el-029+4", "", 0, 1, 16),
+            ("el-029+4", "top", 0, 1, 17),
+            ("el-030+2", "no", 0, 1, 18),
+            ("outro", "", 0, 2, 0),
+            ("outro", "channel", 0, 2, 1),
+        ],
+        answer: ("el-030+2", "axum"),
+        sfx: [
+            # the "?" mask shatters: it is Elysia
+            Hit { unit: "el-025", word: "elysias", sound: "shatter", gain: 0.0, shift: 100 },
+            # the real chart: its bars grow
+            Hit { unit: "el-029", word: "actual", sound: "rise", gain: 0.0, shift: 300 },
+            # Elysia beats Rocket
+            Hit { unit: "el-029+2", word: "rocket", sound: "ding", gain: 0.0, shift: 300 },
+            # the runtimes appear
+            Hit { unit: "el-029+3", word: "node", sound: "pop", gain: 0.0, shift: 200 },
+            # the cover lifts off Axum's bar
+            Hit { unit: "el-029+4", word: "axum", sound: "reveal", gain: 0.0, shift: 100 },
+        ],
+        breaks: ["elysias"],
+    }
+
+## The scenes, in the order the shots name them.
+pub fn scenes(art: *Art) -> List[Scene]:
+    [hype(), honest(), outro()]
+
+# ---------------------------------------------------------------- small parts
+
+fn frac(x: f64) -> f64:
+    x - x.floor()
+
+fn pt(x: f64, y: f64) -> Point:
+    Point { x, y }
+
+fn none() -> Child $ Drawing:
+    rect(0.0, 0.0, 0.0, 0.0, Color::white().fade(0.0))
+
+## A small white tile, raised, its rim gold by `lit`.
+fn tile_box(x: f64, y: f64, size: f64, lit: f64 = 0.0) -> Child $ Drawing:
+    r := size * 0.22
+    group:
+        shadow(x, y, size, size, r=r, amount=0.55)
+        path(rounded_rect(x, y, size, size, radius=r), linear(0.0, y, 0.0, y + size, [Color::white(), hex("#F5F3FA")]))
+        stroke(rounded_rect(x + 1.5, y + 1.5, size - 3.0, size - 3.0, radius=r - 1.5), line(1.0), solid(Color::white().fade(0.9)))
+        stroke(rounded_rect(x, y, size, size, radius=r), line(1.2 + 1.8 * lit), solid(hair().mix(gold(), lit)))
+
+## A logo on a tile, as a chart names a technology.
+fn tile_logo(logo: *Still, x: f64, y: f64, size: f64, lit: f64 = 0.0) -> Child $ Drawing:
+    w := size * 0.64
+    group:
+        tile_box(x, y, size, lit=lit)
+        logo.draw(width=w).translate(x + (size - w) / 2.0, y + (size - w) / 2.0)
+
+## A recessed track behind a bar.
+fn well(x: f64, y: f64, w: f64, h: f64, r: f64 = 12.0) -> Child $ Drawing:
+    fill := hex("#F1EEF7")
+    o := rounded_rect(x, y, w, h, radius=r)
+    group:
+        path(o.clone(), linear(0.0, y, 0.0, y + h, [fill.mix(hex("#2A2140"), 0.035), fill.mix(Color::white(), 0.45)]))
+        stroke(rounded_rect(x + 1.0, y + 1.5, w - 2.0, h - 2.0, radius=r - 1.0), line(2.2), solid(hex("#2A2140").fade(0.06))).look(blur(1.6)).clip_path(o.clone())
+        stroke(o.clone(), line(1.0), solid(hair()))
+
+## A lying chart bar, lit like the props: a lighter top, a white inner
+## edge, a tinted rim and a soft shadow.
+fn hbar(x: f64, y: f64, w: f64, h: f64, color: Color, rim: Color, rim_w: f64 = 1.3) -> Child $ Drawing:
+    if w < 1.0:
+        none()
+    else:
+        k := (h / 2.0).min(w / 2.0)
+        o := rounded_rect(x, y, w, h, radius=k)
+        group:
+            path(o.clone(), solid(hex("#4B3F7A").fade(0.16))).translate(0.0, 4.0).look(blur(7.0))
+            path(o.clone(), linear(0.0, y, 0.0, y + h, [color.mix(Color::white(), 0.34), color]))
+            stroke(rounded_rect(x + 1.5, y + 1.5, w - 3.0, h - 3.0, radius=(k - 1.5).max(0.0)), line(1.3), solid(Color::white().fade(0.55)))
+            stroke(o.clone(), line(rim_w), solid(rim))
+
+## A card's small-caps kicker.
+fn kicker(words: string, x: f64, cy: f64) -> Child $ Drawing:
+    text_at(words, x, cy, size=LABEL, weight=700.0, font=SANS, color=muted())
+
+# ---------------------------------------------------------------- the claim
+
+## The honest chart's card; the claim's chart rises into it.
+fn chart_area() -> Area:
+    area(LEFT, 490.0, RIGHT - LEFT, 470.0)
+
+## The claim's chart, under the masked contender.
+fn claim_area() -> Area:
+    area(LEFT, 890.0, 880.0, 416.0)
+
+# the contender, centred in the upper scene area
+let HX: f64 = 540.0
+let HY: f64 = 680.0
+let HW: f64 = 400.0
+let HH: f64 = 340.0
+# the claim's rows
+let C_Y0: f64 = 950.0
+let C_ROW: f64 = 88.0
+let C_H: f64 = 68.0
+let C_X0: f64 = 170.0
+let C_FULL: f64 = 730.0
+
+fn c_row(i: i64) -> f64:
+    C_Y0 + f64(i) * C_ROW
+
+## One row of the claim's chart: a logo tile, a well, a bar with its name.
+## `knock` 0 → 1 knocks the tile off its place (tilted, dropped, faded).
+fn claim_row(logo: *Still, name: string, y: f64, val: f64, amount: f64, knock: f64 = 0.0, shake: f64 = 0.0) -> Child $ Drawing:
+    tcx := 114.0
+    tcy := y + C_H / 2.0
+    shown := group:
+        tile_logo(logo, 84.0, tcy - 30.0, 60.0).rotate(-0.5 * knock + 0.12 * shake, about=.Some(pt(tcx, tcy))).translate(-10.0 * knock, 34.0 * knock).opacity(1.0 - 0.55 * knock)
+        well(C_X0, y, C_FULL, C_H, r=20.0)
+        hbar(C_X0, y + 2.0, C_FULL * val, C_H - 4.0, hex("#CFC8E2"), hex("#BDB4D6"))
+        text_at(name, C_X0 + 26.0, tcy, size=34.0, weight=600.0, color=ink()).opacity(clamp01(val * 6.0))
+    shown.translate(-24.0 * (1.0 - amount), 0.0).opacity(amount)
+
+## The claim as the homepage made it: the masked contender's gold bar
+## races past Go, Java and Rust and knocks Rust's logo off; after the
+## reveal its tile is Elysia's and its name is written in.
+fn claim_chart(sc: Sc) -> Child $ Drawing:
+    t := sc.t()
+    rows := [(sc.l.go, "Go", 0.62), (sc.l.java, "Java", 0.55), (sc.l.rust, "Rust", 0.80)]
+    race := ease((sc.since(4) - 250.0) / 700.0)
+    e := 0.30 * settle(clamp01(t / 420.0)) + 0.40 * sc.b(2, d=150.0, len=500.0) + 0.06 * sc.b(3, d=150.0, len=400.0) + 0.38 * race
+    landed := clamp01((fly(&sc) - 0.8) / 0.2)
+    y0 := c_row(0)
+    tcy := y0 + C_H / 2.0
+    group:
+        card(LEFT, 890.0, 880.0, 416.0)
+        kicker("THE CLAIM", LEFT + 40.0, 922.0)
+        well(C_X0, y0, C_FULL, C_H, r=20.0)
+        hbar(C_X0, y0 + 2.0, C_FULL * e, C_H - 4.0, gold(), gold().mix(ink(), 0.12))
+        text_at("???", C_X0 + 26.0, tcy, size=36.0, weight=800.0, color=ink().fade(0.75)).opacity(clamp01(t / 200.0) * (1.0 - landed))
+        text_at("Elysia", C_X0 + 26.0, tcy, size=36.0, weight=700.0, color=ink()).scale(lerp(1.4, 1.0, settle(landed)), about=.Some(pt(C_X0 + 26.0, tcy))).opacity(landed)
+        if race > 0.3:
+            for k in 0..4:
+                f := frac(t / 380.0 + f64(k) * 0.25)
+                ex := C_X0 + C_FULL * e
+                rect(ex + 14.0 + f * 70.0, y0 + 12.0 + f64(k) * 13.0, 34.0 - f64(k) * 6.0, 6.0, gold().fade(0.8 * (1.0 - f) * race), radius=3.0)
+        # the contender's tile: blank glass, then Elysia's when the wordmark lands
+        tile_box(84.0, tcy - 30.0, 60.0, lit=0.4).opacity(1.0 - landed)
+        text_c("?", 114.0, tcy, size=34.0, weight=800.0, color=lilac().mix(ink(), 0.3)).opacity(1.0 - landed)
+        tile_logo(sc.l.elysia, 84.0, tcy - 30.0, 60.0, lit=1.0).opacity(landed)
+        for i in 0..3:
+            let (logo, name, val) = rows[i].clone()
+            n := 2 + i64(i)
+            grow := sc.b(n, len=650.0)
+            knock := if i == 2: settle(clamp01((sc.since(4) - 600.0) / 500.0)) else: 0.0
+            shake := if i == 2 && sc.on(4): (sc.since(4) / 35.0).sin() * clamp01(1.0 - ((sc.since(4) - 450.0) / 300.0).abs()) else: 0.0
+            claim_row(logo, name, c_row(i64(i) + 1), val * grow, sc.b(n, len=400.0), knock=knock, shake=shake)
+
+## The wordmark's flight from the reveal into the row's tile, 0 → 1.
+fn fly(sc: &Sc) -> f64 $ Frame:
+    ease(sc.lin(8, d=250.0, len=700.0))
+
+## A soft spotlight and slow rays behind the contender, kept to the upper
+## scene area.
+fn spotlight(t: f64, amount: f64) -> Child $ Drawing:
+    group:
+        path(ellipse(HX, HY, 460.0, 260.0), radial(HX, HY, 460.0, [hex("#F1E4FF").fade(0.95 * amount), hex("#FFF1F6").fade(0.0)]))
+        rays(t).clip_path(rounded_rect(0.0, 470.0, 1080.0, 410.0)).opacity(amount)
+
+fn rays(t: f64) -> Child $ Drawing:
+    group:
+        for i in 0..14:
+            a := f64(i) * 0.4488 + t / 9000.0
+            r0 := 150.0
+            r1 := 520.0
+            o := Outline {}.move_to(HX + r0 * (a - 0.02).cos(), HY + r0 * (a - 0.02).sin()).line_to(HX + r1 * (a - 0.065).cos(), HY + r1 * (a - 0.065).sin()).line_to(HX + r1 * (a + 0.065).cos(), HY + r1 * (a + 0.065).sin()).line_to(HX + r0 * (a + 0.02).cos(), HY + r0 * (a + 0.02).sin()).close()
+            path(o, solid(gold().mix(lilac(), f64(i % 2) * 0.7).fade(0.10)))
+
+## The contender's mask: frosted glass over a blurred silhouette, a giant
+## "?", and a gold rim that pulses (`rim` 0 → 1).
+fn mask_face(rim: f64) -> Child $ Drawing:
+    x0 := HX - HW / 2.0
+    y0 := HY - HH / 2.0
+    group:
+        shadow(x0, y0, HW, HH, r=40.0, amount=1.4)
+        rect(x0 - 8.0, y0 - 8.0, HW + 16.0, HH + 16.0, gold().fade(0.18 + 0.25 * rim), radius=48.0).look(blur(20.0))
+        path(rounded_rect(x0, y0, HW, HH, radius=40.0), linear(x0, y0, x0 + HW, y0 + HH, [hex("#ECE3FF"), hex("#FAF7FF"), hex("#FFE8F2")]))
+        path(ellipse(HX, HY - 14.0, 118.0, 104.0), solid(hex("#B3A6D9").fade(0.5))).look(blur(28.0))
+        rect(HX - 150.0, HY + 82.0, 300.0, 42.0, hex("#C4B8E4").fade(0.5), radius=21.0).look(blur(18.0))
+        stroke(Outline {}.move_to(x0 + 40.0, y0 + HH * 0.78).line_to(x0 + HW * 0.58, y0 + 26.0), line(22.0), solid(Color::white().fade(0.38))).look(blur(7.0))
+        text_c("?", HX, HY + 4.0, size=210.0, weight=800.0, color=lilac().mix(ink(), 0.38))
+        stroke(rounded_rect(x0 + 4.0, y0 + 4.0, HW - 8.0, HH - 8.0, radius=36.0), line(1.5), solid(Color::white().fade(0.9)))
+        stroke(rounded_rect(x0, y0, HW, HH, radius=40.0), line(3.0 + 3.0 * rim), solid(gold().mix(lilac(), 0.4 * (1.0 - rim))))
+
+## Hairline cracks spreading over the mask, `f` 0 → 1.
+fn cracks(f: f64) -> Child $ Drawing:
+    x0 := HX - HW / 2.0
+    y0 := HY - HH / 2.0
+    o1 := Outline {}.move_to(HX + 30.0, y0 + 2.0).line_to(HX + 8.0, y0 + 90.0).line_to(HX + 52.0, y0 + 150.0).line_to(HX + 18.0, HY + 40.0).line_to(HX + 70.0, y0 + HH - 4.0)
+    o2 := Outline {}.move_to(HX + 8.0, y0 + 90.0).line_to(x0 + 70.0, y0 + 120.0).line_to(x0 + 2.0, y0 + 150.0)
+    o3 := Outline {}.move_to(HX + 52.0, y0 + 150.0).line_to(x0 + HW - 80.0, HY + 20.0).line_to(x0 + HW - 2.0, HY + 60.0)
+    group:
+        stroke(o1.trimmed(f), line(3.0), solid(ink().fade(0.45)))
+        stroke(o2.trimmed(clamp01(f * 1.4 - 0.3)), line(2.4), solid(ink().fade(0.4)))
+        stroke(o3.trimmed(clamp01(f * 1.4 - 0.4)), line(2.4), solid(ink().fade(0.4)))
+
+## The whole mask, cracked by `crack`.
+fn mask_cracked(rim: f64, crack: f64) -> Child $ Drawing:
+    group:
+        mask_face(rim)
+        cracks(crack)
+
+## The contender: pops in with a ring from the first frame, bobs, pulses,
+## shakes on "really" and before the reveal, then shatters (`shatter`
+## 0 → 1) into six shards flying out.
+fn contender(sc: Sc) -> Child $ Drawing:
+    t := sc.t()
+    pop := settle(clamp01(t / 420.0))
+    k := lerp(0.62, 1.0, pop)
+    bob := 8.0 * (t / 650.0).sin()
+    rim := 0.5 + 0.5 * (t / 420.0).sin()
+    really := if sc.on(5): clamp01(sc.since(5) / 250.0) * clamp01(1.0 - (sc.since(5) - 1100.0) / 500.0) else: 0.0
+    build := if sc.on(6): clamp01(sc.since(6) / 1500.0) else: 0.0
+    env := really.max(build)
+    jitter := 0.045 * env * (t / 28.0).sin()
+    dx := 7.0 * env * (t / 23.0).cos()
+    crack := (0.5 * sc.b(5, len=900.0) + 0.5 * sc.b(6, len=1600.0)).min(1.0)
+    shatter := sc.lin(7, len=750.0)
+    js := sc.b(1, len=450.0)
+    group:
+        # the ring burst as it pops in
+        if t < 900.0:
+            f := clamp01(t / 900.0)
+            stroke(ellipse(HX, HY, 180.0 + 300.0 * ease(f), 150.0 + 260.0 * ease(f)), line(6.0 * (1.0 - f) + 1.0), solid(gold().fade(0.7 * (1.0 - f))))
+        if shatter <= 0.0:
+            whole := mask_cracked(rim, crack).rotate(jitter, about=.Some(pt(HX, HY))).translate(dx, bob).scale(k, about=.Some(pt(HX, HY)))
+            whole
+            chip_c(HX + dx, HY + HH / 2.0 + bob, "JavaScript", color=hex("#B08A12"), size=34.0, weight=700.0, amount=js)
+        else if shatter < 1.0:
+            for i in 0..6:
+                col := f64(i % 3)
+                row := f64(i / 3)
+                x0 := HX - HW / 2.0 + col * HW / 3.0
+                y0 := HY - HH / 2.0 + row * HH / 2.0
+                pcx := x0 + HW / 6.0 - HX
+                pcy := y0 + HH / 4.0 - HY
+                f := ease(shatter)
+                mask_cracked(rim, 1.0).clip_path(rounded_rect(x0, y0, HW / 3.0, HH / 2.0)).rotate((col - 1.0 + 0.5) * 0.9 * f, about=.Some(pt(HX + pcx, HY + pcy))).translate(pcx * 1.6 * f, pcy * 1.4 * f + 260.0 * f * f + bob).opacity(1.0 - f)
+
+## The reveal: a gold burst, and Elysia's wordmark, big where the mask was;
+## then it flies into the row's tile.
+fn reveal(sc: Sc) -> Child $ Drawing:
+    f := fly(&sc)
+    pop := settle(sc.lin(7, d=60.0, len=650.0))
+    w := lerp(lerp(380.0, 620.0, pop), 64.0, f)
+    cx := lerp(HX, 114.0, f)
+    cy := lerp(HY, c_row(0) + C_H / 2.0, f)
+    h := w * 891.0 / 1600.0
+    b := sc.lin(7, d=40.0, len=900.0)
+    group:
+        if b > 0.0 && b < 1.0:
+            circle(HX, HY, 120.0 + 260.0 * b, gold().fade(0.45 * (1.0 - b))).look(blur(30.0))
+            stroke(ellipse(HX, HY, 200.0 + 320.0 * ease(b), 170.0 + 260.0 * ease(b)), line(8.0 * (1.0 - b) + 1.0), solid(rose().mix(gold(), 0.5).fade(0.8 * (1.0 - b))))
+            for i in 0..16:
+                a := f64(i) * 0.3927 + 0.1
+                r0 := 170.0 + 140.0 * b
+                r1 := r0 + 90.0 * (1.0 - b) + 16.0
+                stroke(Outline {}.move_to(HX + r0 * a.cos(), HY + r0 * a.sin()).line_to(HX + r1 * a.cos(), HY + r1 * a.sin()), line(5.0), solid(gold().mix(rose(), f64(i % 2) * 0.6).fade(1.0 - b)))
+        if sc.on(7):
+            (*sc.l.wordmark).draw(width=w).translate(cx - w / 2.0, cy - h / 2.0).opacity(clamp01(sc.lin(7, d=60.0, len=250.0)) * (1.0 - clamp01((f - 0.85) / 0.15)))
+
+## A stamp slammed over the chart.
+fn citation(cx: f64, cy: f64, t: f64) -> Child $ Drawing:
+    w := 470.0
+    shown := group:
+        rect(cx - w / 2.0, cy - 40.0, w, 88.0, hex("#4B3F7A").fade(0.12), radius=12.0).look(blur(8.0))
+        path(rounded_rect(cx - w / 2.0, cy - 44.0, w, 88.0, radius=12.0), linear(0.0, cy - 44.0, 0.0, cy + 44.0, [Color::white().fade(0.94), hex("#FFF1F5").fade(0.94)]))
+        stroke(rounded_rect(cx - w / 2.0, cy - 44.0, w, 88.0, radius=12.0), line(4.0), solid(rose()))
+        stroke(rounded_rect(cx - w / 2.0 + 7.0, cy - 37.0, w - 14.0, 74.0, radius=7.0), line(1.2), solid(rose().fade(0.5)))
+        text_c("citation needed?", cx, cy, size=42.0, weight=800.0, color=rose())
+    k := lerp(1.8, 1.0, settle(t))
+    shown.rotate(-0.07, about=.Some(pt(cx, cy))).scale(k, about=.Some(pt(cx, cy))).opacity(clamp01(t * 4.0))
+
+## A magnifier: a glass lens in a gold ring, on a turned handle.
+fn lens(mx: f64, my: f64) -> Child $ Drawing:
+    r := 46.0
+    group:
+        circle(mx, my + 4.0, r + 4.0, hex("#4B3F7A").fade(0.16)).look(blur(6.0))
+        lens_handle(mx, my, r)
+        path(ellipse(mx, my, r, r), linear(mx - r, my - r, mx + r, my + r, [Color::white().fade(0.55), hex("#F3EEFF").fade(0.25), Color::white().fade(0.4)]))
+        stroke(ellipse(mx, my, r, r), line(7.0), linear(0.0, my - r, 0.0, my + r, [gold().mix(Color::white(), 0.35), gold().mix(ink(), 0.15)]))
+        stroke(ellipse(mx, my, r - 4.0, r - 4.0), line(1.0), solid(Color::white().fade(0.8)))
+        stroke(Outline {}.move_to(mx - 31.0, my - 4.0).quad_to(mx - 29.0, my - 29.0, mx - 4.0, my - 31.0), line(3.5), solid(Color::white().fade(0.9)))
+
+fn lens_handle(mx: f64, my: f64, r: f64) -> Child $ Drawing:
+    handle := group:
+        rect(mx + r, my - 5.0, 60.0, 20.0, hex("#4B3F7A").fade(0.2), radius=10.0).look(blur(4.0))
+        rect(mx + r - 4.0, my - 6.0, 16.0, 12.0, gold().mix(ink(), 0.2), radius=3.0)
+        path(rounded_rect(mx + r + 8.0, my - 10.0, 56.0, 20.0, radius=10.0), linear(0.0, my - 10.0, 0.0, my + 10.0, [gold().mix(Color::white(), 0.35), gold().mix(ink(), 0.18)]))
+        stroke(rounded_rect(mx + r + 9.5, my - 8.5, 53.0, 17.0, radius=8.5), line(1.0), solid(Color::white().fade(0.5)))
+    handle.rotate(0.785, about=.Some(pt(mx, my)))
+
+## The fine print, read line by line under the magnifier, then dated:
+## before Elysia 2 existed. It takes the contender's place.
+fn fine_print(sc: Sc) -> Child $ Drawing:
+    x := LEFT
+    y := 490.0
+    w := RIGHT - LEFT
+    lines := ["TechEmpower Round 23", "JSON serialization test", "February 2025"]
+    shown := sc.b(9, len=600.0)
+    e := sc.b(9, d=150.0, len=900.0)
+    step := sc.b(11, len=500.0) + sc.b(12, len=500.0)
+    bob := 4.0 * (sc.t() / 420.0).sin()
+    mx := lerp(1120.0, x + 760.0, e)
+    my := lerp(420.0, y + 118.0 + 64.0 * step, e) + bob
+    before := sc.b(13, len=600.0)
+    group:
+        whole := group:
+            card(x, y, w, 360.0)
+            kicker("THE FINE PRINT", x + 40.0, y + 50.0)
+            for i in 0..3:
+                cy := y + 118.0 + f64(i) * 64.0
+                big := sc.b(10 + i64(i), len=450.0)
+                text_at(lines[i], x + 40.0, cy, size=15.0, weight=500.0, color=muted()).opacity(1.0 - big)
+                text_at(lines[i], x + 40.0, cy, size=42.0, weight=600.0, color=ink()).opacity(big)
+            chip(x + 40.0, y + 282.0, "before Elysia 2 even existed", color=rose(), size=32.0, icon=.Dot, amount=before)
+        whole.translate(0.0, 24.0 * (1.0 - shown)).opacity(shown)
+        lens(mx, my).opacity(e * (1.0 - sc.b(13, len=500.0)))
+
+fn claim_card(sc: Sc) -> Child $ Drawing:
+    group:
+        claim_chart(sc.clone())
+        citation(500.0, 1170.0, sc.lin(8, d=750.0, len=320.0))
+
+## Beats (hk-rust, el-025): 0 the masked contender pops in with a ring,
+## its bar surges; 1 "JavaScript" its chip; 2 "Go", 3 "Java", 4 "Rust"
+## each row arrives and falls behind, and on Rust the bar races off the
+## end and knocks Rust's logo off; 5 "really" the mask shakes and cracks;
+## 6 "benchmark" it trembles harder; 7 "Elysia's" it shatters in a gold
+## burst: Elysia's wordmark; 8 "homepage" the wordmark flies into the
+## bar's tile and the name is written in, then the stamp; 9 "fine" the
+## fine print and a magnifier; 10 "TechEmpower", 11 "JSON", 12 "February"
+## each line read; 13 "before" dated before Elysia 2.
+fn hype() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        jolt := sc.lin(8, d=1170.0, len=70.0) * (1.0 - sc.lin(8, d=1240.0, len=420.0))
+        group:
+            spotlight(sc.t(), 1.0 - sc.b(8, d=250.0, len=650.0))
+            sc.el("chart", claim_area(), claim_card(sc.clone()).translate(14.0 * jolt, -8.0 * jolt))
+            contender(sc.clone())
+            reveal(sc.clone())
+            fine_print(sc.clone())
+    Scene { name: "rust: the claim", anchors: [("chart", claim_area())], draw }
+
+# ---------------------------------------------------------------- the honest chart
+
+let X0: f64 = 290.0
+let PX_M: f64 = 215.0
+let ROW_Y: f64 = 584.0
+let ROW: f64 = 92.0
+let BAR_H: f64 = 58.0
+
+fn row_y(i: i64) -> f64:
+    ROW_Y + f64(i) * ROW
+
+## The middle of row `i`.
+fn row_cy(i: i64) -> f64:
+    row_y(i) + BAR_H / 2.0
+
+## Where a bar of `val` million ends.
+fn bar_end(val: f64) -> f64:
+    X0 + val * PX_M
+
+## Where the things after a row's value start.
+fn after(val: f64) -> f64:
+    bar_end(val) + 16.0 + 5.0 * 30.0 * 0.6 + 16.0
+
+## One row: logo tile, name, well, bar and value.
+fn honest_row(i: i64, logo: *Still, name: string, val: f64, shown_val: f64, grow: f64, fill: Color, rim: Color, lit: f64, value_amount: f64) -> Child $ Drawing:
+    y := row_y(i)
+    cy := row_cy(i)
+    group:
+        tile_logo(logo, 80.0, cy - 28.0, 56.0, lit=lit).opacity(grow)
+        text_at(name, 150.0, cy, size=LABEL, weight=600.0, color=ink()).opacity(grow)
+        hbar(X0, y, val * PX_M * grow, BAR_H, fill, rim, rim_w=1.4 + lit)
+        text_at("${shown_val:.2}M", bar_end(val * grow) + 16.0, cy, size=30.0, weight=700.0, font=MONO, color=if lit > 0.0: gold().mix(ink(), 0.4) else: body()).opacity(value_amount)
+
+## The cover over the top row: frosted, a dashed rim, a "?" that shivers
+## when the narration asks about Rust; it lifts on "Axum".
+fn cover(sc: &Sc, amount: f64) -> Child $ Drawing:
+    y := row_y(0) - 10.0
+    h := BAR_H + 20.0
+    w := 920.0
+    x := 70.0
+    ask := sc.lin(14, len=900.0)
+    shiver := 3.0 * (sc.t() / 45.0).sin() * ask * (1.0 - ask)
+    lift := sc.b(16, len=700.0)
+    shown := group:
+        shadow(x, y, w, h, r=18.0, amount=0.8)
+        path(rounded_rect(x, y, w, h, radius=18.0), linear(x, y, x + w, y + h, [hex("#F6F2FF").fade(0.97), Color::white().fade(0.97), hex("#FFF1F6").fade(0.97)]))
+        stroke(rounded_rect(x, y, w, h, radius=18.0), dashed(2.0), solid(lilac().fade(0.7)))
+        badge(x + w / 2.0 + shiver, y + h / 2.0, "?", color=lilac(), r=34.0)
+    shown.translate(0.0, -60.0 * lift).opacity(amount * (1.0 - lift))
+
+## A "how far ahead" chip after row `i`'s value.
+fn ahead(i: i64, val: f64, words: string, color: Color, amount: f64) -> Child $ Drawing:
+    chip(after(val), row_cy(i) - chip_h(28.0) / 2.0, words, color=color.mix(ink(), 0.25), size=28.0, weight=700.0, amount=amount)
+
+## A runtime chip at `x` on row `i`.
+fn runtime(i: i64, x: f64, words: string, color: Color, amount: f64) -> Child $ Drawing:
+    chip(x, row_cy(i) - chip_h(28.0) / 2.0, words, color=color, size=28.0, weight=700.0, amount=amount)
+
+fn honest_card() -> Child $ Drawing:
+    group:
+        card(LEFT, 490.0, RIGHT - LEFT, 830.0)
+        kicker("TECHEMPOWER R23 · JSON · REQ/S", LEFT + 40.0, 540.0)
+
+## Elysia's chips: second, then the runtime it ran on.
+fn elysia_chips(sc: Sc, val: f64) -> Child $ Drawing:
+    rank := sc.b(3, len=500.0) * (1.0 - sc.b(8, len=400.0))
+    group:
+        ahead(1, val, "2nd", gold(), rank)
+        runtime(1, after(val), "on Bun", hex("#8A6A3A"), sc.b(12, len=500.0))
+
+## The Go and Java frameworks, beaten.
+fn beaten_marks(go: f64, java: f64, amount: f64) -> Child $ Drawing:
+    group:
+        icon_at(.Check, after(go) + 22.0, row_cy(2), 20.0, mint()).opacity(amount)
+        icon_at(.Check, after(java) + 22.0, row_cy(5), 20.0, mint()).opacity(amount)
+
+## The headline wins, against frameworks on Node.
+fn headline(sc: Sc, express: f64, fastify: f64) -> Child $ Drawing:
+    group:
+        ahead(6, express, "8.2×", gold(), sc.b(9, len=500.0))
+        ahead(3, fastify, "2.2×", gold(), sc.b(10, len=500.0))
+        runtime(6, after(express) + chip_w("8.2×", size=28.0, weight=700.0) + 12.0, "on Node", hex("#1E7F5C"), sc.b(11, d=100.0, len=500.0))
+        runtime(3, after(fastify) + chip_w("2.2×", size=28.0, weight=700.0) + 12.0, "on Node", hex("#1E7F5C"), sc.b(11, d=250.0, len=500.0))
+
+## Beats: 0 the card; 1 "actual" the bars, the top one covered; 2 Elysia
+## lights; 3 "second" its rank; 4 "one" its value counts up; 5 "beat" Go
+## and Java's frameworks beaten; 6 "Rocket"; 7 "three" 3.4×; 8 "headline";
+## 9 "eight" 8.2× Express; 10 "twice" 2.2× Fastify; 11 "Node"; 12 "Bun";
+## 13 "gap" the note; 14 "Rust" only the Rust rows stay lit; 15 "Rocket"
+## beaten; 16 "Axum" the cover lifts; 17 "top"; 18 "no" not beaten.
+fn honest() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        names := ["Axum", "Elysia", "Echo", "Fastify", "Rocket", "Spring", "Express"]
+        logos := [sc.l.rust, sc.l.elysia, sc.l.go, sc.l.fastify, sc.l.rust, sc.l.java, sc.l.express]
+        vals := [2.71, 1.84, 0.86, 0.84, 0.54, 0.33, 0.22]
+        grey := hex("#D6D0E6")
+        edge := hex("#C2BAD8")
+        green := hex("#A9DDBB")
+        elysia := sc.b(2, len=500.0)
+        beaten := sc.b(5, len=600.0)
+        rocket := sc.b(6, len=600.0)
+        focus := sc.b(14, len=600.0)
+        axum := sc.b(16, d=250.0, len=900.0)
+        top := sc.b(17, len=600.0)
+        no := sc.b(18, len=500.0)
+        count := sc.b(4, len=1100.0)
+        group:
+            sc.el("chart", chart_area(), honest_card())
+            for i in 0..7:
+                k := i64(i)
+                grow := if i == 0: axum else: sc.b(1, d=f64(i) * 110.0, len=700.0)
+                fill := if i == 1:
+                    grey.mix(gold(), elysia)
+                else if i == 0:
+                    hex("#F2BACB")
+                else if i == 4:
+                    grey.mix(green, rocket)
+                else if i == 2 || i == 5:
+                    grey.mix(green, beaten)
+                else:
+                    grey
+                rim := if i == 1: edge.mix(gold().mix(ink(), 0.12), elysia) else if i == 0: rose() else if i == 4: edge.mix(mint(), rocket) else if i == 2 || i == 5: edge.mix(mint(), beaten) else: edge
+                lit := if i == 1: elysia else: 0.0
+                shown_val := if i == 1: lerp(0.0, vals[i], if sc.on(4): count else: 1.0) else: vals[i]
+                value_in := if i == 0: axum else: sc.b(1, d=500.0 + f64(i) * 110.0)
+                rust_row := i == 0 || i == 4
+                dim := if rust_row: 1.0 else: 1.0 - 0.6 * focus
+                row := honest_row(k, logos[i], names[i], vals[i], shown_val, grow, fill, rim, lit, value_in)
+                if i == 0:
+                    row.look(glow(18.0 * top, strength=0.5 * top)).opacity(dim)
+                else:
+                    row.opacity(dim)
+            cover(&sc, sc.b(1, d=300.0, len=600.0))
+            elysia_chips(sc.clone(), vals[1]).opacity(1.0 - 0.6 * focus)
+            beaten_marks(vals[2], vals[5], beaten).opacity(1.0 - 0.6 * focus)
+            ahead(4, vals[4], "3.4×", mint(), sc.b(7, len=500.0))
+            headline(sc.clone(), vals[6], vals[3]).opacity(1.0 - 0.6 * focus)
+            # the note, then the verdict in its place
+            chip(100.0, 1250.0, "part of that gap is Bun", color=hex("#8A6A3A"), size=LABEL, icon=.Dot, amount=sc.b(13, len=500.0) * (1.0 - focus))
+            vw := chip_w("Rocket: beaten", size=LABEL, icon=.Check)
+            chip(100.0, 1250.0, "Rocket: beaten", color=mint().mix(ink(), 0.2), size=LABEL, icon=.Check, amount=sc.b(15, len=500.0))
+            chip(100.0 + vw + 20.0, 1250.0, "Axum: not beaten", color=red(), size=LABEL, icon=.Cross, amount=no)
+    Scene { name: "rust: the honest chart", anchors: [("chart", chart_area())], draw }

@@ -4,7 +4,8 @@
 ##
 ## The cold open's first three units (el-001 to el-003) play the rebuilt
 ## hook (src/hook/mod.hd), with its four sound effects; the el-004 scene
-## fades in over its end.
+## fades in over its end. The story's sound effects (src/sfx.hd) fall on
+## the cue words their pictures land on.
 ##
 ##     hd run --release -- render film --out review/film/elysia.mp4
 
@@ -39,6 +40,7 @@ use dep.channel.film.{GAP, word_time}
 use pkg.film.narration.{VOICE, chapters}
 use pkg.sketch.logos
 use pkg.hook
+use pkg.sfx
 use pkg.stage.look
 use pkg.stage.parts
 use pkg.stage.field
@@ -49,9 +51,14 @@ use self.narration
 use self.shots
 pub use self.{narration}
 
-## Silence before a chapter's first word, and after its last, in ms.
+## Silence before the hook's first word, and before every other chapter's,
+## in ms. Shorter than the channel's: Elysia moves on quicker.
+pub let LEAD_OPEN: i64 = 600
+pub let LEAD: i64 = 1000
+
+## Silence before a chapter's first word.
 fn lead(index: usize) -> Time:
-    ms(if index == 0: 600 else: 1000)
+    ms(if index == 0: LEAD_OPEN else: LEAD)
 
 pub let TAIL: i64 = 900
 ## Neighbouring chapters cross-fade this long.
@@ -114,13 +121,13 @@ fn chapter(index: usize, voice: VoiceTrack, ids: List[string], all: &List[Scene]
         placed.push(c)
     parallel(placed)
 
-pub fn film(l: *logos.Logos, p: *parts.Parts, f: *field.Field, art: *hook.Art, sfx: hook.Sfx, voices: List[VoiceTrack], plate: Footage, sting: AudioClip, tag: AudioClip) -> Video:
+pub fn film(l: *logos.Logos, p: *parts.Parts, f: *field.Field, art: *hook.Art, hook_sfx: hook.Sfx, story: sfx.Sounds, voices: List[VoiceTrack], plate: Footage, sting: AudioClip, tag: AudioClip) -> Video:
     all_ids := chapters()
     every := scenes.all()
     # the hook, up to where the el-004 scene has faded in over it
     open_voice := voices[0].clone()
     until := lead(0) + open_voice.cue("el-004").start + ms(FADE + 50)
-    hits := hook.hits(&open_voice, lead(0), &sfx)
+    hits := hook.hits(&open_voice, lead(0), &hook_sfx)
     let mut clips: List[Clip] = []
     let mut offsets: List[Time] = []
     let total = Time::zero()
@@ -159,8 +166,20 @@ pub fn film(l: *logos.Logos, p: *parts.Parts, f: *field.Field, art: *hook.Art, s
     for i in 0..voices.len():
         v = v.audio(voices[i].audio().at(offsets[i]))
     # the hook's sound effects: chapter 0 starts at 0, so its times hold
-    for (clip, t, gain) in hits:
-        v = v.audio(clip.gain_db(gain).at(t))
+    # the hook's sound effects at the film's one level, like every other
+    for (clip, t, _) in hits:
+        v = v.audio(clip.gain_db(sfx.LEVEL).at(t))
+    # the story's sound effects, each on its unit's chapter clock
+    story_hits := sfx.film()
+    let mut at: List[f64] = []
+    for i in 0..voices.len():
+        let ids: List[string] = [for s in all_ids[i].clone() => s.id]
+        for (clip, t) in sfx.place(&story_hits, &voices[i], &ids, offsets[i], &story):
+            v = v.audio(clip.at(t))
+            at.push(t.seconds())
+    if at.len() != story_hits.len():
+        panic("placed ${at.len()} of ${story_hits.len()} sound effects")
+    sfx.spaced("film", &at, sfx.MIN)
     v
 
 fn build!() -> Result[List[Video], PrepareError] $ Preparing:
@@ -168,14 +187,15 @@ fn build!() -> Result[List[Video], PrepareError] $ Preparing:
     p := box(parts.load!()?)
     f := box(field.load!()?)
     art := hook.load_art!(l)?
-    sfx := hook.load_sfx!()?
+    hook_sfx := hook.load_sfx!()?
+    story := sfx.load!()?
     let mut voices: List[VoiceTrack] = []
     for segments in chapters():
         voices.push(voiceover!(Voice::configured(VOICE), segments, gap=ms(GAP))?)
     plate := prepare_footage!(PLATE)?
     sting := audio_file!("../channel/assets/audio/${chosen().sting}.wav")?
     tag := audio_file!("../channel/assets/audio/tag.wav")?
-    .Ok([film(l, p, f, art, sfx, voices, plate, sting, tag)])
+    .Ok([film(l, p, f, art, hook_sfx, story, voices, plate, sting, tag)])
 
 pub fn project() -> Project:
     Project {

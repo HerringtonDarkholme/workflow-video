@@ -1,0 +1,937 @@
+## Short: serious framework, or weeb framework?
+##
+## One object carries the question: a two-pan scale under the title,
+## "serious" on the left, "weeb" on the right. Each piece of evidence is
+## shown big, then shrinks into a token and drops into its pan, and the
+## scale tips: the benchmark claims (serious), then the anime name, the
+## painted valley, the fox girl, the sparkles and the Honkai card (weeb).
+## On the question it swings, undecided. The letter play turns it (the E
+## dropped from WEEB lands in the weeb pan, then flies off to become
+## Elysia's), and the verdict drops a TypeScript weight into the serious
+## pan: it wins, the fox girl still waving from the other side. Then Miku
+## says hi to her.
+
+use pkg.sfx.Hit
+use dep.nippo.{Child, Color, Drawing, Outline, Point, blur, circle, ellipse, glow, group, hex, linear, path, rect, rounded_rect, stroke, text}
+use pkg.hook.Art
+use pkg.stage.look.{
+    Icon,
+    MONO,
+    SANS,
+    SERIF,
+    badge,
+    blue,
+    card,
+    chip,
+    chip_c,
+    chip_w,
+    clamp01,
+    dashed,
+    ease,
+    gold,
+    hair,
+    ink,
+    lerp,
+    lilac,
+    line,
+    mint,
+    muted,
+    out,
+    rose,
+    sans_w,
+    settle,
+    solid,
+    star,
+    text_at,
+    text_c,
+}
+use pkg.stage.kit.along
+use pkg.stage.field.field as draw_field
+use pkg.stage.sc.{Area, Sc, Scene, area}
+use super.common.outro
+use super.frame.{LABEL, LEFT, MID, RIGHT}
+use super.reel.Def
+
+pub fn def() -> Def:
+    Def {
+        name: "short_weeb",
+        about: "Short: serious framework, or weeb framework?",
+        kicker: "ELYSIA 2 · FIRST LOOK",
+        title: ["Serious framework,", "or weeb framework?"],
+        shots: [
+            ("hk-weeb", "", 0, 0, 0),
+            ("hk-weeb", "fastest", 0, 0, 1),
+            ("hk-weeb", "typescript", 0, 0, 2),
+            ("hk-weeb", "around", 0, 0, 3),
+            ("hk-weeb", "it", 0, 0, 4),
+            ("hk-weeb", "fox", 0, 0, 5),
+            ("hk-weeb", "homepage", 0, 0, 6),
+            ("el-001", "", 0, 1, 0),
+            ("el-001", "bun", 0, 1, 1),
+            ("el-001", "typescript", 0, 1, 2),
+            ("el-001", "go", 0, 1, 3),
+            ("el-001", "java", 0, 1, 4),
+            ("el-001", "hype", 0, 1, 5),
+            ("el-001", "rust", 0, 1, 6),
+            ("el-001", "language", 0, 1, 7),
+            ("el-001", "rewritten", 0, 1, 8),
+            ("el-002", "", 0, 2, 0),
+            ("el-002", "name", 0, 2, 1),
+            ("el-002", "heroine", 0, 2, 2),
+            ("el-002", "landing", 0, 2, 3),
+            ("el-002", "fox", 0, 2, 4),
+            ("el-002", "sparkle", 0, 2, 5),
+            ("el-002", "yes", 0, 2, 6),
+            ("el-002", "elysia", 0, 2, 7),
+            ("el-002", "now", 0, 2, 8),
+            ("el-002", "doublechecking", 0, 2, 9),
+            ("el-002", "didnt", 0, 2, 10),
+            ("el-002", "gacha", 0, 2, 11),
+            ("el-003", "", 0, 3, 0),
+            ("el-003", "serious", 0, 3, 1),
+            ("el-003", "weeb", 0, 3, 2),
+            ("el-004", "", 0, 4, 0),
+            ("el-004", "e", 0, 4, 1),
+            ("el-004", "web", 0, 4, 2),
+            ("el-004", "put", 0, 4, 3),
+            ("el-004", "elysia", 0, 4, 4),
+            ("el-031", "", 0, 5, 0),
+            ("el-031", "serious", 0, 5, 1),
+            ("el-031", "typescript", 0, 5, 2),
+            ("el-031", "fox", 0, 5, 3),
+            ("el-032", "", 0, 6, 0),
+            ("el-032", "hi", 0, 6, 1),
+            ("el-032", "elysiachan", 0, 6, 2),
+            ("el-032", "nice", 0, 6, 3),
+            ("outro", "", 0, 7, 0),
+            ("outro", "channel", 0, 7, 1),
+        ],
+        answer: ("el-031", "serious"),
+        sfx: [
+            # the fox girl springs onto the homepage
+            Hit { unit: "hk-weeb", word: "fox", sound: "pop", gain: 0.0, shift: 250 },
+            # the token drops into the "serious" pan
+            Hit { unit: "el-001", word: "rust", sound: "impact", gain: 0.0, shift: 700 },
+            # five gold stars; the weeb pan thunks down
+            Hit { unit: "el-002", word: "gacha", sound: "gacha", gain: 0.0, shift: 0 },
+            # the E drops away: WEB
+            Hit { unit: "el-004", word: "drop", sound: "whoosh", gain: 0.0, shift: 600 },
+            # the fox girl bounds in, waving
+            Hit { unit: "el-032", word: "hi", sound: "sparkle", gain: 0.0, shift: 500 },
+        ],
+    }
+
+## The scenes, in the order the shots name them.
+pub fn scenes(art: *Art) -> List[Scene]:
+    [
+        Scene { name: "weeb 0 The hook", anchors: [("card", hook_card())], draw: fn(sc: Sc) -> Child $ Drawing: hook(sc, art) },
+        Scene { name: "weeb 1 The rumour", anchors: [("card", bench_area())], draw: fn(sc: Sc) -> Child $ Drawing: rumour(sc, art) },
+        Scene { name: "weeb 2 The doubt", anchors: [], draw: fn(sc: Sc) -> Child $ Drawing: doubt(sc, art) },
+        Scene { name: "weeb 3 The question", anchors: [("weeb", weeb_word())], draw: fn(sc: Sc) -> Child $ Drawing: question(sc, art) },
+        Scene { name: "weeb 4 The turn", anchors: [("weeb", weeb_letters()), ("wordmark", mark_turn())], draw: fn(sc: Sc) -> Child $ Drawing: turn(sc, art) },
+        Scene { name: "weeb 5 The verdict", anchors: [("wordmark", mark_verdict())], draw: fn(sc: Sc) -> Child $ Drawing: verdict(sc, art) },
+        Scene { name: "weeb 6 Hi, Elysia-chan", anchors: [("miku", miku_box()), ("fox", fox_box())], draw: fn(sc: Sc) -> Child $ Drawing: hello(sc) },
+        outro(),
+    ]
+
+# ---------------------------------------------------------------- the scale
+
+## The pivot, half the beam, how far the pans hang, a pan's width, and the
+## floor the post stands on.
+let PX: f64 = 540.0
+let PY: f64 = 960.0
+let HALF: f64 = 260.0
+let HANG: f64 = 150.0
+let PAN_W: f64 = 240.0
+let FLOOR: f64 = 1296.0
+## How long a token takes to fly into its pan, in ms.
+let FLY: f64 = 800.0
+
+## The evidence tokens.
+let BENCH: i64 = 0
+let JP: i64 = 1
+let VALLEY: i64 = 2
+let FOX: i64 = 3
+let STAR: i64 = 4
+let HI3: i64 = 5
+let TS: i64 = 6
+
+## A token on its way to its pan: `f` 0 → 1 its flight (at 0 the scene
+## still draws it big itself), `w8` how much of its weight has landed
+## (overshooting a little: the pan thunks), and where it flies from (its
+## centre x, bottom y and width there).
+@derive(Clone)
+struct Tok:
+    kind: i64
+    f: f64
+    w8: f64
+    sx: f64
+    sy: f64
+    sw: f64
+
+## A token already in its pan.
+fn done(kind: i64) -> Tok:
+    Tok { kind, f: 1.0, w8: 1.0, sx: 0.0, sy: 0.0, sw: 0.0 }
+
+## A token that flies on beat `n`, `d` ms after it, from (sx, sy) `sw` wide.
+fn fly(sc: &Sc, kind: i64, n: i64, d: f64, sx: f64, sy: f64, sw: f64) -> Tok:
+    Tok {
+        kind,
+        f: ease(sc.lin(n, d=d, len=FLY)),
+        w8: settle(sc.lin(n, d=d + FLY * 0.85, len=650.0)),
+        sx,
+        sy,
+        sw,
+    }
+
+## Where a token rests: its side (-1 serious, 1 weeb), its centre's offset
+## from the pan's middle, how high it sits (the back row stands on the
+## front one), and its width.
+fn slot(kind: i64) -> (f64, f64, f64, f64):
+    if kind == BENCH: (-1.0, -48.0, 0.0, 132.0)
+    else if kind == TS: (-1.0, 62.0, 0.0, 96.0)
+    else if kind == JP: (1.0, -58.0, 0.0, 116.0)
+    else if kind == VALLEY: (1.0, 60.0, 0.0, 100.0)
+    else if kind == FOX: (1.0, 4.0, 0.0, 58.0)
+    else if kind == STAR: (1.0, -84.0, 64.0, 46.0)
+    else: (1.0, 56.0, 68.0, 84.0)
+
+fn weight(kind: i64) -> f64:
+    if kind == TS: 9.0 else: 1.0
+
+## The tilt the landed weights give: + tips the weeb side down.
+fn tilt(toks: &List[Tok]) -> f64:
+    let s = 0.0
+    let w = 0.0
+    for k in toks.clone():
+        let (side, _, _, _) = slot(k.kind)
+        if side < 0.0:
+            s = s + weight(k.kind) * k.w8
+        else:
+            w = w + weight(k.kind) * k.w8
+    ((w - s) * 0.05).max(-0.24).min(0.24)
+
+## The top middle of the pan on `side` at tilt `a`.
+fn pan_at(side: f64, a: f64) -> (f64, f64):
+    (PX + side * HALF * a.cos(), PY + side * HALF * a.sin() + HANG)
+
+## Where a token stands in its pan at tilt `a`: centre x, bottom y, width.
+fn rest(kind: i64, a: f64) -> (f64, f64, f64):
+    let (side, dx, lift, w) = slot(kind)
+    let (px, py) = pan_at(side, a)
+    (px + dx, py + 10.0 - lift, w)
+
+## The scale at tilt `a` with `toks`. `ok` 0 → 1 marks "serious" the
+## winner; `q` puts a "?" on the pivot; `hot` lights a side (-1, 1) under
+## its pan; `hop` lifts the fox token; `amount` fades it all.
+fn balance(sc: &Sc, art: *Art, toks: &List[Tok], a: f64, ok: f64 = 0.0, q: f64 = 0.0, hot_s: f64 = 0.0, hot_w: f64 = 0.0, hop: f64 = 0.0, amount: f64 = 1.0) -> Child $ Drawing:
+    let (sx, sy) = pan_at(-1.0, a)
+    let (wx, wy) = pan_at(1.0, a)
+    all := (*toks).clone()
+    shown := group:
+        # the post and its foot
+        rect(PX - 104.0, FLOOR + 6.0, 208.0, 24.0, hex("#4B3F7A").fade(0.10), radius=12.0).look(blur(9.0))
+        path(rounded_rect(PX - 100.0, FLOOR, 200.0, 24.0, radius=12.0), linear(0.0, FLOOR, 0.0, FLOOR + 24.0, [Color::white(), hex("#ECE8F4")]))
+        stroke(rounded_rect(PX - 100.0, FLOOR, 200.0, 24.0, radius=12.0), line(1.3), solid(hair()))
+        path(rounded_rect(PX - 9.0, PY, 18.0, FLOOR - PY, radius=6.0), linear(PX - 9.0, 0.0, PX + 9.0, 0.0, [hex("#F4F1FA"), Color::white(), hex("#E3DEEE")]))
+        stroke(rounded_rect(PX - 9.0, PY, 18.0, FLOOR - PY, radius=6.0), line(1.2), solid(hair()))
+        # the glow under a side being named
+        path(ellipse(sx, sy + 36.0, 150.0, 38.0), solid(blue().fade(0.22 * hot_s))).look(blur(20.0))
+        path(ellipse(wx, wy + 36.0, 150.0, 38.0), solid(rose().fade(0.22 * hot_w))).look(blur(20.0))
+        # the side names under the pans
+        side_chip(sx, sy, "serious", ink(), ok)
+        side_chip(wx, wy, "weeb", rose().mix(ink(), 0.25), 0.0)
+        # strings, then the beam over them
+        strings(-1.0, a)
+        strings(1.0, a)
+        beam(a)
+        # each pan: its back, what's in it, its front
+        pan_back(sx, sy)
+        pan_back(wx, wy)
+        for k in all.clone():
+            if k.f >= 1.0:
+                let (x, y, w) = rest(k.kind, a)
+                token(k.kind, x, y - (if k.kind == FOX: hop else: 0.0), w, art)
+        pan_front(sx, sy)
+        pan_front(wx, wy)
+        pivot(q)
+        # tokens in flight, over everything
+        for k in all.clone():
+            if k.f > 0.0 && k.f < 1.0:
+                let (x, y, w) = rest(k.kind, a)
+                let (fx, fy) = along(k.sx, k.sy, x, y, -170.0, k.f)
+                token(k.kind, fx, fy, lerp(k.sw, w, k.f), art)
+    shown.opacity(amount)
+
+## A side's name under its pan; `ok` turns it into the winner's chip.
+fn side_chip(px: f64, py: f64, words: string, color: Color, ok: f64) -> Child $ Drawing:
+    cy := py + 82.0
+    group:
+        chip_c(px, cy, words, color=color, size=LABEL, amount=1.0 - ok)
+        chip_c(px, cy, words, color=mint().mix(ink(), 0.35), size=LABEL, icon=.Check, amount=ok)
+
+## The two strings from the beam's end to the pan's rim.
+fn strings(side: f64, a: f64) -> Child $ Drawing:
+    ex := PX + side * HALF * a.cos()
+    ey := PY + side * HALF * a.sin()
+    let (px, py) = pan_at(side, a)
+    group:
+        stroke(Outline {}.move_to(ex, ey).line_to(px - PAN_W / 2.0 + 10.0, py + 2.0), line(1.6), solid(muted().fade(0.55)))
+        stroke(Outline {}.move_to(ex, ey).line_to(px + PAN_W / 2.0 - 10.0, py + 2.0), line(1.6), solid(muted().fade(0.55)))
+        circle(ex, ey, 7.0, Color::white())
+        stroke(ellipse(ex, ey, 7.0, 7.0), line(1.4), solid(hair().mix(gold(), 0.5)))
+
+## The beam, turned `a` about the pivot.
+fn beam(a: f64) -> Child $ Drawing:
+    x := PX - HALF - 14.0
+    w := 2.0 * HALF + 28.0
+    body := group:
+        rect(x, PY - 6.0, w, 16.0, hex("#4B3F7A").fade(0.12), radius=8.0).look(blur(6.0))
+        path(rounded_rect(x, PY - 8.0, w, 16.0, radius=8.0), linear(0.0, PY - 8.0, 0.0, PY + 8.0, [Color::white(), hex("#E6E1F0")]))
+        stroke(rounded_rect(x, PY - 8.0, w, 16.0, radius=8.0), line(1.3), solid(hair().mix(gold(), 0.25)))
+        stroke(Outline {}.move_to(x + 10.0, PY - 4.5).line_to(x + w - 10.0, PY - 4.5), line(1.2), solid(Color::white().fade(0.9)))
+    body.rotate(a, about=.Some(Point { x: PX, y: PY }))
+
+## The pivot: a gold-rimmed disc, or a "?" while the question stands.
+fn pivot(q: f64) -> Child $ Drawing:
+    group:
+        circle(PX, PY + 3.0, 22.0, hex("#4B3F7A").fade(0.12)).look(blur(5.0))
+        path(ellipse(PX, PY, 22.0, 22.0), linear(0.0, PY - 22.0, 0.0, PY + 22.0, [Color::white(), hex("#F6E7C4")]))
+        stroke(ellipse(PX, PY, 22.0, 22.0), line(1.6), solid(gold().mix(hair(), 0.3)))
+        circle(PX, PY, 6.0, gold().mix(ink(), 0.2))
+        badge(PX, PY, "?", color=rose(), r=34.0, amount=q)
+
+## The inside back of a pan, its top middle at (cx, top).
+fn pan_back(cx: f64, top: f64) -> Child $ Drawing:
+    path(ellipse(cx, top, PAN_W / 2.0, 13.0), linear(0.0, top - 13.0, 0.0, top + 13.0, [hex("#E7E2F0"), hex("#F7F5FB")]))
+
+## A pan's bowl, in front of what it holds.
+fn pan_front(cx: f64, top: f64) -> Child $ Drawing:
+    w := PAN_W
+    o := Outline {}.move_to(cx - w / 2.0, top)
+        .cubic_to(cx - w * 0.42, top + 48.0, cx + w * 0.42, top + 48.0, cx + w / 2.0, top)
+        .cubic_to(cx + w * 0.3, top + 15.0, cx - w * 0.3, top + 15.0, cx - w / 2.0, top)
+        .close()
+    group:
+        path(o.clone(), solid(hex("#4B3F7A").fade(0.10))).translate(0.0, 5.0).look(blur(6.0))
+        path(o.clone(), linear(0.0, top, 0.0, top + 36.0, [Color::white(), hex("#E9E4F2")]))
+        stroke(o.clone(), line(1.3), solid(hair().mix(gold(), 0.25)))
+        stroke(Outline {}.move_to(cx - w * 0.36, top + 11.0).cubic_to(cx - w * 0.12, top + 16.0, cx + w * 0.12, top + 16.0, cx + w * 0.36, top + 11.0), line(1.4), solid(Color::white().fade(0.95)))
+
+# ---------------------------------------------------------------- the tokens
+
+## Token `kind`, `w` wide, centred on `cx`, standing on `bottom`.
+fn token(kind: i64, cx: f64, bottom: f64, w: f64, art: *Art) -> Child $ Drawing:
+    if kind == BENCH: mini_bench(cx - w / 2.0, bottom - 0.68 * w, w)
+    else if kind == TS: ts_weight(cx, bottom, w)
+    else if kind == JP: (*art.jp).draw(width=w).translate(cx - w / 2.0, bottom - w * 668.0 / 1200.0)
+    else if kind == VALLEY: mini_valley(cx - w / 2.0, bottom - 0.7 * w, w)
+    else if kind == FOX: (*art.stand).draw(width=w).translate(cx - w / 2.0, bottom - w * 1400.0 / 602.0)
+    else if kind == STAR: sparkle(cx, bottom - w / 2.0, w / 2.0)
+    else: hi3(art, cx - w / 2.0, bottom - w, w)
+
+## The benchmark panel, small: three lanes, a gold bar past each grey one.
+fn mini_bench(x: f64, y: f64, w: f64) -> Child $ Drawing:
+    h := 0.68 * w
+    k := w / 132.0
+    group:
+        rect(x, y + 4.0 * k, w, h, hex("#4B3F7A").fade(0.12), radius=12.0 * k).look(blur(6.0 * k))
+        path(rounded_rect(x, y, w, h, radius=12.0 * k), linear(0.0, y, 0.0, y + h, [Color::white(), hex("#F4F1FA")]))
+        stroke(rounded_rect(x, y, w, h, radius=12.0 * k), line(1.2), solid(hair()))
+        for i in 0..3:
+            ly := y + (18.0 + f64(i) * 20.0) * k
+            rect(x + 14.0 * k, ly, 68.0 * k, 6.0 * k, hair().mix(muted(), 0.3), radius=3.0 * k)
+            rect(x + 14.0 * k, ly + 8.0 * k, (88.0 + f64(i) * 6.0) * k, 6.0 * k, gold(), radius=3.0 * k)
+
+## A small painted valley: sky, two hills, a white frame.
+fn mini_valley(x: f64, y: f64, w: f64) -> Child $ Drawing:
+    h := 0.7 * w
+    r := 0.1 * w
+    frame := rounded_rect(x, y, w, h, radius=r)
+    back := Outline {}.move_to(x, y + h * 0.62).quad_to(x + w * 0.35, y + h * 0.38, x + w * 0.7, y + h * 0.58).quad_to(x + w * 0.88, y + h * 0.66, x + w, y + h * 0.52).line_to(x + w, y + h).line_to(x, y + h).close()
+    front := Outline {}.move_to(x, y + h * 0.8).quad_to(x + w * 0.4, y + h * 0.6, x + w, y + h * 0.82).line_to(x + w, y + h).line_to(x, y + h).close()
+    group:
+        rect(x, y + 4.0, w, h, hex("#4B3F7A").fade(0.12), radius=r).look(blur(6.0))
+        hills(x, y, w, h, back.clone(), front.clone()).clip_path(frame.clone())
+        stroke(frame.clone(), line(3.0), solid(Color::white()))
+        stroke(frame.clone(), line(1.0), solid(hair()))
+
+fn hills(x: f64, y: f64, w: f64, h: f64, back: Outline, front: Outline) -> Child $ Drawing:
+    group:
+        path(rounded_rect(x, y, w, h, radius=0.1 * w), linear(0.0, y, 0.0, y + h, [hex("#BFE0FF"), hex("#FCE6F2")]))
+        circle(x + w * 0.74, y + h * 0.3, w * 0.09, Color::white().fade(0.9))
+        path(back.clone(), linear(0.0, y + h * 0.4, 0.0, y + h, [hex("#B6DDB0"), hex("#86C08E")]))
+        path(front.clone(), linear(0.0, y + h * 0.6, 0.0, y + h, [hex("#9ED39A"), hex("#5FA46E")]))
+
+## A rose four-point sparkle with a glow.
+fn sparkle(cx: f64, cy: f64, r: f64) -> Child $ Drawing:
+    group:
+        star(cx, cy, r, rose().fade(0.9)).look(glow(r * 0.5, strength=0.8))
+        star(cx + r * 0.75, cy - r * 0.65, r * 0.32, gold())
+
+## The Honkai art, `w` square at (x, y), in a white frame, its eyes always
+## barred (as the hook bars them).
+fn hi3(art: *Art, x: f64, y: f64, w: f64) -> Child $ Drawing:
+    k := w / 1400.0
+    pad := (w * 0.035).max(3.0)
+    group:
+        rect(x - pad, y - pad + 4.0, w + 2.0 * pad, w + 2.0 * pad, hex("#4B3F7A").fade(0.14), radius=pad * 2.0).look(blur(8.0))
+        rect(x - pad, y - pad, w + 2.0 * pad, w + 2.0 * pad, Color::white(), radius=pad * 2.0)
+        (*art.hi3).draw(width=w).translate(x, y)
+        rect(x + 490.0 * k, y + 425.0 * k, 420.0 * k, 125.0 * k, Color::black(), radius=4.0 * k)
+        stroke(rounded_rect(x - pad, y - pad, w + 2.0 * pad, w + 2.0 * pad, radius=pad * 2.0), line(1.0), solid(hair()))
+
+## A TypeScript weight: a blue block with a handle, "TS" on its face.
+fn ts_weight(cx: f64, bottom: f64, w: f64) -> Child $ Drawing:
+    x := cx - w / 2.0
+    y := bottom - w
+    r := 0.16 * w
+    handle := Outline {}.move_to(cx - w * 0.26, y + 4.0).cubic_to(cx - w * 0.26, y - w * 0.36, cx + w * 0.26, y - w * 0.36, cx + w * 0.26, y + 4.0)
+    group:
+        rect(x, y + 6.0, w, w, hex("#1E3A6E").fade(0.22), radius=r).look(blur(9.0))
+        stroke(handle.clone(), line(w * 0.11), solid(hex("#2D5C9C")))
+        stroke(handle.clone(), line(w * 0.03), solid(Color::white().fade(0.35)))
+        path(rounded_rect(x, y, w, w, radius=r), linear(0.0, y, 0.0, y + w, [hex("#4A86D1"), hex("#2B5FA6")]))
+        stroke(rounded_rect(x + 2.0, y + 2.0, w - 4.0, w - 4.0, radius=r - 2.0), line(1.6), solid(Color::white().fade(0.3)))
+        text_c("TS", cx + w * 0.12, y + w * 0.66, size=w * 0.4, weight=800.0, font=SANS, color=Color::white())
+
+# ---------------------------------------------------------------- weeb 0 The hook
+
+## The hook's homepage card, which becomes the benchmark card next.
+fn hook_card() -> Area:
+    area(LEFT, 790.0, RIGHT - LEFT, 500.0)
+
+## The wordmark big (from the first frame), and up top once the gauge comes.
+fn mark_big() -> Area:
+    area(100.0, 560.0, 880.0, 880.0 * 891.0 / 1600.0)
+
+fn mark_top() -> Area:
+    area(300.0, 482.0, 480.0, 480.0 * 891.0 / 1600.0)
+
+## The gauge's hub and radius.
+let GX: f64 = 540.0
+let GY: f64 = 1186.0
+let GR: f64 = 290.0
+
+## Beats (hk-weeb): 0 the Elysia wordmark, huge, popping in with a burst
+## from the first frame; 1 "fastest" it flies up top and a speedometer
+## swings in, its needle whipping into the red, streaks flying; 2
+## "TypeScript" a chip on the gauge; 3 "around" the needle buzzes at the
+## top, the red zone glows; 4 "It" the gauge whooshes off, a homepage
+## card slides in; 5 "fox" the fox girl springs onto it in a burst of
+## sparkles, and the wordmark does a double-take; 6 "homepage" its address
+## lights.
+fn hook(sc: Sc, art: *Art) -> Child $ Drawing:
+    t := sc.t()
+    up := ease(sc.lin(1, len=650.0))
+    big := mark_big()
+    top := mark_top()
+    m := area(lerp(big.x, top.x, up), lerp(big.y, top.y, up), lerp(big.w, top.w, up), lerp(big.h, top.h, up))
+    pop := settle(clamp01(t / 380.0))
+    breathe := 0.012 * (t / 520.0).sin()
+    fh := sc.since(5)
+    take := if sc.on(5): 0.07 * (fh / 70.0).sin() * clamp01(1.0 - fh / 900.0) else: 0.0
+    hop := if sc.on(5): 26.0 * clamp01(1.0 - ((fh - 150.0) / 150.0).abs()) else: 0.0
+    gauge_out := ease(sc.lin(4, len=500.0))
+    card_in := settle(sc.lin(4, d=120.0, len=650.0))
+    group:
+        burst(MID, big.y + big.h / 2.0, t, 1.0 - up)
+        (*sc.l.wordmark).draw(width=m.w).translate(m.x, m.y - hop).scale(lerp(0.72, 1.0, pop) * (1.0 + breathe), about=.Some(Point { x: m.x + m.w / 2.0, y: m.y + m.h / 2.0 })).rotate(take, about=.Some(Point { x: m.x + m.w / 2.0, y: m.y + m.h }))
+        badge(m.x + m.w + 6.0, m.y + 24.0 - hop, "!", color=rose(), r=30.0, amount=sc.b(5, d=60.0, len=250.0) * (1.0 - sc.b(5, d=1400.0, len=400.0)))
+        streaks(sc.clone(), gauge_out)
+        gauge(sc.clone()).translate(-1100.0 * gauge_out, 60.0 * (1.0 - ease(sc.lin(1, d=150.0, len=600.0)))).opacity(ease(sc.lin(1, d=150.0, len=450.0)) * (1.0 - gauge_out))
+        sc.el("card", hook_card(), homepage(sc.clone(), art).translate(1100.0 * (1.0 - card_in), 0.0).opacity(clamp01(card_in * 2.0)))
+
+## A soft rose burst behind the wordmark: a ring that flies out at the
+## start, and slow rays.
+fn burst(cx: f64, cy: f64, t: f64, amount: f64) -> Child $ Drawing:
+    ring := out(clamp01(t / 700.0))
+    turn := t / 9000.0
+    group:
+        path(ellipse(cx, cy, 420.0, 260.0), solid(rose().fade(0.10 * amount))).look(blur(60.0))
+        stroke(ellipse(cx, cy, 120.0 + 420.0 * ring, 70.0 + 250.0 * ring), line(10.0 * (1.0 - ring) + 1.0), solid(rose().fade(0.5 * (1.0 - ring) * amount)))
+        for i in 0..12:
+            ang := turn + f64(i) * 0.5236
+            r0 := 300.0
+            r1 := 470.0 + 40.0 * (t / 400.0 + f64(i)).sin()
+            stroke(Outline {}.move_to(cx + r0 * ang.cos(), cy + 0.62 * r0 * ang.sin()).line_to(cx + r1 * ang.cos(), cy + 0.62 * r1 * ang.sin()), line(3.0), solid(lilac().fade(0.35 * amount)))
+        for i in 0..5:
+            p := settle(clamp01((t - 80.0 - f64(i) * 70.0) / 400.0))
+            ang := -2.6 + f64(i) * 1.15
+            star(cx + 400.0 * ang.cos(), cy + 230.0 * ang.sin(), (if i % 2 == 0: 26.0 else: 18.0) * p, if i % 2 == 0: rose().fade(0.85) else: gold()).look(glow(8.0, strength=0.7)).opacity(amount)
+
+## A point on the gauge's arc: `v` 0 (left) → 1 (right) over the top.
+fn dial(v: f64, r: f64) -> (f64, f64):
+    a := 3.14159 * (1.0 + v)
+    (GX + r * a.cos(), GY + r * a.sin())
+
+## The arc from `v0` to `v1` at radius `r`.
+fn arc(v0: f64, v1: f64, r: f64) -> Outline:
+    let (x0, y0) = dial(v0, r)
+    let mut o = Outline {}.move_to(x0, y0)
+    for i in 1..33:
+        let (x, y) = dial(lerp(v0, v1, f64(i) / 32.0), r)
+        o = o.line_to(x, y)
+    o
+
+## The speedometer: a white half-dial, mint → gold → rose band, ticks, a
+## needle that whips to the red on "fastest" and buzzes there on "around".
+fn gauge(sc: Sc) -> Child $ Drawing:
+    whip := settle(sc.lin(1, d=250.0, len=700.0))
+    buzz := if sc.on(3): 0.012 * (sc.since(3) / 35.0).sin() else: 0.0
+    v := (0.04 + 0.92 * whip + buzz).min(1.0)
+    hot := sc.b(3, len=400.0).max(clamp01((whip - 0.85) * 6.0))
+    face := arc(0.0, 1.0, GR + 26.0).line_to(GX + GR + 26.0, GY + 40.0).line_to(GX - GR - 26.0, GY + 40.0).close()
+    let (nx, ny) = dial(v, GR - 34.0)
+    let (bx, by) = dial(v + 0.5, 22.0)
+    let (cx2, cy2) = dial(v - 0.5, 22.0)
+    group:
+        path(face.clone(), solid(hex("#4B3F7A").fade(0.12))).translate(0.0, 10.0).look(blur(18.0))
+        path(face.clone(), linear(0.0, GY - GR, 0.0, GY + 40.0, [Color::white(), hex("#F3F0F9")]))
+        stroke(face.clone(), line(1.4), solid(hair()))
+        stroke(arc(0.02, 0.6, GR - 6.0), line(18.0), solid(mint().fade(0.75)))
+        stroke(arc(0.6, 0.84, GR - 6.0), line(18.0), solid(gold().fade(0.85)))
+        stroke(arc(0.84, 0.98, GR - 6.0), line(18.0), solid(rose())).look(glow(14.0 * hot, strength=0.9))
+        for i in 0..11:
+            let (x1, y1) = dial(f64(i) / 10.0, GR - 30.0)
+            let (x2, y2) = dial(f64(i) / 10.0, GR - (if i % 5 == 0: 62.0 else: 48.0))
+            stroke(Outline {}.move_to(x1, y1).line_to(x2, y2), line(if i % 5 == 0: 4.0 else: 2.5), solid(muted().fade(0.7)))
+        path(Outline {}.move_to(bx, by).line_to(nx, ny).line_to(cx2, cy2).close(), solid(ink().mix(rose(), 0.35))).look(glow(10.0 * whip, strength=0.6))
+        circle(GX, GY, 26.0, Color::white())
+        stroke(ellipse(GX, GY, 26.0, 26.0), line(2.0), solid(ink().mix(rose(), 0.35)))
+        circle(GX, GY, 9.0, rose())
+        chip_c(GX, GY - 92.0, "TypeScript", color=blue().mix(ink(), 0.3), size=LABEL, amount=sc.b(2, len=400.0))
+
+## Speed streaks whipping past while the needle climbs, and as the gauge
+## whooshes off.
+fn streaks(sc: Sc, leave: f64) -> Child $ Drawing:
+    f := sc.lin(1, d=200.0, len=1400.0)
+    g := sc.lin(4, len=600.0)
+    group:
+        for i in 0..12:
+            fi := f64(i)
+            y := 880.0 + (fi * 113.0) % 340.0
+            len := 220.0 + (fi * 67.0) % 180.0
+            k := (f * 1.7 - fi * 0.06)
+            x := lerp(1150.0, -450.0, clamp01(k))
+            a := clamp01(k * 4.0) * clamp01((1.0 - k) * 3.0)
+            rect(x, y, len, 7.0, (if i % 3 == 0: gold() else if i % 3 == 1: rose() else: lilac()).fade(0.8 * a), radius=3.5)
+            kk := g * 1.5 - fi * 0.06
+            x2 := lerp(900.0, -500.0, clamp01(kk))
+            a2 := clamp01(kk * 4.0) * clamp01((1.0 - kk) * 3.0)
+            rect(x2, y, len * 1.4, 5.0, lilac().fade(0.7 * a2), radius=2.5)
+
+## The homepage card: the browser, Elysia's painted valley, and on "fox"
+## the fox girl springing up in it with sparkles and a heart.
+fn homepage(sc: Sc, art: *Art) -> Child $ Drawing:
+    r := hook_card()
+    bar := 62.0
+    view := rounded_rect(r.x, r.y + bar, r.w, r.h - bar, radius=6.0)
+    spring := settle(sc.lin(5, len=520.0))
+    fsp := sc.lin(5, d=120.0, len=1300.0)
+    lit := sc.b(6, len=400.0)
+    fx := 790.0
+    bottom := r.y + r.h
+    spots := [(640.0, 900.0, 30.0), (950.0, 930.0, 24.0), (700.0, 1180.0, 20.0), (930.0, 1130.0, 34.0), (820.0, 860.0, 18.0)]
+    group:
+        card(r.x, r.y, r.w, r.h, r=22.0)
+        circle(r.x + 30.0, r.y + 31.0, 8.0, hex("#FF8A80"))
+        circle(r.x + 56.0, r.y + 31.0, 8.0, hex("#FFD27A"))
+        circle(r.x + 82.0, r.y + 31.0, 8.0, hex("#8FD9A0"))
+        chip(r.x + 120.0, r.y + 7.0, "elysiajs.com", color=muted().mix(ink(), 0.4).mix(rose(), 0.6 * lit), size=LABEL, font=MONO, weight=500.0)
+        valley_view(sc.clone(), r.x, r.y + bar - 40.0).clip_path(view.clone())
+        stroke(view.clone(), line(1.0), solid(hair()))
+        (*art.stand).draw(height=400.0).translate(fx - 86.0, bottom - 400.0 * spring).scale(lerp(0.6, 1.0, spring), about=.Some(Point { x: fx, y: bottom })).opacity(clamp01(spring * 4.0)).clip_path(rounded_rect(r.x, r.y + bar, r.w, r.h - bar + 2.0, radius=6.0))
+        for i in 0..spots.len():
+            let (x, y, rr) = spots[i]
+            s := settle(clamp01(fsp * 3.0 - f64(i) * 0.3))
+            gone := clamp01((fsp - 0.75) * 4.0)
+            sparkle(x, y, rr * s).opacity(1.0 - gone)
+        heart(560.0, 1010.0 - 60.0 * out(sc.lin(5, d=250.0, len=1200.0)), 54.0 * settle(sc.lin(5, d=250.0, len=500.0))).opacity(sc.b(5, d=250.0, len=200.0) * (1.0 - sc.b(5, d=1500.0, len=400.0)))
+
+# ---------------------------------------------------------------- weeb 1 The rumour
+
+## Beats (el-001): 0 the scale, empty and level; 1 "Bun" the card, Bun is
+## fast; 2 "TypeScript" a framework with no name yet; 3 "Go" its gold bar
+## passes Go's; 4 "Java" and Java's; 5 "hype" Rust's lane, a dashed gold
+## bar creeping up it; 6 "Rust" it passes; 7 "language" Rust's logo
+## glows; 8 "rewritten" the card shrinks into a token and drops in the
+## serious pan.
+fn rumour(sc: Sc, art: *Art) -> Child $ Drawing:
+    toks := [fly(&sc, BENCH, 8, 250.0, MID, 900.0, 420.0)]
+    a := tilt(&toks)
+    gone := sc.b(8, len=450.0)
+    group:
+        sc.el("card", bench_area(), bench_card(sc.clone(), if sc.came("card"): 1.0 else: sc.b(1, len=600.0)).scale(lerp(1.0, 0.45, gone), about=.Some(Point { x: MID, y: 760.0 })).opacity(1.0 - gone))
+        balance(&sc, art, &toks, a, amount=sc.b(0, len=800.0))
+
+## The benchmark card's box, which the hook's homepage card morphs into.
+fn bench_area() -> Area:
+    area(LEFT, 500.0, RIGHT - LEFT, 400.0)
+
+## The benchmark card: its frame at `frame`, its rows on their beats.
+fn bench_card(sc: Sc, frame: f64) -> Child $ Drawing:
+    l := sc.l
+    t := sc.t()
+    x := LEFT
+    top := 500.0
+    named := sc.b(2, len=600.0)
+    group:
+        card(x, top, RIGHT - LEFT, 400.0).opacity(frame)
+        # Bun, and its claim
+        (*l.bun).draw(height=60.0).translate(x + 40.0, top + 22.0).opacity(sc.b(1, len=500.0))
+        chip(x + 124.0, top + 24.5, "Bun is fast", color=gold().mix(ink(), 0.3), size=LABEL, icon=.Play, amount=sc.b(1, d=200.0, len=500.0))
+        # a TypeScript framework, its name held back
+        chip(x + 40.0, top + 102.0, "a TypeScript web framework", color=ink(), size=LABEL, amount=named)
+        badge(x + 40.0 + chip_w("a TypeScript web framework", size=LABEL) + 40.0, top + 102.0 + 27.75, "?", color=rose(), r=30.0, amount=named)
+        stroke(Outline {}.move_to(x + 30.0, top + 186.0).line_to(RIGHT - 30.0, top + 186.0), line(1.0), solid(hair()))
+        lane(sc.clone(), 0, sc.b(3, len=500.0), sc.b(3, d=250.0, len=1000.0), 600.0, false)
+        lane(sc.clone(), 1, sc.b(4, len=500.0), sc.b(4, d=250.0, len=1000.0), 600.0, false)
+        # "the language everything gets rewritten in": a halo behind Rust
+        circle(x + 69.0, 500.0 + 222.0 + 124.0 + 21.0, 40.0 * settle(sc.lin(7, len=600.0)), gold().fade(0.35)).look(blur(10.0))
+        lane(sc.clone(), 2, sc.b(5, len=500.0), 0.78 * sc.b(5, d=200.0, len=1400.0) + 0.22 * sc.b(6, len=700.0), 640.0, true)
+        # "the language everything gets rewritten in": Rust's logo glows
+
+## Lane `i` (Go, Java, Rust): the rival's grey bar, and the nameless
+## framework's gold bar growing to `grow` of `reach`; dashed (the hype) for
+## Rust.
+fn lane(sc: Sc, i: i64, shown: f64, grow: f64, reach: f64, hype: bool) -> Child $ Drawing:
+    l := sc.l
+    y := 500.0 + 222.0 + f64(i) * 62.0
+    x0 := LEFT + 110.0
+    rival := 520.0
+    gw := reach * grow
+    passed := clamp01((gw - rival) / 40.0)
+    g := group:
+        lane_logo(sc.clone(), i, LEFT + 40.0, y - 6.0)
+        rect(x0, y, rival, 14.0, hair().mix(muted(), 0.35 + 0.25 * (1.0 - passed)), radius=7.0)
+        if hype:
+            path(rounded_rect(x0, y + 20.0, gw.max(14.0), 14.0, radius=7.0), solid(gold().fade(0.25)))
+            stroke(rounded_rect(x0, y + 20.0, gw.max(14.0), 14.0, radius=7.0), dashed(2.0, on=7.0, off=5.0), solid(gold()))
+        else:
+            rect(x0, y + 20.0, gw.max(14.0), 14.0, gold(), radius=7.0).look(glow(6.0 * passed, strength=0.5))
+        badge(x0 + gw.max(14.0) + 30.0, y + 27.0, "?", color=rose(), r=22.0, amount=clamp01(grow * 4.0))
+    g.translate(0.0, 10.0 * (1.0 - shown)).opacity(shown)
+
+## Lane `i`'s logo with its top left at (x, y).
+fn lane_logo(sc: Sc, i: i64, x: f64, y: f64) -> Child $ Drawing:
+    l := sc.l
+    if i == 0: (*l.go).draw(width=60.0).translate(x - 4.0, y + 4.0)
+    else if i == 1: (*l.java).draw(height=54.0).translate(x + 8.0, y - 6.0)
+    else: (*l.rust).draw(height=50.0).translate(x + 4.0, y - 4.0)
+
+# ---------------------------------------------------------------- weeb 2 The doubt
+
+## Beats (el-002): 0 the scale, the benchmark in the serious pan; 1
+## "name" the name, in Japanese; 2 "heroine" it sparkles; 3 "landing" the
+## name drops in the weeb pan, the landing page opens: the painted valley;
+## 4 "fox" the fox girl rises; 5 "sparkle" sparkles; 6 "yes" valley, fox
+## and sparkle drop in the weeb pan; 7 "Elysia" the Honkai card; 8 "now"
+## it drops in too; 9 "double-checking" the address under a magnifier; 10
+## "didn't" …right?; 11 "gacha" five gold stars, and the pan thunks.
+fn doubt(sc: Sc, art: *Art) -> Child $ Drawing:
+    toks := [
+        done(BENCH),
+        fly(&sc, JP, 3, 0.0, MID, 846.0, 560.0),
+        fly(&sc, VALLEY, 6, 0.0, MID, 820.0, 320.0),
+        fly(&sc, FOX, 6, 140.0, 860.0, 902.0, 163.0),
+        fly(&sc, STAR, 6, 280.0, 930.0, 590.0, 80.0),
+        fly(&sc, HI3, 8, 0.0, MID, 850.0, 330.0),
+    ]
+    g := sc.since(11)
+    thunk := if sc.on(11): 0.05 * (g / 110.0).sin() * (-(g / 500.0)).exp() else: 0.0
+    a := tilt(&toks) + thunk
+    page_in := sc.b(3, d=200.0, len=650.0)
+    page_out := sc.b(6, len=450.0)
+    group:
+        # the name, until it flies
+        if !sc.on(3):
+            name_card(sc.clone(), art)
+        landing(sc.clone(), art).scale(lerp(0.94, 1.0, page_in) * lerp(1.0, 0.4, page_out), about=.Some(Point { x: MID, y: 700.0 })).opacity(page_in * (1.0 - page_out))
+        honkai(sc.clone(), art)
+        address(sc.clone())
+        gacha_stars(sc.clone(), a)
+        balance(&sc, art, &toks, a)
+
+## The name: Elysia's Japanese wordmark, with sparkles on "heroine".
+fn name_card(sc: Sc, art: *Art) -> Child $ Drawing:
+    p := settle(sc.lin(1, len=700.0))
+    sp := sc.lin(2, len=1200.0)
+    spots := [(300.0, 600.0, 22.0), (790.0, 580.0, 30.0), (820.0, 820.0, 18.0), (270.0, 800.0, 16.0)]
+    group:
+        (*art.jp).draw(width=560.0).translate(MID - 280.0, 690.0 - 156.0).scale(lerp(0.6, 1.0, p), about=.Some(Point { x: MID, y: 690.0 })).opacity(clamp01(p * 2.0))
+        for i in 0..spots.len():
+            let (x, y, r) = spots[i]
+            s := settle(clamp01(sp * 3.0 - f64(i) * 0.45))
+            star(x, y, r * s, if i % 2 == 0: rose().fade(0.85) else: lilac())
+
+## The landing page: a browser card on the painted valley (Elysia's own
+## Greenfield art), the fox girl rising in front, sparkles.
+fn landing(sc: Sc, art: *Art) -> Child $ Drawing:
+    x := LEFT
+    y := 500.0
+    w := RIGHT - LEFT
+    h := 400.0
+    bar := 58.0
+    view := rounded_rect(x, y + bar, w, h - bar, radius=6.0)
+    rise := settle(sc.lin(4, len=750.0))
+    sp := sc.lin(5, len=1100.0)
+    spots := [(930.0, 590.0, 40.0), (150.0, 640.0, 24.0), (700.0, 610.0, 20.0), (420.0, 700.0, 16.0)]
+    group:
+        card(x, y, w, h, r=22.0)
+        circle(x + 30.0, y + 29.0, 8.0, hex("#FF8A80"))
+        circle(x + 56.0, y + 29.0, 8.0, hex("#FFD27A"))
+        circle(x + 82.0, y + 29.0, 8.0, hex("#8FD9A0"))
+        chip(x + 120.0, y + 6.0, "elysiajs.com", color=muted().mix(ink(), 0.4), size=LABEL, font=MONO, weight=500.0)
+        valley_view(sc.clone(), x, y + bar).clip_path(view.clone())
+        stroke(view.clone(), line(1.0), solid(hair()))
+        (*art.stand).draw(height=380.0).translate(860.0 - 81.5, 902.0 - 380.0 + 300.0 * (1.0 - rise)).opacity(clamp01(rise * 3.0)).clip_path(rounded_rect(x, y + bar, w, h - bar + 2.0, radius=6.0))
+        for i in 0..spots.len():
+            let (sx, sy, r) = spots[i]
+            s := settle(clamp01(sp * 3.0 - f64(i) * 0.4))
+            tw := 0.85 + 0.15 * (sc.t() / 160.0 + f64(i)).sin()
+            if i == 0:
+                sparkle(sx, sy, r * s * tw)
+            else:
+                star(sx, sy, r * s * tw, if i % 2 == 0: rose().fade(0.85) else: Color::white()).look(glow(6.0, strength=0.7))
+
+## Elysia's Greenfield valley, scaled into the browser, drifting.
+fn valley_view(sc: Sc, x: f64, y: f64) -> Child $ Drawing:
+    draw_field(&*sc.f, false, rise=1.0, cam_x=0.4 * (sc.t() / 4000.0).sin()).scale(0.56, about=.Some(Point { x: 0.0, y: 0.0 })).translate(x - 18.0, y - 150.0)
+
+## The Honkai card swings in on "Elysia", credited, and leaves on "now".
+fn honkai(sc: Sc, art: *Art) -> Child $ Drawing:
+    if !sc.on(7) || sc.on(8):
+        return group:
+            rect(0.0, 0.0, 0.0, 0.0, Color::white().fade(0.0))
+    slide := settle(sc.lin(7, len=700.0))
+    held := sc.since(7) / 1000.0
+    size := 330.0
+    x := MID - size / 2.0
+    y := 520.0
+    g := group:
+        hi3(art, x, y, size)
+        chip_c(MID, y + size + 42.0, "art © HoYoverse", color=muted(), size=LABEL, weight=500.0)
+    g.rotate(lerp(0.14, -0.015, slide) + 0.006 * (held * 1.4).sin(), about=.Some(Point { x: MID, y: 690.0 })).translate(lerp(620.0, 0.0, slide), 0.0)
+
+## "double-checking": the address, big, a magnifier sliding along it;
+## "…right?" under it.
+fn address(sc: Sc) -> Child $ Drawing:
+    shown := sc.b(9, len=500.0)
+    m := ease(sc.lin(9, d=200.0, len=1300.0))
+    cy := 640.0
+    w := chip_w("elysiajs.com", size=44.0, font=MONO, weight=500.0)
+    mx := lerp(MID - w / 2.0 + 60.0, MID + w / 2.0 - 60.0, m)
+    g := group:
+        chip_c(MID, cy, "elysiajs.com", color=ink(), size=44.0, font=MONO, weight=500.0)
+        lens(mx, cy).opacity(shown)
+        serif_c("…right?", MID, 790.0, 72.0, muted().mix(ink(), 0.3)).opacity(sc.b(10, len=500.0))
+    g.translate(0.0, 12.0 * (1.0 - shown)).opacity(shown)
+
+## A magnifier centred on (mx, cy).
+fn lens(mx: f64, cy: f64) -> Child $ Drawing:
+    group:
+        circle(mx, cy, 58.0, Color::white().fade(0.25))
+        stroke(ellipse(mx, cy, 58.0, 58.0), line(7.0), solid(gold().mix(ink(), 0.15)))
+        stroke(ellipse(mx, cy, 52.0, 52.0), line(1.5), solid(Color::white().fade(0.8)))
+        stroke(Outline {}.move_to(mx + 41.0, cy + 41.0).line_to(mx + 90.0, cy + 90.0), line(14.0), solid(gold().mix(ink(), 0.25)))
+
+## "gacha": five gold stars pop in an arc over the weeb pan.
+fn gacha_stars(sc: Sc, a: f64) -> Child $ Drawing:
+    let (px, py) = pan_at(1.0, a)
+    group:
+        for i in 0..5:
+            p := settle(sc.lin(11, d=f64(i) * 90.0, len=450.0))
+            ang := -2.5 + f64(i) * 0.43
+            x := px + 150.0 * ang.cos()
+            y := py - 120.0 + 120.0 * ang.sin()
+            star(x, y, 22.0 * p, gold()).look(glow(8.0, strength=0.8)).opacity(clamp01(p * 2.0))
+
+# ---------------------------------------------------------------- weeb 3 The question
+
+## The word "weeb" here, for the turn to grow its letters from.
+fn weeb_word() -> Area:
+    area(640.0, 700.0, 320.0, 120.0)
+
+fn every_token() -> List[Tok]:
+    [done(BENCH), done(JP), done(VALLEY), done(FOX), done(STAR), done(HI3)]
+
+## Beats (el-003): 0 the scale, "?" on its pivot; 1 "serious" the word
+## over its pan, lit, and the scale lets go: it swings; 2 "weeb" the word
+## over its pan, lit.
+fn question(sc: Sc, art: *Art) -> Child $ Drawing:
+    toks := every_token()
+    go := sc.b(1, len=900.0)
+    sw := 0.17 * (sc.since(1) / 430.0).sin() * go
+    a := lerp(tilt(&toks), 0.0, go) + sw
+    s_lit := sc.b(1, len=500.0)
+    w_lit := sc.b(2, len=500.0)
+    swing_s := (0.5 - 0.5 * (sc.since(1) / 430.0).sin()) * s_lit
+    swing_w := (0.5 + 0.5 * (sc.since(1) / 430.0).sin()) * w_lit
+    group:
+        serif_c("serious?", 280.0, 770.0 + 14.0 * (1.0 - s_lit), 88.0, ink()).opacity(s_lit)
+        sc.el("weeb", weeb_word(), serif_c("weeb?", 800.0, 770.0 + 14.0 * (1.0 - w_lit), 88.0, rose().mix(ink(), 0.2)).opacity(w_lit))
+        balance(&sc, art, &toks, a, q=sc.b(0, len=600.0), hot_s=0.4 + 0.6 * swing_s, hot_w=0.4 + 0.6 * swing_w)
+
+## A serif line centred on (cx, cy). Iowan has no width table here: its
+## advances run about 12% wider than Figtree's at weight 500.
+fn serif_c(words: string, cx: f64, cy: f64, size: f64, color: Color) -> Child $ Drawing:
+    w := sans_w(words, size, weight=500.0) * 1.12
+    text_at(words, cx - w / 2.0, cy, size=size, weight=500.0, font=SERIF, color=color)
+
+# ---------------------------------------------------------------- weeb 4 The turn
+
+## WEEB's letters, as in the film's turn, narrowed for the short.
+let BIG: f64 = 170.0
+let WY: f64 = 560.0
+
+fn weeb_letters() -> Area:
+    w := 2.83 * BIG
+    area(MID - w / 2.0, WY, w, BIG * 1.2)
+
+## The wordmark's place in the turn, and in the verdict.
+fn mark_turn() -> Area:
+    area(250.0, 530.0, 580.0, 580.0 * 891.0 / 1600.0)
+
+fn mark_verdict() -> Area:
+    area(330.0, 500.0, 420.0, 420.0 * 891.0 / 1600.0)
+
+fn letter(c: string, x: f64, y: f64, size: f64, color: Color) -> Child $ Drawing:
+    text(c, size=size, weight=800.0, font=SANS, color=color).translate(x, y)
+
+## W, E and B of WEEB centred on `cx`; `closed` 0 → 1 closes the gap the
+## second E leaves.
+fn web(cx: f64, y: f64, size: f64, closed: f64, color: Color) -> Child $ Drawing:
+    w := lerp(2.83, 2.23, closed) * size
+    x0 := cx - w / 2.0
+    group:
+        letter("W", x0, y, size, color)
+        letter("E", x0 + 0.97 * size, y, size, color)
+        letter("B", x0 + lerp(2.17, 1.57, closed) * size, y, size, color)
+
+## The wordmark in `r`, `grow` 0 → 1 unrolling it from its E.
+fn wordmark(sc: &Sc, r: Area, grow: f64) -> Child $ Drawing:
+    k := lerp(0.9, 1.0, out(grow))
+    (*sc.l.wordmark).draw(width=r.w).translate(r.x, r.y).scale(k, about=.Some(Point { x: r.x + 0.11 * r.w, y: r.y + 0.5 * r.h })).opacity(clamp01(grow * 1.6))
+
+## Beats (el-004): 0 WEEB, its second E wobbling; 1 "E" it tips and falls
+## into the weeb pan; 2 "web" the gap closes: WEB; 3 "put" WEB fades, the E
+## flies out of the pan, growing and turning blue, to where Elysia's E
+## goes; 4 "Elysia" the wordmark unrolls from it.
+fn turn(sc: Sc, art: *Art) -> Child $ Drawing:
+    t := sc.t()
+    toks := every_token()
+    a := tilt(&toks)
+    let (px, py) = pan_at(1.0, a)
+    m := mark_turn()
+    x2 := MID - 2.83 * BIG / 2.0 + 1.57 * BIG
+    wob := if sc.on(1): 0.0 else: 0.07 * (t / 90.0).sin()
+    # the fall: from WEEB into the pan, shrinking
+    small := 96.0
+    fall := ease(sc.lin(1, len=900.0))
+    let (fx, fy) = along(x2, WY, px - 118.0, py - 1.02 * small, -120.0, fall)
+    # then out of the pan to the wordmark's E
+    size2 := 178.0 / 0.70 * m.w / 750.0
+    tx := m.x + 0.0306 * m.w - 0.06 * size2
+    ty := m.y + 0.285 * m.h - 0.27 * size2 + 6.0
+    lift := ease(sc.lin(3, len=1100.0))
+    let (lx, ly) = along(fx, fy, tx, ty, -200.0, lift)
+    e_size := lerp(lerp(BIG, small, fall), size2, lift)
+    e_rot := lerp(lerp(wob, -0.25, fall), 0.0, lift)
+    e_alpha := 1.0 - sc.b(4, d=350.0, len=500.0)
+    closed := sc.b(2, len=500.0)
+    web_out := sc.b(3, len=600.0)
+    group:
+        balance(&sc, art, &toks, a)
+        sc.el("weeb", weeb_letters(), web(MID, WY - 40.0 * web_out, BIG, closed, ink()).opacity(1.0 - web_out))
+        sc.el("wordmark", m, wordmark(&sc, m, sc.b(4, len=900.0)))
+        letter("E", lx, ly, e_size, ink().mix(hex("#98CEFF"), lift)).rotate(e_rot, about=.Some(Point { x: lx + 0.3 * e_size, y: ly + 0.6 * e_size })).opacity(e_alpha)
+
+# ---------------------------------------------------------------- weeb 5 The verdict
+
+## Beats (el-031): 0 the wordmark (from the turn) over the scale; 1
+## "serious" a genuinely serious TypeScript framework; 2 "TypeScript" its
+## weight drops in the serious pan: the scale tips, serious wins; 3 "fox"
+## the fox girl hops in her pan, a heart over her.
+fn verdict(sc: Sc, art: *Art) -> Child $ Drawing:
+    let mut toks: List[Tok] = every_token()
+    toks.push(fly(&sc, TS, 2, 0.0, MID, 860.0, 110.0))
+    a := tilt(&toks)
+    m := mark_verdict()
+    said := sc.b(1, len=600.0)
+    hop_t := sc.since(3)
+    hop := if sc.on(3): 34.0 * clamp01(1.0 - ((hop_t - 240.0) / 240.0).abs()) + 22.0 * clamp01(1.0 - ((hop_t - 820.0) / 200.0).abs()) else: 0.0
+    let (wx, wy) = pan_at(1.0, a)
+    group:
+        sc.el("wordmark", m, wordmark(&sc, m, 1.0))
+        chip_c(MID, 800.0, "a genuinely serious TypeScript framework", color=ink(), size=34.0, amount=said).translate(0.0, 14.0 * (1.0 - said))
+        balance(&sc, art, &toks, a, ok=sc.b(2, d=FLY, len=500.0), hop=hop)
+        heart(wx + 96.0, wy - 120.0 - 60.0 * out(sc.lin(3, d=150.0, len=1600.0)), 46.0).opacity(clamp01(sc.lin(3, d=150.0, len=300.0)) * (1.0 - sc.b(3, d=1300.0, len=500.0)))
+
+## A heart `s` wide centred on (cx, cy).
+fn heart(cx: f64, cy: f64, s: f64) -> Child $ Drawing:
+    k := s / 2.0
+    o := Outline {}.move_to(cx, cy + k * 0.95)
+        .cubic_to(cx - k * 1.35, cy + k * 0.1, cx - k * 1.0, cy - k * 1.05, cx, cy - k * 0.45)
+        .cubic_to(cx + k * 1.0, cy - k * 1.05, cx + k * 1.35, cy + k * 0.1, cx, cy + k * 0.95)
+        .close()
+    group:
+        path(o.clone(), solid(hex("#4B3F7A").fade(0.12))).translate(0.0, 3.0).look(blur(4.0))
+        path(o.clone(), linear(0.0, cy - k, 0.0, cy + k, [hex("#FF9EC4"), hex("#E8578F")]))
+        stroke(o.clone(), line(1.2), solid(hex("#C9437A").fade(0.6)))
+
+# ---------------------------------------------------------------- weeb 6 Hi, Elysia-chan
+
+## Beats (el-032): 0 Miku walks in; 1 "hi" she waves and hops; 2
+## "Elysia-chan" the fox girl bounds in, waving back; 3 "nice" hearts rise
+## between them.
+fn hello(sc: Sc) -> Child $ Drawing:
+    t := sc.t()
+    walk := settle(sc.lin(0, d=100.0, len=1000.0))
+    hi := sc.since(1)
+    wave := if sc.on(1): 0.06 * (hi / 110.0).sin() * clamp01(1.0 - hi / 1600.0) else: 0.0
+    hop := if sc.on(1): 24.0 * clamp01(1.0 - ((hi - 180.0) / 180.0).abs()) else: 0.0
+    fox_in := settle(sc.lin(2, len=850.0))
+    fh := sc.since(2)
+    fox_hop := if sc.on(2): 30.0 * clamp01(1.0 - ((fh - 620.0) / 200.0).abs()) else: 0.0
+    breathe := 4.0 * (t / 700.0).sin()
+    mx := lerp(-220.0, 290.0, walk)
+    fx := lerp(1300.0, 760.0, fox_in)
+    group:
+        path(ellipse(mx, 1328.0, 170.0, 26.0), solid(hex("#4B3F7A").fade(0.15 * walk))).look(blur(10.0))
+        path(ellipse(fx, 1328.0, 170.0, 26.0), solid(hex("#4B3F7A").fade(0.15 * fox_in))).look(blur(10.0))
+        sc.el("miku", miku_box(), (*sc.p).miku.at(mx, 1004.0 - hop + breathe, 252.0, turn=wave, amount=clamp01(walk * 3.0)))
+        sc.el("fox", fox_box(), (*sc.p).fox.at(fx, 1022.0 - fox_hop - breathe * 0.8, 262.0, turn=-0.04 * (fh / 140.0).sin() * clamp01(1.0 - (fh - 900.0) / 1400.0) * (if sc.on(2): 1.0 else: 0.0), amount=clamp01(fox_in * 3.0)))
+        twinkle(mx + 96.0, 716.0 - hop, sc.lin(1, len=900.0))
+        twinkle(fx + 92.0, 740.0 - fox_hop, sc.lin(2, d=450.0, len=900.0))
+        hearts(sc.since(3), sc.on(3))
+
+## Where Miku and the fox girl stand once they have arrived (art sizes:
+## Miku 520 × 1324, the fox girl 602 × 1400), for the outro to take them
+## over from.
+fn miku_box() -> Area:
+    area(290.0 - 126.0, 1004.0 - 252.0 * 1324.0 / 520.0 / 2.0, 252.0, 252.0 * 1324.0 / 520.0)
+
+fn fox_box() -> Area:
+    area(760.0 - 131.0, 1022.0 - 262.0 * 1400.0 / 602.0 / 2.0, 262.0, 262.0 * 1400.0 / 602.0)
+
+## Four little sparkles bursting from (cx, cy), `f` 0 → 1.
+fn twinkle(cx: f64, cy: f64, f: f64) -> Child $ Drawing:
+    a := clamp01(f * 3.0) * clamp01((1.0 - f) * 2.5)
+    group:
+        for i in 0..4:
+            ang := -2.4 + f64(i) * 0.55
+            d := 36.0 + 80.0 * out(f)
+            star(cx + d * ang.cos(), cy + d * ang.sin(), 13.0 - f64(i % 2) * 4.0, gold()).opacity(a)
+
+## Three hearts rising between the two, `ms` after "nice".
+fn hearts(ms: f64, on: bool) -> Child $ Drawing:
+    group:
+        if on:
+            for i in 0..3:
+                f := clamp01((ms - f64(i) * 240.0) / 1700.0)
+                if f > 0.0 && f < 1.0:
+                    x := MID + [-70.0, 20.0, 90.0][i] + 16.0 * (f * 9.0 + f64(i)).sin()
+                    y := 900.0 - 300.0 * out(f) - f64(i) * 36.0
+                    s := [60.0, 44.0, 52.0][i] * lerp(0.6, 1.0, settle(clamp01(f * 4.0)))
+                    heart(x, y, s).opacity(clamp01(f * 6.0) * clamp01((1.0 - f) * 3.0))

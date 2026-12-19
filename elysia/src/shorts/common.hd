@@ -1,0 +1,66 @@
+## What every short shares: the outro (Miku and the fox girl under the
+## three promises, pointing at the full video) and a stub for scenes not
+## drawn yet.
+
+use dep.nippo.{Child, Drawing, blur, ellipse, group, hex, path}
+use pkg.stage.look.{Icon, SANS, SERIF, card, chip, chip_c, chip_w, clamp01, ease, gold, ink, lerp, lilac, mint, muted, rose, settle, solid, star, text_at, text_c}
+use pkg.stage.sc.{Sc, Scene, area}
+use super.frame.{LABEL, LEFT, MID, RIGHT}
+
+## A scene that only names itself, for segments not drawn yet.
+pub fn stub(name: string) -> Scene:
+    Scene {
+        name: name.clone(),
+        anchors: [],
+        draw: fn(sc: Sc) -> Child $ Drawing:
+            group:
+                card(LEFT, 560.0, RIGHT - LEFT, 300.0)
+                text_c(name.clone(), MID, 710.0, size=44.0, weight=600.0, font=SANS, color=muted())
+    }
+
+## The outro: the three promises as chips, the full video's card, and Miku
+## and the fox girl waving under it. Beat 0: it arrives; beat 1: the card's
+## play chip lights.
+pub fn outro() -> Scene:
+    Scene {
+        name: "outro",
+        anchors: [("verdict", area(LEFT, 500.0, RIGHT - LEFT, 290.0)), ("miku", area(197.0, 800.0, 206.0, 524.5)), ("fox", area(627.0, 803.0, 226.0, 525.6))],
+        draw: fn(sc: Sc) -> Child $ Drawing:
+            t := sc.t()
+            a := sc.arrive("verdict", 0)
+            # characters that came from the scene before morph in place
+            walk := if sc.came("miku"): 1.0 else: settle(sc.lin(0, d=200.0, len=1000.0))
+            fox_in := if sc.came("fox"): 1.0 else: settle(sc.lin(0, d=450.0, len=1000.0))
+            breathe := 5.0 * (t / 700.0).sin()
+            wave := 0.05 * (t / 160.0).sin() * clamp01(1.0 - (t - 1400.0) / 1600.0)
+            group:
+                verdict(sc.clone(), a)
+                path(ellipse(lerp(-200.0, 300.0, walk), 1326.0, 150.0, 22.0), solid(hex("#4B3F7A").fade(0.14 * walk))).look(blur(10.0))
+                path(ellipse(lerp(1300.0, 740.0, fox_in), 1326.0, 150.0, 22.0), solid(hex("#4B3F7A").fade(0.14 * fox_in))).look(blur(10.0))
+                sc.el("miku", area(197.0, 800.0, 206.0, 524.5), (*sc.p).miku.at(lerp(-200.0, 300.0, walk), 1062.0 + breathe, 206.0, turn=wave, amount=clamp01(walk * 3.0)))
+                sc.el("fox", area(627.0, 803.0, 226.0, 525.6), (*sc.p).fox.at(lerp(1300.0, 740.0, fox_in), 1066.0 - breathe * 0.8, 226.0, turn=-wave * 0.8, amount=clamp01(fox_in * 3.0)))
+    }
+
+## The verdict card: the three promises, each with its mark, and the play
+## chip that points at the full video.
+fn verdict(sc: Sc, amount: f64) -> Child $ Drawing:
+    x := LEFT
+    y := 500.0
+    w := RIGHT - LEFT
+    rows := ["ergonomic", "type-safe", "fast"]
+    notes := ["kept", "kept*", "kept*"]
+    shown := group:
+        card(x, y, w, 290.0)
+        small_caps("THE FULL DEEP DIVE", x + 44.0, y + 56.0)
+        for i in 0..3:
+            k := ease(clamp01(sc.b(0, d=250.0 + f64(i) * 140.0, len=500.0)))
+            cy := y + 118.0 + f64(i) * 62.0
+            chip(x + 44.0, cy - 26.0, rows[i], color=ink(), size=LABEL, icon=.Check, amount=k)
+            text_at(notes[i], x + 44.0 + chip_w(rows[i], size=LABEL, icon=.Check) + 18.0, cy + 2.0, size=LABEL, weight=600.0, font=SANS, color=if i == 0: mint() else: gold().mix(ink(), 0.25))
+        play := ease(clamp01(sc.b(1, len=500.0)))
+        chip_c(x + w - 200.0, y + 180.0, "on my channel", color=rose(), size=34.0, icon=.Play, amount=0.35 + 0.65 * play)
+        star(x + w - 64.0, y + 60.0, 12.0, lilac().fade(0.8))
+    shown.translate(0.0, 18.0 * (1.0 - amount)).opacity(amount)
+
+fn small_caps(words: string, x: f64, cy: f64) -> Child $ Drawing:
+    text_at(words, x, cy, size=LABEL, weight=700.0, font=SANS, color=muted())

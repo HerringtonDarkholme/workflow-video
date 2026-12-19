@@ -1,0 +1,120 @@
+## A vertical short, built like the film: its narration
+## (src/shorts/script.hd, from `hd run shorts`), its portrait scenes, each
+## beat on a cue word, handing over to each other as view transitions
+## (pkg.stage.play), under the frame: the title band, the progress line
+## and the captions.
+##
+##     hd run --release -- still short_fast --at 3000 --out frame.png
+
+use dep.nippo.{Check, Clip, Placement, Rate, Still, Target, Time, Video, VoiceTrack, at, canvas, hex, ms, now, parallel}
+use dep.channel.film.word_time
+use pkg.sketch.logos.Logos
+use pkg.stage.look
+use pkg.stage.parts.Parts
+use pkg.stage.field.Field
+use pkg.stage.play
+use pkg.stage.sc.Scene
+use pkg.hook.Art
+use pkg.sfx
+use pkg.sfx.{Hit, Sounds}
+use super.frame.{VH, VW, pages, vcaption, vpage, vprogress, vtitle}
+
+## One short: its project name, the kicker and the question over it (one
+## entry per line), and its shots: (segment id, cue word, nth,
+## scene, beat), in order, like the film's src/film/shots.hd. `answer` is
+## the (segment id, cue word) where the question is answered: the title
+## settles from there.
+pub struct Def:
+    pub name: string
+    pub about: string
+    pub kicker: string
+    pub title: List[string]
+    pub shots: List[(string, string, usize, usize, i64)]
+    pub answer: (string, string)
+    ## Words the captions hold back until they are said (see `pages`).
+    pub breaks: List[string] = []
+    ## Its sound effects, on the cue words their pictures land on.
+    pub sfx: List[Hit] = []
+
+## Silence before the first word, and the hold after the last, in ms.
+let LEAD: i64 = 300
+let TAIL: i64 = 1300
+
+## The visits: each run of shots of the same scene, with its beats at their
+## cue words, in ms from the short's start.
+fn visits(voice: &VoiceTrack, shots: &List[(string, string, usize, usize, i64)]) -> List[play.Visit]:
+    pre := ms(LEAD)
+    let mut runs: List[(usize, f64, List[(i64, f64)])] = []
+    let last = Time::zero()
+    let first = true
+    for (uid, needle, nth, scene, b) in shots.clone():
+        t := if first:
+            Time::zero()
+        else if needle == "":
+            pre + voice.cue(uid.clone()).start
+        else:
+            match word_time(voice.clone(), uid.clone(), needle, nth=nth):
+                .Some(w) => pre + w
+                .None => panic("short: no cue word ${needle} in ${uid}")
+        start := if t < last + ms(300) && !first: last + ms(300) else: t
+        at_ms := start.seconds() * 1000.0
+        n := runs.len()
+        if n > 0 && runs[n - 1]._0 == scene:
+            let (s, from, cues) = runs[n - 1].clone()
+            let mut more = cues
+            more.push((b, at_ms))
+            runs[n - 1] = (s, from, more)
+        else:
+            runs.push((scene, at_ms, [(b, at_ms)]))
+        last = start
+        first = false
+    [for (s, from, cues) in runs => play.visit(s, from, cues)]
+
+## The short `d`, its scenes drawn with the hook's art at hand.
+pub fn short(d: &Def, scenes: List[Scene], voice: VoiceTrack, p: *Parts, f: *Field, l: *Logos, art: *Art, sounds: &Sounds) -> Video:
+    pre := ms(LEAD)
+    length := pre + voice.duration + ms(TAIL)
+    total := length.seconds() * 1000.0
+    vs := visits(&voice, &d.shots)
+    caps := pages(&voice, pre, breaks=d.breaks.clone())
+    let (aid, aword) = d.answer.clone()
+    answer_at := match word_time(voice.clone(), aid.clone(), aword.clone()):
+        .Some(w) => (pre + w).seconds() * 1000.0
+        .None => panic("short: no answer word ${aword} in ${aid}")
+    kicker := d.kicker.clone()
+    title := d.title.clone()
+    page := Clip::from_view(length, fn():
+        canvas(VW, VH):
+            vpage()
+    )
+    let mut placed: List[Placement] = [at(Time::zero(), page)]
+    for c in play.play(&scenes, &vs, total, p, f, l):
+        placed.push(c)
+    top := Clip::from_view(length, fn():
+        t := now().seconds() * 1000.0
+        canvas(VW, VH):
+            vtitle(kicker.clone(), title.clone(), answered=look.ease((t - answer_at) / 700.0))
+            vprogress(t / total)
+            vcaption(&caps, t)
+    )
+    placed.push(at(Time::zero(), top))
+    rate := Rate::new(30, 1)
+    let mut images: List[Still] = (*p).all()
+    for s in (*f).all():
+        images.push(s)
+    for s in (*l).all():
+        images.push(s)
+    for s in (*art).all():
+        images.push(s)
+    let v = Video::new(Target::portrait_1080p(), rate, length.ceil_to_frame(rate), hex("#FCFBFD"), look.fonts())
+        .picture(parallel(placed))
+        .images(images)
+        .verify([Check::no_missing_glyphs()])
+        .audio(voice.audio().at(pre))
+    units := [for h in d.sfx.clone() => h.unit]
+    let mut times: List[f64] = []
+    for (clip, t) in sfx.place(&d.sfx, &voice, &units, pre, sounds):
+        v = v.audio(clip.at(t))
+        times.push(t.seconds())
+    sfx.spaced(d.name.clone(), &times, sfx.MIN)
+    v

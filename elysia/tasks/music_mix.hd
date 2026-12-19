@@ -1,0 +1,16 @@
+## Mix the music bed under the rendered film (review/film/elysia-stage-cut.mp4,
+## from `job film`) into elysia-stage-cut.music.mp4 beside it. The bed's
+## track, loops and levels are in src/tools; its placement in
+## dep.channel.tools.mix. Master the result after (two-pass loudnorm).
+##
+##     hd run music_mix
+
+use pkg.tools
+use dep.channel.tools.mix
+
+let IN: string = "review/film/elysia-stage-cut.mp4"
+let OUT: string = "review/film/elysia-stage-cut.music.mp4"
+
+timeline := tools.read_timeline!().expect("the manuscript and its recordings")
+mix.mix_bed!(IN, tools.MUSIC, OUT, &timeline, &tools.bed()).expect("ffmpeg mixed the bed")
+println("wrote $OUT (${timeline.length():.2} s)")

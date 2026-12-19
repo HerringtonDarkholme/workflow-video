@@ -1,0 +1,63 @@
+## The vertical shorts cut from the Elysia film: three on its promises
+## (ergonomic, type-safe, fast) and two hooks (weeb or web, beats Rust?).
+## Each opens on its question and keeps it on screen until it is answered.
+##
+##     hd run shorts                       # the narration (tasks/shorts.hd)
+##     hd run --release -- still short_fast --at 3000 --out frame.png
+##     scripts/shorts.sh [NAME …]          # render and finish
+
+use dep.nippo.{PrepareError, Preparing, Project, Video, Voice, voiceover, ms}
+use dep.channel.film.GAP
+use pkg.film.narration.VOICE
+use pkg.sketch.logos
+use pkg.stage.look
+use pkg.stage.parts
+use pkg.stage.field
+use pkg.stage.sc.Scene
+use pkg.hook
+use pkg.hook.Art
+use self.common
+use self.frame
+use self.reel
+use self.v_ergo
+use self.v_types
+use self.v_fast
+use self.v_weeb
+use self.v_rust
+use self.reel.Def
+use pkg.sfx
+use self.script.script as narration
+pub use self.{common, frame, reel, script, v_ergo, v_types, v_fast, v_weeb, v_rust}
+
+fn load!(d: Def, scenes: fn(*Art) -> List[Scene]) -> Result[List[Video], PrepareError] $ Preparing:
+    p := box(parts.load!()?)
+    f := box(field.load!()?)
+    l := box(logos.load!()?)
+    art := hook.load_art!(l)?
+    voice := voiceover!(Voice::configured(VOICE), narration(d.name.clone()), gap=ms(GAP))?
+    sounds := sfx.load!()?
+    .Ok([reel.short(&d, scenes(art), voice, p, f, l, art, &sounds)])
+
+fn build_ergo!() -> Result[List[Video], PrepareError] $ Preparing:
+    load!(v_ergo.def(), v_ergo.scenes)
+fn build_types!() -> Result[List[Video], PrepareError] $ Preparing:
+    load!(v_types.def(), v_types.scenes)
+fn build_fast!() -> Result[List[Video], PrepareError] $ Preparing:
+    load!(v_fast.def(), v_fast.scenes)
+fn build_weeb!() -> Result[List[Video], PrepareError] $ Preparing:
+    load!(v_weeb.def(), v_weeb.scenes)
+fn build_rust!() -> Result[List[Video], PrepareError] $ Preparing:
+    load!(v_rust.def(), v_rust.scenes)
+
+fn project(d: Def, build: fn!() -> Result[List[Video], PrepareError] $ Preparing) -> Project:
+    Project { name: d.name, about: d.about, build, fonts: look.fonts() }
+
+## Every short, for src/main.hd.
+pub fn projects() -> List[Project]:
+    [
+        project(v_ergo.def(), build_ergo),
+        project(v_types.def(), build_types),
+        project(v_fast.def(), build_fast),
+        project(v_weeb.def(), build_weeb),
+        project(v_rust.def(), build_rust),
+    ]

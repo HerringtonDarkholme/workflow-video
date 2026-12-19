@@ -98,8 +98,8 @@
   {
     "chapter": "ch02",
     "id": "el-017",
-    "text": "That's the whole store, and it's still small. The rule of thumb: something every route needs? A hook. Only some routes? A macro. A bundle you want to reuse? A plugin. No controller classes, no decorators, no pile of boilerplate the size of a novel. Promise one: kept.",
-    "key": "4ea94625b025ec21"
+    "text": "That's the whole store, and it's still small. The rule of thumb: something every route needs? A hook. Only some routes: a macro. A bundle you want to reuse: a plugin. No controller classes, no decorators, no pile of boilerplate the size of a novel. Promise one: kept.",
+    "key": "d3bbc7e8b088af9f"
   },
   {
     "chapter": "ch03",

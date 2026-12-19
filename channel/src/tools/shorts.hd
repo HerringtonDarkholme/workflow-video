@@ -1,0 +1,248 @@
+## A video's vertical shorts, cut from its long video. A short is a list of
+## segments: a whole new line, or a run of sentences from a recorded unit.
+## A cut segment's recording is cut out of that unit's take at the pauses
+## around those sentences (word times from speech/<key>.json), so it is the
+## same take, word for word. A new line is recorded by the series voice and
+## the same aligner. Either way the result is a nippo recording in speech/,
+## keyed by its text. Each video lists its own shorts and new lines
+## (src/tools/shorts.hd) and runs them from its tasks/shorts.hd.
+
+use std.encoding.json.encode_pretty
+use std.fs.{FsRead, FsWrite, read_bytes, write_text}
+use std.path.Path
+use std.process.Process
+use std.regex.Regex
+use std.text.r
+use super.{GAP, Recording, SPEECH, Word, ffmpeg, hd_string, key, read_recording, round_to, silent_wav}
+
+## Where each short's narration list is written.
+pub let SCRIPT_HD: string = "src/shorts/script.hd"
+## Where each short's manuscript is written.
+pub let DOCS: string = "voiceover/shorts"
+## The 0.12 s lead and 0.45 s tail every recording has.
+pub let LEAD: f64 = 0.12
+pub let TAIL: f64 = 0.45
+
+## A segment of a short: a whole new line, or a run of sentences from a
+## unit or new line, counted from 0, with `last` `.None` for the end, and
+## `skip` words dropped from the front.
+pub enum Segment:
+    Line(id: string)
+    Cut(id: string, first: usize, last: usize?, skip: usize)
+
+pub struct Short:
+    pub name: string
+    pub title: string
+    pub segments: List[Segment]
+
+## Where a cut segment's words come from: a recording's text, and its first
+## and last word.
+pub struct Source:
+    pub id: string
+    pub first: usize
+    pub last: usize
+
+## A segment as said: its id, its text, and where it is cut from.
+pub struct Said:
+    pub id: string
+    pub text: string
+    pub source: Source?
+
+## Sentence word ranges, `(first word, last word)`: a sentence ends at a
+## word ending in `.`, `?` or `!`, then maybe a closing quote or bracket.
+pub fn sentences(text: string) -> List[(usize, usize)]:
+    let words: List[string] = text.split_whitespace().collect()
+    let mut out: List[(usize, usize)] = []
+    end := Regex::new(r"[.?!][\"”)]?$").expect("a valid pattern")
+    let start = 0
+    for (i, word) in words.enumerate():
+        if end.is_match(word.clone()):
+            out.push((start, i))
+            start = i + 1
+    if start < words.len():
+        out.push((start, words.len() - 1))
+    out
+
+## `text` with its first character in upper case.
+fn capitalized(text: string) -> string:
+    let mut chars: List[char] = text.chars().collect()
+    if chars.is_empty():
+        return text
+    upper := chars[0].to_string().upper()
+    chars.remove(0)
+    let rest: string = chars.into_iter().collect()
+    upper + rest
+
+## What a segment says, given every recorded text by id.
+pub fn said(segment: &Segment, texts: &Map[string, string]) -> Said:
+    match segment:
+        .Line(id) => Said { id: id, text: texts[&id], source: .None }
+        .Cut(id, first, last, skip) =>
+            text := texts[&id]
+            ranges := sentences(text)
+            b := last.unwrap_or(ranges.len() - 1)
+            w0 := ranges[first]._0 + skip
+            w1 := ranges[b]._1
+            let words: List[string] = text.split_whitespace().collect()
+            spoken := words.slice(w0, w1 + 1).join(" ")
+            Said {
+                id: id,
+                text: capitalized(spoken),
+                source: .Some(Source { id: id, first: w0, last: w1 }),
+            }
+
+## The cut of `words` (a recording `seconds` long) from word `first` to word
+## `last`: where it starts and ends in the recording, at the middle of the
+## pauses around it, and the lead and tail it gets.
+pub fn cut_span(
+    words: &List[Word],
+    seconds: f64,
+    first: usize,
+    last: usize,
+) -> (f64, f64, f64, f64):
+    start := if first == 0: 0.0 else: (words[first - 1].end + words[first].start) / 2.0
+    end := if last + 1 < words.len(): (words[last].end + words[last + 1].start) / 2.0 else: seconds
+    lead := if first > 0: LEAD else: 0.0
+    tail := if last + 1 < words.len(): TAIL else: 0.0
+    (start, end, lead, tail)
+
+## The length of a WAV file in seconds, from its `fmt ` and `data` chunks.
+pub fn wav_seconds(bytes: &List[u8]) -> f64?:
+    if (
+        bytes.len() < 12
+        || bytes.slice(0, 4) != "RIFF".to_utf8()
+        || bytes.slice(8, 12) != "WAVE".to_utf8()
+    ):
+        return .None
+    let rate: u32 = 0
+    let frame: u16 = 0
+    let at = 12
+    while at + 8 <= bytes.len():
+        id := bytes.slice(at, at + 4)
+        size := usize(u32::from_le_bytes(bytes.slice(at + 4, at + 8)))
+        if id == "fmt ".to_utf8() && at + 24 <= bytes.len():
+            rate = u32::from_le_bytes(bytes.slice(at + 12, at + 16))
+            frame = u16::from_le_bytes(bytes.slice(at + 20, at + 22))
+        else if id == "data".to_utf8() && rate > 0 && frame > 0:
+            frames := size / usize(frame)
+            return .Some(f64(frames) / f64(rate))
+        at += 8 + size + size % 2
+    .None
+
+## Each segment's cue id in `short`: its source's id, with `+2`, `+3` …
+## on a source the short uses again (a voiceover's cues must differ).
+pub fn cue_ids(short: &Short, texts: &Map[string, string]) -> List[string]:
+    let mut out: List[string] = []
+    for segment in &short.segments:
+        id := said(segment, texts).id
+        let n = 1
+        for seen in &out:
+            if seen == &id || seen.starts_with("$id+"):
+                n += 1
+        out.push(if n == 1: id else: "$id+$n")
+    out
+
+## src/shorts/script.hd: each short's segments.
+pub fn script_hd(shorts: &List[Short], texts: &Map[string, string]) -> string:
+    let mut out: List[string] = [
+        "## Generated by tasks/shorts.hd. Do not edit by hand.",
+        "",
+        "use dep.nippo.{SpeechSegment}",
+        "",
+        "## Each short's narration, in order; a segment's id is its cue.",
+        "pub fn script(name: string) -> List[SpeechSegment]:",
+    ]
+    for (i, short) in shorts.enumerate():
+        out.push("    ${(if i == 0: "if" else: "else if")} name == \"${short.name}\":")
+        out.push("        [")
+        ids := cue_ids(short, texts)
+        for (k, segment) in short.segments.enumerate():
+            s := said(segment, texts)
+            out.push("            SpeechSegment { id: \"${ids[k]}\", text: ${hd_string(s.text)} },")
+        out.push("        ]")
+    out.push("    else:")
+    out.push("        []")
+    out.push("")
+    out.join("\n")
+
+## A short's manuscript, for voiceover/shorts/<name>.md.
+pub fn manuscript(short: &Short, texts: &Map[string, string]) -> string:
+    let mut out: List[string] = [
+        "# ${short.title}",
+        "",
+        "Short `${short.name}`, cut from the long video. Generated by tasks/shorts.hd.",
+        "",
+    ]
+    for segment in &short.segments:
+        s := said(segment, texts)
+        origin := match s.source:
+            .Some(source) => "from ${source.id}"
+            .None => "new line"
+        out.extend(["### ${s.id} ($origin)", "", s.text, ""])
+    out.join("\n")
+
+## The seconds a short's narration takes, with the voiceover gap after each.
+pub fn length!(short: &Short, texts: &Map[string, string]) -> f64 $ FsRead:
+    let total = 0.0
+    for segment in &short.segments:
+        record := read_recording!(said(segment, texts).text).expect("a recording")
+        total += record.seconds + GAP
+    total
+
+## Cut `s`'s words out of its source's recording into speech/, at the middle
+## of the pauses around them, with the usual lead and tail. Returns its
+## length in seconds.
+pub fn cut!(s: &Said, source: &Source, texts: &Map[string, string]) -> f64 $ FsRead + FsWrite + Process:
+    spoken := texts[&source.id].clone()
+    record := read_recording!(spoken).expect("the source's recording")
+    words := record.words
+    if words.len() != spoken.split_whitespace().count():
+        panic("${source.id}: its recording doesn't have every word")
+    let (start, end, lead, tail) = cut_span(&words, record.seconds, source.first, source.last)
+    k := key(s.text)
+    dest := "$SPEECH/$k.wav"
+    fade := 0.02
+    trim := "atrim=${start:.3}:${end:.3},asetpts=PTS-STARTPTS,afade=t=in:d=$fade,afade=t=out:st=${end - start - fade:.3}:d=$fade,adelay=${u64(lead * 1000.0)},apad=pad_dur=$tail"
+    ffmpeg!(["-i", "$SPEECH/${key(spoken)}.wav", "-af", trim, "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", dest])
+        .expect("ffmpeg cut the segment")
+    seconds := wav_seconds(&read_bytes!(Path(dest)).expect("the cut")).expect("a WAV file")
+    shift := lead - start
+    let s_words: List[string] = s.text.split_whitespace().collect()
+    timed := [for (j, w) in s_words.enumerate() => Word {
+        text: w.clone(),
+        start: round_to(words[source.first + j].start + shift, 3),
+        end: round_to(words[source.first + j].end + shift, 3),
+    }]
+    cut := Recording {
+        voice: record.voice.clone(),
+        text: s.text.clone(),
+        seconds: round_to(seconds, 3),
+        words: timed,
+        timing: "cut from ${source.id}",
+        fit: .Some(record.fit.unwrap_or(1.0)),
+    }
+    write_text!(Path("$SPEECH/$k.json"), encode_pretty(cut).expect("a recording encodes"))
+        .expect("the cut's record written")
+    seconds
+
+tests:
+    it("splits sentences after closing quotes"):
+        assert_equal(sentences("Say \"hi.\" Then go! And"), [(0, 1), (2, 3), (4, 4)])
+
+    it("cuts a sentence without its first word"):
+        let texts: Map[string, string] = {"outro": "That's one piece. The full video is on my channel."}
+        s := said(&Segment.Cut("outro", 1, .Some(1), 1), &texts)
+        assert_equal(s.text, "Full video is on my channel.")
+
+    it("numbers a source the short uses again"):
+        let texts: Map[string, string] = {"a": "One. Two. Three.", "b": "Four."}
+        short := Short {
+            name: "s",
+            title: "t",
+            segments: [.Cut("a", 0, .Some(0), 0), .Line("b"), .Cut("a", 2, .Some(2), 0)],
+        }
+        assert_equal(cue_ids(&short, &texts), ["a", "b", "a+2"])
+
+    it("reads a WAV file's length"):
+        wav := silent_wav(0.5)
+        assert_equal(wav_seconds(&wav), .Some(0.5))

@@ -86,7 +86,7 @@ Hooks run on every route. But some checks belong to only some routes, like login
 
 ### el-017
 
-That's the whole store, and it's still small. The rule of thumb: something every route needs? A hook. Only some routes? A macro. A bundle you want to reuse? A plugin. No controller classes, no decorators, no pile of boilerplate the size of a novel. Promise one: kept.
+That's the whole store, and it's still small. The rule of thumb: something every route needs? A hook. Only some routes: a macro. A bundle you want to reuse: a plugin. No controller classes, no decorators, no pile of boilerplate the size of a novel. Promise one: kept.
 
 ## ch03 — Act two: type-safe
 

@@ -1,0 +1,86 @@
+{
+ "sampling": {
+  "temperature": 0.9,
+  "top_p": 0.9,
+  "top_k": 30,
+  "seed": 50
+ },
+ "align_skip": [],
+ "tempo": {
+  "hk-ergo": 1.05,
+  "er-payoff": 1.05,
+  "hk-types": 1.05,
+  "hk-fast": 1.05,
+  "outro": 1.05,
+  "hk-weeb": 1.05,
+  "hk-rust": 1.05
+ },
+ "units": {
+  "hk-ergo": [
+   {
+    "text": "[playful tone] This Elysia server is complete, and something's missing.",
+    "instruct": "Playful and teasing, setting up a little puzzle."
+   },
+   {
+    "text": "Can you spot it?",
+    "instruct": "Playful and teasing, a quick challenge to the viewer."
+   }
+  ],
+  "er-payoff": [
+   {
+    "text": "What's missing is the [emphasis] boilerplate.",
+    "instruct": "Confident reveal, with a small smile."
+   },
+   {
+    "text": "You just return values.",
+    "instruct": "Confident and light, landing the point."
+   }
+  ],
+  "hk-types": [
+   {
+    "text": "In Elysia, rename one field on your server, and your frontend turns red, before you run anything.",
+    "instruct": "Intrigued and a little dramatic, setting up a mystery."
+   },
+   {
+    "text": "No codegen.",
+    "instruct": "Intrigued, short and punchy."
+   },
+   {
+    "text": "So how does it know?",
+    "instruct": "Curious, a real question that hooks the viewer."
+   }
+  ],
+  "hk-fast": [
+   {
+    "text": "Elysia does something [emphasis] strange with your code, before your first request even arrives.",
+    "instruct": "Mysterious and intrigued, leaning in to tell a secret."
+   }
+  ],
+  "outro": [
+   {
+    "text": "The full Elysia deep dive is on my channel.",
+    "instruct": "Warm and friendly, a light sign-off."
+   }
+  ],
+  "hk-weeb": [
+   {
+    "text": "Elysia might be the fastest TypeScript framework around.",
+    "instruct": "Bright and intrigued, opening with a bold claim."
+   },
+   {
+    "text": "[playful tone] It also has a fox girl on its homepage.",
+    "instruct": "Playful and amused, a cheeky twist."
+   }
+  ],
+  "hk-rust": [
+   {
+    "text": "[excited tone] This JavaScript framework says it beats Go, Java, even Rust.",
+    "instruct": "Excited and a little incredulous, repeating a bold rumour."
+   },
+   {
+    "text": "Does it really?",
+    "instruct": "Skeptical and curious, a real question that hooks the viewer."
+   }
+  ]
+ }
+}

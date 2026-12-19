@@ -1,0 +1,712 @@
+## Short: Elysia is fast (it compiles a function per route).
+##
+## Four scenes, re-laid for portrait from the film's 3.2, 3.3 and 3.3a:
+##
+## | scene | segment | shows |
+## | --- | --- | --- |
+## | 0 hook | hk-fast | a handler, a first request that hasn't arrived, a lens over the code and a "?" |
+## | 1 reads | el-026 | the lens reads the handler; reads it, doesn't run it; the scan; the switches flip |
+## | 2 writes | el-027 | the route's own function, tile by tile; body parsing hovers, then goes |
+## | 3 shape | el-027+2 | one shape streams through it; the engine's machine code; monomorphic; then one general handler, many shapes, slower |
+##
+## Shared elements (anchors): "code", the handler card (0 → 1 → 2);
+## "switches", the switch row (1 → 2).
+
+use pkg.sfx.Hit
+use dep.nippo.{Child, Color, Drawing, Outline, Point, Still, blur, circle, ellipse, glow, group, hex, linear, path, rect, rounded_rect, stroke}
+use pkg.hook.Art
+use pkg.stage.kit.tile
+use pkg.stage.look.{
+    Icon,
+    MONO,
+    SANS,
+    SERIF,
+    arrow,
+    badge,
+    body,
+    card,
+    chip,
+    chip_c,
+    chip_h,
+    chip_w,
+    clamp01,
+    cream,
+    cream_edge,
+    dashed,
+    ease,
+    gold,
+    hair,
+    ink,
+    lerp,
+    lilac,
+    line,
+    mint,
+    muted,
+    out,
+    red,
+    rose,
+    sans_w,
+    settle,
+    shadow,
+    solid,
+    src,
+    star,
+    text_at,
+    text_c,
+    toggle,
+}
+use pkg.stage.sc.{Area, Sc, Scene, area}
+use super.common.outro
+use super.reel.Def
+
+pub fn def() -> Def:
+    Def {
+        name: "short_fast",
+        about: "Short: Elysia is fast (it compiles a function per route)",
+        kicker: "ELYSIA 2 · PROMISE 3 OF 3",
+        title: ["What Elysia does before", "your first request"],
+        shots: [
+            ("hk-fast", "", 0, 0, 0),
+            ("hk-fast", "elysia", 0, 0, 1),
+            ("hk-fast", "strange", 0, 0, 2),
+            ("hk-fast", "request", 0, 0, 3),
+            ("hk-fast", "arrives", 0, 0, 4),
+            ("el-026", "", 0, 1, 0),
+            ("el-026", "reads", 0, 1, 1),
+            ("el-026", "execute", 0, 1, 2),
+            ("el-026", "text", 0, 1, 3),
+            ("el-026", "parts", 0, 1, 4),
+            ("el-026", "query", 0, 1, 5),
+            ("el-026", "flips", 0, 1, 6),
+            ("el-026", "body", 0, 1, 7),
+            ("el-026", "handler", 2, 1, 8),
+            ("el-026", "flips", 1, 1, 9),
+            ("el-027", "", 0, 2, 0),
+            ("el-027", "function", 0, 2, 1),
+            ("el-027", "only", 0, 2, 2),
+            ("el-027", "no", 0, 2, 3),
+            ("el-027", "skips", 0, 2, 4),
+            ("el-027+2", "", 0, 3, 0),
+            ("el-027+2", "small", 0, 3, 1),
+            ("el-027+2", "every", 0, 3, 2),
+            ("el-027+2", "engine", 0, 3, 3),
+            ("el-027+2", "machine", 0, 3, 4),
+            ("el-027+2", "alike", 0, 3, 5),
+            ("el-027+2", "monomorphic", 0, 3, 6),
+            ("el-027+2", "optimize", 0, 3, 7),
+            ("el-027+2", "general", 0, 3, 8),
+            ("el-027+2", "many", 0, 3, 9),
+            ("el-027+2", "slower", 0, 3, 10),
+            ("outro", "", 0, 4, 0),
+            ("outro", "channel", 0, 4, 1),
+        ],
+        answer: ("el-026", "reads"),
+        sfx: [
+            # the wordmark bursts in
+            Hit { unit: "hk-fast", word: "elysia", sound: "sparkle", gain: 0.0, shift: 50 },
+            # the lens reads the handler
+            Hit { unit: "el-026", word: "reads", sound: "swish", gain: 0.0, shift: 200 },
+            # the query toggle snaps on
+            Hit { unit: "el-026", word: "flips", sound: "switch", gain: 0.0, shift: 200 },
+            # the route's own function is built: its "new Function" stamp
+            Hit { unit: "el-027", word: "function", sound: "shimmer", gain: 0.0, shift: 1100 },
+            # requests stream through, all one shape
+            Hit { unit: "el-027+2", word: "every", sound: "whoosh", gain: 0.0, shift: 200 },
+            # "monomorphic" appears
+            Hit { unit: "el-027+2", word: "monomorphic", sound: "ding", gain: 0.0, shift: 500 },
+        ],
+    }
+
+## The scenes, in the order the shots name them.
+pub fn scenes(art: *Art) -> List[Scene]:
+    [hook(), reads(), writes(), shape(), outro()]
+
+# ---------------------------------------------------------------- shared pieces
+
+pub let CODE_A: string = "({ query }) => search(query.q)"
+pub let CODE_B: string = "({ body }) => save(body)"
+
+## The handler card: 960 wide, its one line of code at 49 px.
+let CARD_X: f64 = 60.0
+let CARD_W: f64 = 960.0
+let CARD_H: f64 = 150.0
+let CODE_S: f64 = 49.0
+let PAD: f64 = 39.0
+let TOP_PAD: f64 = 44.0
+
+fn pt(x: f64, y: f64) -> Point:
+    Point { x, y }
+
+fn frac(x: f64) -> f64:
+    x - x.floor()
+
+fn none() -> Child $ Drawing:
+    rect(0.0, 0.0, 0.0, 0.0, Color::white().fade(0.0))
+
+## A handler on a card `w` wide at (x, y), everything in proportion to the
+## CARD_W card, so it morphs in proportion. Each source is (code, opacity,
+## rise); each mark (column, length, amount).
+fn head(x: f64, y: f64, w: f64, sources: List[(string, f64, f64)], marks: List[(i64, i64, f64)]) -> Child $ Drawing:
+    k := w / CARD_W
+    group:
+        card(x, y, w, CARD_H * k, r=18.0 * k.max(0.6))
+        code_line(x, y, k, sources.clone(), marks.clone())
+
+## The card's code and its marks alone (the lens draws them again,
+## magnified).
+fn code_line(x: f64, y: f64, k: f64, sources: List[(string, f64, f64)], marks: List[(i64, i64, f64)]) -> Child $ Drawing:
+    size := CODE_S * k
+    cx0 := x + PAD * k
+    cy0 := y + TOP_PAD * k
+    group:
+        for (col, len, amt) in marks.clone():
+            if amt > 0.0:
+                rect(cx0 + f64(col) * size * 0.6 - 6.0 * k, cy0 - 6.0 * k, f64(len) * size * 0.6 + 12.0 * k, size * 1.32, gold().fade(0.28 * amt), radius=8.0 * k)
+        for (source, op, rise) in sources.clone():
+            if op > 0.0:
+                src(cx0, cy0 + rise * k, source, size=size).opacity(op)
+
+fn card_area(y: f64) -> Area:
+    area(CARD_X, y, CARD_W, CARD_H)
+
+## Where column `c` of the card's code starts, the code's top, and the
+## middle of its line.
+fn col_x(c: f64) -> f64:
+    CARD_X + PAD + c * CODE_S * 0.6
+
+fn code_top(y: f64) -> f64:
+    y + TOP_PAD
+
+fn code_mid(y: f64) -> f64:
+    y + TOP_PAD + CODE_S * 0.62
+
+## The Elysia lens: clear glass that shows the card's code under it 1.3×
+## bigger (glitching by `glitch`), a crisp rim, a gold handle, and a small
+## Elysia wordmark tab on top (`tab`).
+fn lens(word: *Still, cx: f64, cy: f64, r: f64, y: f64, sources: List[(string, f64, f64)], marks: List[(i64, i64, f64)], glitch: f64, t: f64, amount: f64, tab: f64 = 1.0) -> Child $ Drawing:
+    shown := group:
+        circle(cx, cy + 8.0, r, hex("#4B3F7A").fade(0.16)).look(blur(12.0))
+        lens_handle(cx + r * 0.707, cy + r * 0.707)
+        magnified(cx, cy, r, y, sources.clone(), marks.clone(), glitch, t)
+        rim(cx, cy, r)
+        word_tab(word, cx, cy - r - 30.0, tab)
+    shown.opacity(amount)
+
+## What the glass shows: white glass, the code 1.3× about the lens centre,
+## and on `glitch` three slices of it knocked sideways in rose and blue.
+fn magnified(cx: f64, cy: f64, r: f64, y: f64, sources: List[(string, f64, f64)], marks: List[(i64, i64, f64)], glitch: f64, t: f64) -> Child $ Drawing:
+    m := 1.3
+    top := code_top(y) - 8.0
+    h := CODE_S * 1.4
+    tick := (t / 70.0).floor()
+    inner := group:
+        circle(cx, cy, r, hex("#FDFCFF"))
+        circle(cx, cy, r, lilac().fade(0.05))
+        code_line(CARD_X, y, 1.0, sources.clone(), marks.clone()).scale(m, about=.Some(pt(cx, cy)))
+        if glitch > 0.01:
+            for i in 0..3:
+                n := ((tick * 7.13 + f64(i) * 3.71).sin() * 43758.5).abs()
+                f := n - n.floor()
+                dx := (f - 0.5) * 44.0 * glitch
+                sy := cy + (top - cy) * m + f64(i) * h * m / 3.0
+                sh := h * m / 3.0
+                color := if i % 2 == 0: rose() else: blue_c()
+                slice(cx, cy, m, y, sources.clone(), marks.clone(), dx, sy, sh, r, color, glitch)
+    inner.clip_path(ellipse(cx, cy, r - 3.0, r - 3.0))
+
+## One glitch slice: the glass behind it, the code shifted `dx`, and a
+## tinted band, all cut to the strip at `sy`.
+fn slice(cx: f64, cy: f64, m: f64, y: f64, sources: List[(string, f64, f64)], marks: List[(i64, i64, f64)], dx: f64, sy: f64, sh: f64, r: f64, color: Color, k: f64) -> Child $ Drawing:
+    strip := rounded_rect(cx - r, sy, 2.0 * r, sh, radius=0.0)
+    group:
+        rect(cx - r, sy, 2.0 * r, sh, hex("#FDFCFF")).clip_path(strip.clone())
+        rect(cx - r, sy, 2.0 * r, sh, color.fade(0.16 * k))
+        code_line(CARD_X + dx / m, y, 1.0, sources.clone(), marks.clone()).scale(m, about=.Some(pt(cx, cy))).clip_path(strip.clone())
+        rect(cx - r + dx * 0.5, sy, 2.0 * r, 3.0, color.fade(0.55 * k))
+
+## The lens's rim: a crisp dark ring, a white inner edge and a glint.
+fn rim(cx: f64, cy: f64, r: f64) -> Child $ Drawing:
+    group:
+        stroke(ellipse(cx, cy, r, r), line(7.0), solid(ink().mix(lilac(), 0.3)))
+        stroke(ellipse(cx, cy, r - 5.0, r - 5.0), line(2.0), solid(Color::white()))
+        stroke(ellipse(cx, cy, r + 4.0, r + 4.0), line(1.2), solid(Color::white().fade(0.8)))
+        stroke(Outline {}.move_to(cx - r * 0.62, cy - r * 0.3).quad_to(cx - r * 0.58, cy - r * 0.62, cx - r * 0.25, cy - r * 0.68), line(5.0), solid(Color::white().fade(0.9)))
+
+## The small Elysia wordmark on a white tab, centred on (cx, cy).
+fn word_tab(word: *Still, cx: f64, cy: f64, amount: f64) -> Child $ Drawing:
+    w := 132.0
+    h := w * 891.0 / 1600.0
+    shown := group:
+        rect(cx - w / 2.0 - 12.0, cy - h / 2.0 - 4.0, w + 24.0, h + 8.0, hex("#4B3F7A").fade(0.14), radius=14.0).translate(0.0, 4.0).look(blur(6.0))
+        path(rounded_rect(cx - w / 2.0 - 12.0, cy - h / 2.0 - 4.0, w + 24.0, h + 8.0, radius=14.0), linear(0.0, cy - h / 2.0, 0.0, cy + h / 2.0, [Color::white(), hex("#F7F4FB")]))
+        stroke(rounded_rect(cx - w / 2.0 - 12.0, cy - h / 2.0 - 4.0, w + 24.0, h + 8.0, radius=14.0), line(1.2), solid(hair().mix(lilac(), 0.4)))
+        word.draw(width=w).translate(cx - w / 2.0, cy - h / 2.0)
+    shown.opacity(amount)
+
+## The lens's gold handle, from (hx, hy) on its rim, out at 45°.
+fn lens_handle(hx: f64, hy: f64) -> Child $ Drawing:
+    handle := group:
+        rect(hx + 4.0, hy - 6.0, 110.0, 24.0, hex("#4B3F7A").fade(0.2), radius=12.0).look(blur(5.0))
+        rect(hx, hy - 8.0, 22.0, 16.0, gold().mix(ink(), 0.25), radius=4.0)
+        path(rounded_rect(hx + 18.0, hy - 12.0, 96.0, 24.0, radius=12.0), linear(0.0, hy - 12.0, 0.0, hy + 12.0, [gold().mix(Color::white(), 0.35), gold().mix(ink(), 0.2)]))
+        stroke(rounded_rect(hx + 20.0, hy - 10.0, 92.0, 20.0, radius=10.0), line(1.0), solid(Color::white().fade(0.5)))
+    handle.rotate(0.785, about=.Some(pt(hx, hy)))
+
+## A request, as a small parcel centred on (cx, cy).
+fn parcel(cx: f64, cy: f64, w: f64, h: f64, amount: f64 = 1.0) -> Child $ Drawing:
+    x := cx - w / 2.0
+    y := cy - h / 2.0
+    shown := group:
+        rect(x, y + 4.0, w, h, hex("#4B3F7A").fade(0.2), radius=10.0).look(blur(5.0))
+        path(rounded_rect(x, y, w, h, radius=10.0), linear(0.0, y, 0.0, y + h, [Color::white().mix(cream(), 0.5), cream().mix(cream_edge(), 0.25)]))
+        rect(cx - 4.5, y, 9.0, h, gold().fade(0.32))
+        rect(x, cy - 4.5, w, 9.0, gold().fade(0.22))
+        stroke(rounded_rect(x, y, w, h, radius=10.0), line(1.6), solid(cream_edge().mix(gold(), 0.35)))
+    shown.opacity(amount)
+
+## The request lane: a dashed arc from the bottom left up to the card.
+## A request on it at `u` (0 → 1) is at `lane_at(u)`.
+fn lane_at(u: f64) -> (f64, f64):
+    a := (1.0 - u) * (1.0 - u)
+    b := 2.0 * u * (1.0 - u)
+    c := u * u
+    (a * 110.0 + b * 900.0 + c * 600.0, a * 1330.0 + b * 1240.0 + c * 800.0)
+
+## The lane, drawn in to `t` with a pulsing ring where it meets the card.
+fn lane(t: f64, drawn: f64, amount: f64) -> Child $ Drawing:
+    pulse := frac(t / 1300.0)
+    group:
+        stroke(Outline {}.move_to(110.0, 1330.0).quad_to(900.0, 1240.0, 600.0, 800.0).trimmed(drawn), dashed(3.0, on=14.0, off=12.0), solid(gold().mix(muted(), 0.4).fade(0.6 * amount)))
+        circle(600.0, 800.0, 7.0, gold().fade(amount * drawn))
+        stroke(ellipse(600.0, 800.0, 10.0 + 28.0 * pulse, 10.0 + 28.0 * pulse), line(2.0), solid(gold().fade(0.6 * (1.0 - pulse) * amount * drawn)))
+
+## The first request on the lane, frozen mid-flight: it shoots up from
+## where the lane starts and stops dead halfway, its motion lines hanging
+## behind it. `amount` flies it in; `label` the "not yet" chip.
+fn frozen(t: f64, amount: f64, label: f64) -> Child $ Drawing:
+    if amount <= 0.0:
+        none()
+    else:
+        let (cx, cy) = lane_at(lerp(0.15, 0.5, settle(amount)))
+        # the lane's direction at u = 0.5
+        ang := (-510.0f64).atan2(490.0)
+        shake := 2.0 * (t / 31.0).sin() * clamp01(1.0 - amount)
+        group:
+            for k in 0..3:
+                len := 190.0 - f64(k) * 40.0
+                off := -36.0 + f64(k) * 36.0
+                rect(cx - 120.0 - len, cy + off - 4.0, len, 8.0, gold().fade(0.55 * amount * (1.0 - f64(k) * 0.2)), radius=4.0).rotate(ang, about=.Some(pt(cx, cy)))
+            parcel(cx + shake, cy, 180.0, 126.0, amount=amount).rotate(-0.22, about=.Some(pt(cx, cy)))
+            freeze_bars(cx + 112.0, cy - 82.0, amount)
+            chip_c(cx + 145.0, cy + 118.0, "first request: not yet", color=muted().mix(ink(), 0.2), size=32.0, icon=.Dot, amount=label * amount)
+
+## A pause mark in a small white disc: the request is frozen.
+fn freeze_bars(cx: f64, cy: f64, amount: f64) -> Child $ Drawing:
+    shown := group:
+        circle(cx, cy + 2.0, 32.0, hex("#4B3F7A").fade(0.15)).look(blur(4.0))
+        circle(cx, cy, 32.0, Color::white())
+        stroke(ellipse(cx, cy, 32.0, 32.0), line(1.6), solid(hair().mix(blue_c(), 0.5)))
+        rect(cx - 12.0, cy - 14.0, 9.0, 28.0, blue_c(), radius=2.5)
+        rect(cx + 3.0, cy - 14.0, 9.0, 28.0, blue_c(), radius=2.5)
+    shown.opacity(amount)
+
+## A scan line sweeping the code, `f` 0 → 1 across it (hidden outside).
+fn scan(x0: f64, x1: f64, y: f64, h: f64, f: f64) -> Child $ Drawing:
+    on := if f > 0.0 && f < 1.0: 1.0 else: 0.0
+    x := lerp(x0, x1, f)
+    group:
+        rect(x0, y, (x - x0).max(0.0), h, gold().fade(0.08 * on), radius=6.0)
+        rect(x - 2.5, y - 12.0, 5.0, h + 24.0, gold().fade(on)).look(glow(18.0, strength=0.9))
+
+## How brightly the scan lights a token at columns [c, c + len) of `n`.
+fn flash(f: f64, c: i64, len: i64, n: i64) -> f64:
+    mid := (f64(c) + f64(len) / 2.0) / f64(n)
+    if f <= 0.0 || f >= 1.0: 0.0 else: clamp01(1.0 - (f - mid).abs() / 0.09)
+
+## The switch row: five toggles, 1.2×, 185 apart, labels at 32 px.
+let SW_GAP: f64 = 185.0
+let SW_S: f64 = 1.2
+let SW_X: f64 = 85.0
+
+fn switch_names() -> List[string]:
+    ["query", "headers", "body", "cookie", "set"]
+
+fn switch_row(y: f64, ons: List[f64], amount: f64 = 1.0) -> Child $ Drawing:
+    names := switch_names()
+    shown := group:
+        for i in 0..5:
+            toggle(SW_X + f64(i) * SW_GAP, y, ons[i], words=names[i], s=SW_S, size=27.0)
+    shown.opacity(amount)
+
+fn switch_area(y: f64) -> Area:
+    area(SW_X, y, 4.0 * SW_GAP + 96.0 * SW_S, 52.0 * SW_S)
+
+## The centre of switch `i`'s track in a row at `y`.
+fn switch_c(y: f64, i: i64) -> (f64, f64):
+    (SW_X + f64(i) * SW_GAP + 48.0 * SW_S, y + 26.0 * SW_S)
+
+# ---------------------------------------------------------------- 0 the hook
+
+let HOOK_Y: f64 = 640.0
+## Where the lens rests at the end of the hook, and as scene 1 opens: over
+## `query.q`.
+let REST_X: f64 = 820.0
+let LENS_R: f64 = 104.0
+
+## The lens's place at time `t` (ms): its centre and how far in it is.
+## It appears on the card's left as the wordmark lands on it, then scans
+## right to rest over `query.q`.
+fn reader(sc: &Sc, t: f64) -> (f64, f64, f64):
+    s := ease((t - sc.at(1) - 800.0) / 1300.0)
+    x := lerp(250.0, REST_X, s)
+    (x, code_mid(HOOK_Y), clamp01((t - sc.at(1) - 600.0) / 250.0))
+
+## Beats (hk-fast): 0 the Elysia wordmark, big and centred, popping in
+## with sparkles from the first frame; 1 "Elysia" it flashes and flies
+## down onto a lens as its tab while the handler card rises; the lens scans
+## the code with a glow trail, and the request lane draws in below; 2
+## "strange" the code under the lens glitches, a "?" pops; 3 "request" the
+## first request shoots up the lane and freezes halfway; 4 "arrives" "not
+## yet".
+fn hook() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        t := sc.t()
+        let (x, y, lens_in) = reader(&sc, t)
+        pop := settle(clamp01(t / 520.0))
+        flash := (sc.lin(1, len=500.0) * 3.14159).sin()
+        fly := ease(sc.lin(1, d=250.0, len=600.0))
+        ww := lerp(lerp(760.0, 860.0, pop) * (1.0 + 0.05 * flash), 132.0, fly)
+        wcx := lerp(540.0, 250.0, fly)
+        wcy := lerp(900.0, y - LENS_R - 30.0, fly)
+        wh := ww * 891.0 / 1600.0
+        card_in := sc.b(1, d=250.0, len=700.0)
+        glitch := sc.b(2, len=200.0) * (0.4 + 0.6 * clamp01(1.0 - sc.since(2) / 1100.0))
+        group:
+            path(ellipse(540.0, 900.0, 500.0, 320.0), solid(lilac().fade(0.18 * (1.0 - fly)))).look(blur(60.0))
+            sparkles(t, flash, 1.0 - fly)
+            lane(t, sc.b(1, d=900.0, len=1200.0), 1.0)
+            sc.el("code", card_area(HOOK_Y), head(CARD_X, HOOK_Y + 80.0 * (1.0 - card_in), CARD_W, [(CODE_A, 1.0, 0.0)], []).opacity(card_in))
+            trail(&sc, t)
+            lens(sc.l.wordmark, x, y, LENS_R, HOOK_Y, [(CODE_A, 1.0, 0.0)], [], glitch, t, lens_in, tab=clamp01((fly - 0.95) * 20.0))
+            (*sc.l).wordmark.draw(width=ww).translate(wcx - ww / 2.0, wcy - wh / 2.0).opacity(1.0 - clamp01((fly - 0.95) * 20.0))
+            badge(CARD_X + CARD_W - 16.0, HOOK_Y - 10.0, "?", color=rose(), r=32.0, amount=sc.b(2, d=350.0, len=400.0))
+            twinkles(x, y, sc.lin(2, d=200.0, len=1400.0))
+            frozen(t, sc.lin(3, len=300.0), sc.b(4, len=500.0).max(sc.b(3, d=500.0, len=500.0)))
+    Scene { name: "fast 0 hook", anchors: [("code", card_area(HOOK_Y))], draw }
+
+## Sparkles round the big wordmark, twinkling and bursting brighter on
+## its flash; they go as it flies.
+fn sparkles(t: f64, flash: f64, amount: f64) -> Child $ Drawing:
+    group:
+        for i in 0..8:
+            a := f64(i) * 0.785 + t / 1400.0
+            spread := 1.0 + 0.12 * flash
+            gx := 540.0 + (460.0 + 26.0 * f64(i % 2)) * a.cos() * spread
+            gy := 900.0 + (290.0 + 20.0 * f64(i % 3)) * a.sin() * spread
+            tw := 0.5 + 0.5 * (t / 240.0 + f64(i) * 1.7).sin()
+            pop := clamp01(t / 300.0 - f64(i) * 0.08)
+            star(gx, gy, (10.0 + 18.0 * flash) * (0.5 + 0.5 * tw) * pop, (if i % 2 == 0: gold() else: lilac()).fade((0.45 + 0.55 * tw) * amount))
+
+## The glow trail: where the lens was over the last 420 ms, as fading
+## gold discs.
+fn trail(sc: &Sc, t: f64) -> Child $ Drawing:
+    let mut dots: List[(f64, f64, f64)] = []
+    for k in 1..8:
+        let (px, py, pin) = reader(sc, t - f64(k) * 60.0)
+        moving := clamp01((t - sc.at(1) - 800.0) / 150.0) * clamp01((sc.at(1) + 2300.0 - t) / 300.0)
+        dots.push((px, py, 0.18 * (1.0 - f64(k) / 8.0) * pin * moving))
+    group:
+        for (px, py, a) in dots.clone():
+            circle(px, py, LENS_R * 0.85, gold().fade(a)).look(blur(12.0))
+
+## Little stars blinking round the lens, `f` 0 → 1.
+fn twinkles(cx: f64, cy: f64, f: f64) -> Child $ Drawing:
+    group:
+        for i in 0..3:
+            k := clamp01(f * 3.0 - f64(i) * 0.6)
+            a := (k * 3.14159).sin()
+            ang := -1.2 + f64(i) * 0.9
+            star(cx + 150.0 * ang.cos(), cy + 150.0 * ang.sin() - 20.0, 16.0 * a, lilac().fade(0.9 * a))
+
+# ---------------------------------------------------------------- 1 Elysia reads your handler
+
+let SW1_Y: f64 = 950.0
+
+## Beats (el-026): 0 the handler, still waiting; 1 "reads" the lens sweeps
+## it, "reads it"; 2 "execute" "runs it", struck; 3 "text" the scan; 4
+## "parts" the switches; 5 "query" its token lights and wires down; 6
+## "flips" query's switch flips on; 7 "body" body's stays off; 8
+## "handler" a body handler instead; 9 "flips" body's flips on.
+fn reads() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        t := sc.t()
+        y := HOOK_Y
+        swap := sc.b(8, len=700.0)
+        sweep := sc.lin(3, d=100.0, len=1500.0)
+        sweep2 := sc.lin(8, d=500.0, len=1000.0)
+        query_on := sc.b(6, len=400.0) * (1.0 - swap)
+        body_on := sc.b(9, d=150.0, len=400.0)
+        qmark := (sc.b(5, len=400.0) + flash(sweep, 3, 5, 31)).min(1.0) * (1.0 - swap)
+        bmark := (sc.b(9, len=400.0) + flash(sweep2, 3, 4, 24)).min(1.0)
+        # the lens reads the code on "reads", then goes
+        read := sc.lin(1, len=1700.0)
+        gone := sc.b(3, len=600.0)
+        lx := lerp(REST_X, 240.0, ease(read.min(0.5) * 2.0)) + 560.0 * ease(clamp01(read * 2.0 - 1.0))
+        ly := code_mid(y)
+        let (qx, qy) = switch_c(SW1_Y, 0)
+        let (bx, by) = switch_c(SW1_Y, 2)
+        qtok := col_x(5.5)
+        btok := col_x(5.0)
+        bottom := y + CARD_H
+        nudge := 7.0 * (t / 45.0).sin() * (1.0 - sc.lin(8, len=700.0)) * (if sc.on(7): 1.0 else: 0.0)
+        rw := chip_w("reads it", size=34.0, icon=.Check).max(chip_w("runs it", size=34.0, icon=.Play))
+        cy := 858.0
+        group:
+            sc.el("code", card_area(y), head(CARD_X, y, CARD_W, [(CODE_A, 1.0 - swap, -40.0 * swap), (CODE_B, swap, 40.0 * (1.0 - swap))], [(3, 5, qmark), (3, 4, bmark)]))
+            lens(sc.l.wordmark, lx, ly, LENS_R, y, [(CODE_A, 1.0 - swap, -40.0 * swap), (CODE_B, swap, 40.0 * (1.0 - swap))], [(3, 5, qmark)], 0.0, t, 1.0 - gone)
+            badge(CARD_X + CARD_W - 16.0, y - 10.0, "?", color=rose(), r=32.0, amount=1.0 - sc.b(1, len=400.0))
+            scan(col_x(0.0) - 10.0, col_x(30.0) + 10.0, code_top(y) - 12.0, CODE_S * 1.5, sweep)
+            scan(col_x(0.0) - 10.0, col_x(24.0) + 10.0, code_top(y) - 12.0, CODE_S * 1.5, sweep2)
+            # reads it, doesn't run it: two chips of one width, side by side
+            chip(540.0 - rw - 14.0, cy - chip_h(34.0) / 2.0, "reads it", color=mint().mix(ink(), 0.2), size=34.0, icon=.Check, amount=sc.b(1) * (1.0 - sc.b(4, len=600.0)), w=rw)
+            chip(540.0 + 14.0, cy - chip_h(34.0) / 2.0, "runs it", color=muted().mix(ink(), 0.2), size=34.0, icon=.Play, strike=sc.b(2, d=300.0, len=400.0), amount=sc.b(2) * (1.0 - sc.b(4, len=600.0)), w=rw)
+            # the request still waits below, until the switches come
+            lane(t, 1.0, 1.0 - sc.b(1, len=500.0))
+            frozen(t, 1.0, 1.0).opacity(1.0 - sc.b(3, len=600.0))
+            # the switches, and the wires that set them
+            sc.el("switches", switch_area(SW1_Y), switch_row(SW1_Y, [query_on, 0.0, body_on, 0.0, 0.0], amount=sc.b(4, len=800.0)))
+            stroke(Outline {}.move_to(qtok, bottom).quad_to(qtok, (bottom + qy) / 2.0 + 30.0, qx, qy - 46.0).trimmed(sc.b(5, len=600.0)), line(3.0), solid(gold().fade(1.0 - swap)))
+            stroke(Outline {}.move_to(btok, bottom).quad_to(btok, (bottom + by) / 2.0 + 30.0, bx, by - 46.0).trimmed(sc.b(9, len=500.0)), line(3.0), solid(gold()))
+            chip_c(bx + nudge, 1110.0, "nothing reads it", color=muted().mix(ink(), 0.25), size=30.0, amount=sc.b(7) * (1.0 - swap))
+    Scene { name: "fast 1 reads", anchors: [("code", card_area(HOOK_Y)), ("switches", switch_area(SW1_Y))], draw }
+
+# ---------------------------------------------------------------- 2 a function for this route
+
+let W_Y: f64 = 500.0
+let SW2_Y: f64 = 690.0
+let STACK_X: f64 = 100.0
+let STACK_W: f64 = 840.0
+let STACK_Y: f64 = 850.0
+let ROW: f64 = 96.0
+let TILE: f64 = 36.0
+
+## Beats (el-027): 0 the handler and its switches; 1 "function" the
+## route's own function drops in, tile by tile, framed in gold; 2 "only"
+## a wire from query's switch to its step; 3 "no" a body-parse step
+## hovers in a gap; 4 "skips" it goes, the gap closes.
+fn writes() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        hover := sc.b(3, len=500.0) * (1.0 - sc.b(4, len=700.0))
+        drift := sc.b(4, len=700.0)
+        room := 0.9 * hover
+        gap_y := STACK_Y + 2.0 * ROW
+        frame := sc.b(1, d=500.0, len=600.0)
+        let (qx, qy) = switch_c(SW2_Y, 0)
+        wire := sc.b(2, len=700.0)
+        rows := [
+            ("function route(c) {", sc.b(1, len=500.0)),
+            ("  c.query = parseQuery(c)", sc.b(1, d=150.0, len=500.0)),
+            ("  return handler(c)", sc.b(1, d=300.0, len=500.0)),
+            ("}", sc.b(1, d=450.0, len=500.0)),
+        ]
+        height := (4.0 + room) * ROW - ROW + TILE * 2.3
+        group:
+            sc.el("code", card_area(W_Y), head(CARD_X, W_Y, CARD_W, [(CODE_A, 1.0, 0.0)], [(3, 5, sc.b(2, len=400.0))]))
+            sc.el("switches", switch_area(SW2_Y), switch_row(SW2_Y, [1.0, 0.0, 0.0, 0.0, 0.0]))
+            # only the steps it needs: a gold wire from query's switch, down
+            # the gutter, to its step
+            stroke(Outline {}.move_to(SW_X - 6.0, qy).quad_to(76.0, qy, 76.0, qy + 60.0).line_to(76.0, STACK_Y + ROW + TILE * 1.15).line_to(STACK_X - 4.0, STACK_Y + ROW + TILE * 1.15).trimmed(wire), line(3.0), solid(gold().fade(0.9)))
+            if wire >= 0.99:
+                circle(STACK_X - 4.0, STACK_Y + ROW + TILE * 1.15, 6.0, gold()).look(glow(10.0, strength=0.8))
+            # the frame: one real function, for this route
+            stroke(rounded_rect(STACK_X - 10.0, STACK_Y - 10.0, STACK_W + 20.0, height + 20.0, radius=16.0), line(2.6), solid(gold().fade(0.8 * frame)))
+            for i in 0..4:
+                let (words, a) = rows[i]
+                ry := STACK_Y + f64(i) * ROW + (if i >= 2: room * ROW else: 0.0)
+                tile(STACK_X, ry, words, w=STACK_W, amount=a, color=if i == 1: gold().fade(0.75) else: hair(), size=TILE)
+            chip(STACK_X + STACK_W - chip_w("new Function", size=30.0, font=MONO) - 16.0, STACK_Y - 10.0 - chip_h(30.0) / 2.0, "new Function", color=gold().mix(ink(), 0.3), size=30.0, font=MONO, amount=frame)
+            # no body read: the step hovers, then goes
+            if hover > 0.0:
+                ghost(gap_y, drift, hover)
+            chip(STACK_X, STACK_Y + 4.0 * ROW - ROW + TILE * 2.3 + 40.0, "body parsing: skipped", color=muted().mix(ink(), 0.2), size=30.0, icon=.Cross, amount=sc.b(4, d=250.0, len=500.0))
+    Scene { name: "fast 2 writes", anchors: [("code", card_area(W_Y)), ("switches", switch_area(SW2_Y))], draw }
+
+## The body-parse step that isn't needed: a dashed tile in the gap.
+fn ghost(y: f64, drift: f64, amount: f64) -> Child $ Drawing:
+    h := TILE * 2.3
+    shown := group:
+        path(rounded_rect(STACK_X, y, STACK_W, h, radius=10.0), linear(0.0, y, 0.0, y + h, [Color::white().fade(0.8), hex("#F4F2F9").fade(0.8)]))
+        stroke(rounded_rect(STACK_X, y, STACK_W, h, radius=10.0), dashed(1.8), solid(muted()))
+        text_at("  c.body = await parseBody(c)", STACK_X + 22.0, y + TILE * 1.15, size=TILE, weight=500.0, font=MONO, color=muted())
+    shown.translate(110.0 * drift, -30.0 * drift).rotate(0.04 * drift, about=.Some(pt(STACK_X + STACK_W / 2.0, y))).opacity(0.85 * amount)
+
+# ---------------------------------------------------------------- 3 one shape, faster
+
+let LANE_A: f64 = 640.0
+let MINI_X: f64 = 60.0
+let MINI_W: f64 = 470.0
+let ENG_Y: f64 = 760.0
+let LANE_B: f64 = 1000.0
+
+## Beats (el-027+2): 0 the route's own function; 1 "small" it pops; 2
+## "every" its requests stream through, all one shape; 3 "engine" the JS
+## engine; 4 "machine" the code becomes machine code; 5 "alike" faster;
+## 6 "monomorphic" the word; 7 "optimize" the engine lights; 8 "general"
+## the word moves up to lane A, the engine goes, one general handler
+## comes in below; 9 "many" every shape streams through it; 10 "slower".
+fn shape() -> Scene:
+    draw := fn(sc: Sc) -> Child $ Drawing:
+        t := sc.t()
+        lane_b := sc.b(8, len=800.0)
+        eng_out := sc.b(8, len=600.0)
+        mono := sc.b(6, d=100.0, len=800.0)
+        pop := 1.0 + 0.06 * (sc.lin(1, len=500.0) * 3.14159).sin()
+        group:
+            # lane A: this route's own function, one shape streaming through
+            stream_a(t, sc.since(5), sc.b(2, len=600.0))
+            chip(MINI_X, 500.0, "this route's own function", color=gold().mix(ink(), 0.3), size=30.0, amount=sc.b(0, len=500.0))
+            mini_card(sc.b(0, len=600.0)).scale(pop, about=.Some(pt(MINI_X + MINI_W / 2.0, LANE_A)))
+            chip(600.0, 500.0, "one shape", color=mint().mix(ink(), 0.25), size=30.0, icon=.Check, amount=sc.b(2, d=600.0, len=500.0) * (1.0 - sc.b(5, len=400.0)))
+            chip(600.0, 500.0, "fast path", color=mint().mix(ink(), 0.25), size=30.0, icon=.Play, amount=sc.b(5, d=200.0, len=500.0))
+            # the engine, then the word for it
+            engine(sc.clone(), t, (sc.b(3, len=600.0) * (1.0 - eng_out)))
+            arrow(MINI_X + MINI_W / 2.0, LANE_A + 62.0, MINI_X + MINI_W / 2.0, ENG_Y - 12.0, gold(), t=sc.b(3, len=500.0) * (1.0 - eng_out), width=3.0)
+            word(mono, lane_b)
+            # lane B: one general handler, every shape
+            general(sc.clone(), t, lane_b)
+    Scene { name: "fast 3 shape", anchors: [], draw }
+
+## The route's own function, folded to one line.
+fn mini_card(amount: f64) -> Child $ Drawing:
+    shown := group:
+        card(MINI_X, LANE_A - 55.0, MINI_W, 110.0)
+        text_c("route(c) { … }", MINI_X + MINI_W / 2.0, LANE_A, size=40.0, weight=500.0, font=MONO, color=ink())
+    shown.translate(0.0, 14.0 * (1.0 - amount)).opacity(amount)
+
+## A value as a shape: 0 square, 1 circle, 2 triangle, 3 diamond, lit with
+## a gradient, a rim and a shadow.
+fn token(kind: i64, cx: f64, cy: f64, s: f64, color: Color, amount: f64 = 1.0) -> Child $ Drawing:
+    h := s / 2.0
+    o := match kind:
+        1 => ellipse(cx, cy, h, h)
+        2 => Outline {}.move_to(cx, cy - h).line_to(cx + h, cy + h * 0.8).line_to(cx - h, cy + h * 0.8).close()
+        3 => Outline {}.move_to(cx, cy - h * 1.1).line_to(cx + h * 1.1, cy).line_to(cx, cy + h * 1.1).line_to(cx - h * 1.1, cy).close()
+        _ => rounded_rect(cx - h, cy - h, s, s, radius=s * 0.22)
+    shown := group:
+        path(o.clone(), solid(hex("#4B3F7A").fade(0.2))).translate(0.0, 3.0).look(blur(3.5))
+        path(o.clone(), linear(0.0, cy - h, 0.0, cy + h, [color.mix(Color::white(), 0.38), color]))
+        stroke(o.clone(), line(1.2), solid(color.mix(ink(), 0.25).fade(0.45)))
+    shown.opacity(amount)
+
+## Lane A's stream: one shape, left to right through the card; quicker
+## once `fast`.
+fn stream_a(t: f64, since: f64, amount: f64) -> Child $ Drawing:
+    n := 9
+    span := 1080.0
+    # quicker from `since` > 0 on: the extra distance starts at 0, so no jump
+    pos := t * 0.16 + since.max(0.0) * 0.26
+    group:
+        for k in 0..n:
+            f := frac(pos / span + f64(k) / f64(n))
+            x := span * f
+            fade := clamp01(f * 10.0) * clamp01((1.0 - f) * 10.0)
+            token(0, x, LANE_A, 38.0, mint(), amount=0.9 * fade * amount)
+
+## Lane B's stream: every shape, slow and jittery, leaving the handler.
+fn stream_b(t: f64, y: f64, amount: f64) -> Child $ Drawing:
+    colors := [mint(), blue_c(), rose(), gold()]
+    n := 4
+    span := 500.0
+    group:
+        for k in 0..n:
+            f := frac(t * 0.05 / span + f64(k) / f64(n))
+            x := 590.0 + span * f + 6.0 * (t / 70.0 + f64(k) * 1.9).sin()
+            fade := clamp01(f * 10.0) * clamp01((1.0 - f) * 10.0)
+            token(k % 4, x, y, 38.0, colors[usize(k % 4)], amount=0.9 * fade * amount)
+
+fn blue_c() -> Color:
+    hex("#5B8FD9")
+
+fn cog(cx: f64, cy: f64, r: f64, color: Color) -> Child $ Drawing:
+    group:
+        for i in 0..8:
+            rect(cx - r * 0.2, cy - r * 1.3, r * 0.4, r * 0.6, color, radius=2.0).rotate(f64(i) * 0.7854, about=.Some(pt(cx, cy)))
+        circle(cx, cy, r, color)
+
+## A small gear, turned by `turn`, lit, with a shadow.
+fn gear(cx: f64, cy: f64, r: f64, turn: f64, color: Color) -> Child $ Drawing:
+    group:
+        cog(cx, cy + 2.0, r, hex("#4B3F7A").fade(0.2)).look(blur(3.0)).rotate(turn, about=.Some(pt(cx, cy + 2.0)))
+        gear_face(cx, cy, r, color).rotate(turn, about=.Some(pt(cx, cy)))
+
+fn gear_face(cx: f64, cy: f64, r: f64, color: Color) -> Child $ Drawing:
+    group:
+        cog(cx, cy, r, color.mix(ink(), 0.2))
+        path(ellipse(cx, cy, r * 0.86, r * 0.86), linear(0.0, cy - r, 0.0, cy + r, [color.mix(Color::white(), 0.35), color]))
+        circle(cx, cy, r * 0.42, Color::white())
+        stroke(ellipse(cx, cy, r * 0.42, r * 0.42), line(1.5), solid(color.mix(ink(), 0.3)))
+
+## A recessed strip, the docs' kind.
+fn well(x: f64, y: f64, w: f64, h: f64, fill: Color) -> Child $ Drawing:
+    o := rounded_rect(x, y, w, h, radius=12.0)
+    group:
+        path(o.clone(), linear(0.0, y, 0.0, y + h, [fill.mix(hex("#2A2140"), 0.035), fill.mix(Color::white(), 0.45)]))
+        stroke(rounded_rect(x + 1.0, y + 1.5, w - 2.0, h - 2.0, radius=11.0), line(2.2), solid(hex("#2A2140").fade(0.06))).look(blur(1.6)).clip_path(o.clone())
+        stroke(o.clone(), line(1.0), solid(hair()))
+
+## The JS engine: a gear, its name, the code it runs turning into machine
+## code, and a gold glow once it optimizes.
+fn engine(sc: Sc, t: f64, amount: f64) -> Child $ Drawing:
+    machine := sc.b(4, len=700.0)
+    best := sc.b(7, len=600.0)
+    x := 60.0
+    w := 960.0
+    y := ENG_Y
+    shown := group:
+        rect(x, y, w, 230.0, gold().fade(0.25 * best), radius=20.0).look(blur(18.0))
+        card(x, y, w, 230.0)
+        gear(x + 54.0, y + 54.0, 22.0, t / lerp(420.0, 160.0, sc.b(5, len=900.0)), gold())
+        text_at("JS engine", x + 98.0, y + 54.0, size=36.0, weight=600.0, color=ink())
+        chip(x + w - 30.0 - chip_w("optimized", size=30.0, icon=.Check), y + 54.0 - chip_h(30.0) / 2.0, "optimized", color=gold().mix(ink(), 0.3), size=30.0, icon=.Check, amount=best)
+        well(x + 30.0, y + 100.0, w - 60.0, 70.0, hex("#FBF5E8"))
+        bytes(x, y, machine)
+        text_at("machine code", x + 46.0, y + 202.0, size=30.0, weight=600.0, color=gold().mix(ink(), 0.35)).opacity(machine)
+    shown.translate(0.0, 20.0 * (1.0 - amount)).opacity(amount)
+
+## Inside the engine's strip: your code, rolling up into machine code.
+fn bytes(x: f64, y: f64, machine: f64) -> Child $ Drawing:
+    moving := group:
+        text_at("route(c) { … }", x + 54.0, y + 135.0 - 34.0 * machine, size=36.0, weight=500.0, font=MONO, color=body()).opacity(1.0 - machine)
+        text_at("48 8b 47 08 85 c0 74 1a c3", x + 54.0, y + 135.0 + 34.0 * (1.0 - machine), size=36.0, weight=600.0, font=MONO, color=gold().mix(ink(), 0.3)).opacity(machine)
+    moving.clip_path(rounded_rect(x + 30.0, y + 100.0, 900.0, 70.0, radius=12.0))
+
+## "monomorphic", and what it means; on `up` it shrinks up under lane A's
+## card, naming it.
+fn word(amount: f64, up: f64) -> Child $ Drawing:
+    k := ease(up)
+    big := group:
+        token(0, 300.0, 1120.0, 44.0, mint())
+        text_at("monomorphic", 344.0, 1120.0, size=76.0, weight=500.0, font=SERIF, color=ink())
+        text_c("a function that only ever sees", 540.0, 1206.0, size=34.0, weight=500.0, color=body()).opacity(1.0 - k)
+        text_c("one kind of input", 540.0, 1256.0, size=34.0, weight=500.0, color=body()).opacity(1.0 - k)
+    # where the word lands: right of the card, in place of "fast path"
+    s := lerp(1.0, 0.5, k)
+    big.scale(s, about=.Some(pt(300.0, 1120.0))).translate(lerp(0.0, 82.0 - 300.0, k), lerp(0.0, 740.0 - 1120.0, k)).translate(0.0, 16.0 * (1.0 - amount)).opacity(amount)
+
+## Lane B: one general handler, serving every route, every shape slow
+## through it.
+fn general(sc: Sc, t: f64, amount: f64) -> Child $ Drawing:
+    y := 1050.0
+    lines := ["function handle(c) {", "  if (c.body) …", "  if (c.query) …", "  if (c.cookie) …"]
+    many := sc.b(9, len=600.0)
+    slow := sc.b(10, len=500.0)
+    shown := group:
+        stream_b(t, y + 200.0, many)
+        chip(MINI_X, y - 70.0, "one general handler", color=rose().mix(ink(), 0.2), size=30.0, amount=amount)
+        card(MINI_X, y, 520.0, 250.0)
+        for i in 0..4:
+            text_at(lines[i], MINI_X + 30.0, y + 48.0 + f64(i) * 52.0, size=34.0, weight=500.0, font=MONO, color=ink())
+        chip(610.0, y + 10.0, "many shapes", color=rose().mix(ink(), 0.2), size=30.0, icon=.Dot, amount=many)
+        gear(636.0, y + 112.0, 22.0, t / 1400.0, muted()).opacity(slow)
+        chip(674.0, y + 84.0, "slower", color=red().mix(ink(), 0.15), size=30.0, icon=.Cross, amount=slow)
+    shown.translate(0.0, 24.0 * (1.0 - amount)).opacity(amount)

@@ -20,3 +20,4 @@ __pycache__/
 !elysia/assets/art/*.png
 !elysia/assets/art/raw/*.png
 !elysia/assets/logos/*.png
+!elysia/assets/sfx/*.wav

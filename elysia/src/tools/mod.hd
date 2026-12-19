@@ -3,6 +3,9 @@
 
 use std.fs.FsRead
 use dep.channel.tools
+use dep.channel.tools.Layout
+use dep.channel.tools.mix.Bed
+use pkg.film
 
 pub use dep.channel.tools.{
     Chapter,
@@ -25,6 +28,8 @@ pub use dep.channel.tools.{
     unit_entries,
 }
 
+pub use self.{shorts}
+
 ## The only source of spoken words.
 pub let SCRIPT: string = "voiceover/spoken-script.md"
 ## Where the film's narration list is written.
@@ -36,9 +41,26 @@ pub let UNITS_JSON: string = "voiceover/units.json"
 pub fn read_manuscript!() -> Result[List[Chapter], ToolError] $ FsRead:
     tools.read_manuscript!(SCRIPT)
 
+## How src/film lays out its chapters, in seconds.
+pub fn layout() -> Layout:
+    Layout {
+        lead_open: f64(film.LEAD_OPEN) / 1000.0,
+        lead: f64(film.LEAD) / 1000.0,
+        xfade: f64(film.XFADE) / 1000.0,
+    }
+
 ## The film's timeline, from the manuscript and the recordings.
 pub fn read_timeline!() -> Result[Timeline, ToolError] $ FsRead:
-    tools.read_timeline!(SCRIPT)
+    tools.read_laid_out!(SCRIPT, layout())
+
+## The music: "Dreams" by HoliznaCC0 (CC0, owner's pick 2026-12-18),
+## looped three times, subtle. Its loudness is -8 LUFS, the narration's
+## about -23 in the unmastered film: this puts it about 24 dB under the
+## voice, below the sound effects, and 12 dB under at a chapter card.
+pub let MUSIC: string = "assets/music/dreams.mp3"
+
+pub fn bed() -> Bed:
+    Bed { loops: 3, low: -39.0, high: -27.0 }
 
 ## src/film/narration.hd: one list of SpeechSegment per chapter.
 pub fn narration_hd(chapters: &List[Chapter]) -> string:

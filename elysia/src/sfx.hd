@@ -1,0 +1,225 @@
+## Story sound effects: one short hit (under 3 s) on a cue word, at the
+## moment the picture lands the same thing, so sound, picture and words
+## move together. At least MIN apart (the owner's rule of 2026-12-18):
+## `spaced` checks the placed times as a video is prepared. assets/sfx/README.md lists the files and sources.
+##
+## A hit names the shot cue word its picture is cued on, and `shift`: how
+## many ms after that word the motion lands (read off the frames).
+
+use dep.nippo.{AudioClip, PrepareError, Preparing, Time, VoiceTrack, audio_file, ms}
+use dep.channel.film.word_time
+
+## A sound on a cue word of `unit`: `shift` ms after its `nth` match starts,
+## at `gain` dB.
+@derive(Clone)
+pub struct Hit:
+    pub unit: string
+    pub word: string
+    pub sound: string
+    pub gain: f64
+    pub shift: i64
+    pub nth: usize = 0
+
+# Every sound a hit may name, each assets/sfx/NAME.wav.
+NAMES := [
+    "boom_fall", "buzz", "buzzer", "chime", "chime_star", "crack", "deflate", "ding", "double", "error",
+    "fan", "gacha", "impact", "keys", "laugh", "poof", "pop", "power", "reveal", "rip", "rise",
+    "scratch", "shatter", "shimmer", "slap", "sparkle", "stamp", "subscribe", "swell", "swish",
+    "switch", "whoosh",
+]
+
+pub struct Sounds:
+    names: List[string]
+    clips: List[AudioClip]
+
+pub fn load!() -> Result[Sounds, PrepareError] $ Preparing:
+    let mut clips: List[AudioClip] = []
+    for n in NAMES.clone():
+        clips.push(audio_file!("assets/sfx/$n.wav")?)
+    .Ok(Sounds { names: NAMES.clone(), clips })
+
+fn clip(sounds: &Sounds, name: string) -> AudioClip:
+    for i in 0..sounds.names.len():
+        if sounds.names[i] == name:
+            return sounds.clips[i].clone()
+    panic("no sound called $name: add it to NAMES and assets/sfx/")
+
+## Where each hit of `units` falls on the clock of `voice`, whose first word
+## is at `start`. A cue word that isn't said panics: a missing sound would
+## pass every check unheard.
+pub fn times(hits: &List[Hit], voice: &VoiceTrack, units: &List[string], start: Time) -> List[(Hit, Time)]:
+    let mut out: List[(Hit, Time)] = []
+    for h in hits:
+        if units.contains(&h.unit):
+            match word_time(voice.clone(), h.unit, h.word, nth=h.nth):
+                .Some(w) => out.push((h.clone(), start + w + ms(h.shift)))
+                .None => panic("sound ${h.sound}: \"${h.word}\" isn't said in ${h.unit}")
+    out
+
+## Every sound's gain in the mix, in dB: the files are all at one loudness
+## (scripts/story_sfx.py), so this sets them all: their loudest 200 ms
+## about 10 dB under the voice's (-16.3 LUFS typical), above the music bed
+## (owner, 2026-12-18: "between bgm and voice", "SE quieter").
+pub let LEVEL: f64 = -10.0
+## The least time between two sounds, in s (owner, 2026-12-18: about one
+## every 10 s; it was 10 s apart at the least before).
+pub let MIN: f64 = 8.0
+
+## The clips to mix for `hits`: (clip at its gain, when).
+pub fn place(hits: &List[Hit], voice: &VoiceTrack, units: &List[string], start: Time, sounds: &Sounds) -> List[(AudioClip, Time)]:
+    [for (h, t) in times(hits, voice, units, start) => (clip(sounds, h.sound).gain_db(LEVEL + h.gain), t)]
+
+## A sound by name at the common level: for the cold open's own hits.
+pub fn leveled(sounds: &Sounds, name: string) -> AudioClip:
+    clip(sounds, name).gain_db(LEVEL)
+
+## The closest two of `at` (seconds), apart.
+pub fn closest(at: &List[f64]) -> f64:
+    let mut sorted = at.clone()
+    sorted.sort_by(fn(a, b): a.partial_cmp(b).unwrap())
+    let best = 1.0e9
+    for i in 1..sorted.len():
+        gap := sorted[i] - sorted[i - 1]
+        if gap < best:
+            best = gap
+    best
+
+fn hit(unit: string, word: string, sound: string, shift: i64) -> Hit:
+    Hit { unit, word, sound, gain: 0.0, shift }
+
+fn nth(unit: string, word: string, n: usize, sound: string, shift: i64) -> Hit:
+    Hit { unit, word, sound, gain: 0.0, shift, nth: n }
+
+## The film's hits, after the cold open's own four (hook.hits): only big
+## motions and moments that matter (the owner's notes of 2026-12-18), about
+## one every 10 s, never under MIN apart. Every file is at one loudness
+## (scripts/story_sfx.py), so `gain` is 0 unless a hit must differ.
+pub fn film() -> List[Hit]:
+    [
+        # the wordmark bounces and sparkles
+        hit("el-004", "anime", "sparkle", 150),
+        # Elysia's bar shoots past the rest
+        hit("el-005", "benchmark", "rise", 0),
+        # `bun create elysia store` types in (1 s from "Bun"), then Enter
+        hit("el-006", "bun", "keys", 200),
+        # the chain between Elysia and Bun links, and snaps
+        hit("el-007", "locked", "crack", 500),
+        # Node turns to the front: the same slips go in and out
+        hit("el-007", "adapter", "whoosh", 0),
+        # .listen(3000) lights and the archway rises
+        hit("el-008", "listen", "power", 300),
+        # the Express-style res.send line is struck out
+        hit("el-009", "", "poof", 400),
+        # the context tray rises under the code
+        hit("el-010", "object", "swell", 0),
+        # only params lifts out into the handler
+        nth("el-010", "params", 1, "whoosh", 100),
+        # the stamp presses "409 Out of stock"
+        hit("el-011", "four", "stamp", 400),
+        # the camera zooms out: the route runs out into the track
+        hit("el-012", "", "whoosh", 200),
+        # the chute opens and GET /oops falls into onError
+        hit("el-012", "drops", "boom_fall", 100),
+        # three routes appear
+        hit("el-013", "jobs", "pop", 200),
+        # onAfterHandle slaps the x-store tag on the response
+        hit("el-013", "slaps", "slap", 150),
+        # the bad actor floats in, junk in hand
+        hit("el-014", "say", "laugh", 700),
+        # "Nice try": the ghost sags and shrinks away
+        hit("el-014", "nice", "deflate", 300),
+        # a balustrade rises around the code: a plugin
+        hit("el-015", "plugin", "swell", 0),
+        # the auth code is torn into its own file
+        hit("el-015", "rip", "rip", 200),
+        # scope 'plugin': the glow crosses, the slot fills
+        hit("el-015", "scope", "sparkle", 300),
+        # the second .use(auth) folds away: "registered twice, runs once"
+        hit("el-015", "once", "double", 200),
+        # /checkout has no check, and a request slips through
+        hit("el-016", "forgets", "buzz", 300),
+        # auth: true on three routes, three seals press on
+        hit("el-016", "pass", "stamp", 300),
+        # the auth seal stops /orders: 401 Unauthorized
+        hit("el-016", "instant", "buzzer", 400),
+        # the rule: something every route needs? A hook (it lights)
+        hit("el-017", "hook", "ding", 200),
+        # the ergonomic bud blooms: promise one, kept
+        hit("el-017", "kept", "chime", 150),
+        # the squiggle and the error under "9.99"
+        hit("el-018", "wrong", "buzz", 200),
+        # production, with a bug waiting: the gold slash
+        hit("el-018", "production", "swish", 100),
+        # the schema's four places appear
+        hit("el-018", "milks", "pop", 200),
+        # 'free' doesn't fit the mould: 422 Unprocessable
+        hit("el-019", "four", "error", 150),
+        # body.prise gets its squiggle (a subtle buzz, owner's note: not a horn)
+        hit("el-020", "typescript", "buzz", 200),
+        # import type: the ghost of the routes floats across the gap
+        hit("el-021", "imports", "whoosh", 200),
+        # price renamed cost: the client's `price` goes red
+        hit("el-021", "breaks", "crack", 100),
+        # a 401 is born at the auth seal, then a 409 and a 422
+        hit("el-022", "auth", "pop", 200),
+        # each status drops into its case
+        hit("el-022", "narrows", "ding", 300),
+        # a thrown error falls down the chute, off every wire
+        hit("el-024", "throw", "boom_fall", 200),
+        # the type-safe bud blooms, with its asterisk
+        nth("el-024", "asterisk", 1, "chime_star", 100),
+        # the rumour's bars race
+        hit("el-025", "benchmark", "rise", 0),
+        # the time axis: the test predates Elysia 2
+        hit("el-025", "before", "pop", 200),
+        # Elysia's own benchmark: the bars on Node and on Bun grow
+        hit("el-026", "benchmark", "rise", 0),
+        # the query toggle snaps on
+        hit("el-026", "switch", "switch", 200),
+        # each route's stack drops in
+        hit("el-027", "function", "pop", 250),
+        # requests stream through, all one shape
+        hit("el-027", "every", "whoosh", 200),
+        # "monomorphic"
+        hit("el-027", "monomorphic", "ding", 300),
+        # the route's own function builds, tile by tile
+        hit("el-027", "builds", "shimmer", 300),
+        # Cloudflare Workers: a red cross on "first request"
+        hit("el-028", "cloudflare", "buzzer", 150),
+        # Axum's bar rises over Elysia's
+        hit("el-029", "axum", "reveal", 100),
+        # Elysia beats Rocket
+        hit("el-029", "rocket", "ding", 300),
+        # the dates: the claim predates the release
+        hit("el-029", "predates", "scratch", 200),
+        # a stack trace into the generated function
+        hit("el-030", "throws", "buzz", 300),
+        # the fan spins up on "your laptop fan will have opinions"
+        hit("el-030", "laptop", "fan", 0),
+        # the fast bud blooms, with its asterisk
+        hit("el-030", "promise", "chime_star", 250),
+        # the recap: the ergonomic bud blooms again
+        hit("el-031", "ergonomic", "chime", 200),
+        # the cursor presses Subscribe
+        hit("el-032", "subscribe", "subscribe", 1450),
+    ]
+
+## Panics when two of `at` (seconds) are under `min` apart: the owner's
+## rule, checked on the real times as the video is prepared.
+pub fn spaced(what: string, at: &List[f64], min: f64) -> ():
+    let mut sorted = at.clone()
+    sorted.sort_by(fn(a, b): a.partial_cmp(b).unwrap())
+    let mut close: List[string] = []
+    for i in 1..sorted.len():
+        if sorted[i] - sorted[i - 1] < min:
+            close.push("${sorted[i - 1]:.1} s and ${sorted[i]:.1} s")
+    if !close.is_empty():
+        panic("$what: sounds under $min s apart: ${close.join(", ")}")
+
+tests:
+    it("finds the closest pair, in any order"):
+        assert_equal(closest(&[30.0, 10.0, 21.5, 50.0]), 8.5)
+
+    it("names only sounds it loads"):
+        for h in film():
+            assert(NAMES.contains(&h.sound))

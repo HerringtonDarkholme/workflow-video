@@ -1,0 +1,115 @@
+## A music bed under a film's narration-and-effects master, as an ffmpeg
+## filter graph over two inputs: 0, the master, and 1, the bed's track.
+##
+## The track loops with 4 s crossfades. It plays low under the cold open
+## (owner, 2026-12-09), fades out as the channel intro's sting starts, and
+## resumes from the same point in the track as the intro gives way to
+## chapter 1, running to the end. Its level follows the narration (owner,
+## 2026-12-09: "when there is voiceover, turn bgm vol down, when there is
+## chapter transition, turn it up"): `low` under the voice, `high` in the
+## gap around each chapter card, ramped in and out so the voice never
+## starts over a loud bed.
+
+use std.contract.require
+use std.process.Process
+use pkg.tools.{Timeline, ToolError, ffmpeg}
+
+# Ramp lengths in s.
+let RISE: f64 = 0.8
+let FALL: f64 = 0.8
+# The bed is low this long before the voice and after it.
+let GUARD: f64 = 0.1
+# The cold-open bed fades out over this, ending as the intro starts.
+let COLD_FADE: f64 = 1.2
+
+## A film's bed: how many times its track plays, crossfaded end to start,
+## and its gain in dB under the voice (`low`) and at a chapter card
+## (`high`).
+@derive(Clone, Eq, Debug)
+pub struct Bed:
+    pub loops: usize
+    pub low: f64
+    pub high: f64
+
+## `(voice ends, voice starts again)` around every chapter card after the
+## cold open.
+pub fn transitions(timeline: &Timeline) -> List[(f64, f64)]:
+    chapters := timeline.chapters.clone()
+    [for i in 1..chapters.len() => (chapters[i - 1].voice_end, chapters[i].units[0].start)]
+
+## The bed's gain as an ffmpeg expression of film time `t`.
+pub fn level(timeline: &Timeline, bed: &Bed) -> string:
+    let mut bumps: List[string] = []
+    for (k, (a, b)) in transitions(timeline).enumerate():
+        # the bed enters high at the first card
+        up := if k > 0: "clip((t-${a + GUARD:.3})/$RISE,0,1)" else: "1"
+        down := "clip((${b - GUARD:.3}-t)/$FALL,0,1)"
+        bumps.push("min($up,$down)*between(t,${a:.3},${b:.3})")
+    "pow(10,(${bed.low}+${bed.high - bed.low}*(${bumps.join("+")}))/20)"
+
+## The track played `loops` times, each crossfading into the next, split
+## into `[bc]` (the cold open's) and `[bm]` (the rest's).
+fn looped(loops: usize) -> string:
+    require("a bed loops at least twice"):
+        loops >= 2
+    let mut out = "[1:a]aresample=48000,asplit=$loops"
+    for i in 1..loops + 1:
+        out = out + "[a$i]"
+    out = out + ";"
+    for i in 2..loops + 1:
+        from := if i == 2: "[a1]" else: "[b${i - 2}]"
+        out = out + "$from[a$i]acrossfade=d=4[b${i - 1}];"
+    out + "[b${loops - 1}]asplit=2[bc][bm];"
+
+## The whole graph: the bed looped, the cold-open part and the main part
+## placed and leveled, and both mixed under the master.
+pub fn graph(timeline: &Timeline, bed: &Bed) -> string:
+    # under the cold open, low, out by the time the intro's sting starts
+    let (cold, intro_end) = timeline.intro_span()
+    # then, as the intro gives way to chapter 1, the bed picks up where it
+    # stopped and runs to the film's end
+    first := intro_end - timeline.layout.xfade
+    run := timeline.length() - first
+    delay := u64(first * 1000.0)
+    [
+        looped(bed.loops),
+        "[bc]atrim=0:${cold:.2},asetpts=N/SR/TB,afade=t=in:d=1,afade=t=out:st=${cold - COLD_FADE:.2}:d=$COLD_FADE,",
+        "volume=${bed.low}dB[c];",
+        "[bm]atrim=${cold:.2}:${cold + run:.2},asetpts=N/SR/TB,afade=t=in:d=1.5,afade=t=out:st=${run - 8.0:.2}:d=8,",
+        "adelay=$delay:all=1,volume='${level(timeline, bed)}':eval=frame[m];",
+        "[0:a][c][m]amix=inputs=3:duration=first:normalize=0,alimiter=limit=0.84:level=false[out]",
+    ].join("")
+
+## Mix `bed`'s `track` under `master` into `out`, the picture copied.
+pub fn mix_bed!(master: string, track: string, out: string, timeline: &Timeline, bed: &Bed) -> Result[void, ToolError] $ Process:
+    ffmpeg!(
+        [
+            "-y",
+            "-i",
+            master,
+            "-i",
+            track,
+            "-filter_complex",
+            graph(timeline, bed),
+            "-map",
+            "0:v",
+            "-map",
+            "[out]",
+            "-c:v",
+            "copy",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "192k",
+            "-movflags",
+            "+faststart",
+            out,
+        ],
+    )
+
+tests:
+    it("crossfades each loop into the next"):
+        assert_equal(
+            looped(3),
+            "[1:a]aresample=48000,asplit=3[a1][a2][a3];[a1][a2]acrossfade=d=4[b1];[b1][a3]acrossfade=d=4[b2];[b2]asplit=2[bc][bm];",
+        )

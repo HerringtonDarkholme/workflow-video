@@ -1,0 +1,60 @@
+## The vertical shorts' narration (src/tools/shorts.hd).
+##
+##     hd run shorts              # cut, check the new lines, write
+##     hd run shorts -- times     # each short's length
+##
+## Cuts each reused segment out of its recording into speech/, writes
+## src/shorts/script.hd and each short's manuscript in voiceover/shorts/.
+## A new line with no recording yet is written to tmp/shorts-new-lines.json,
+## for the Fish voice to record and align; the task then stops and prints
+## the commands.
+
+use std.cli.args
+use std.encoding.json.encode_pretty
+use std.fs.{create_dir_all, stat, write_text}
+use std.path.Path
+use pkg.tools
+use pkg.tools.shorts.{DOCS, SCRIPT_HD, cut, length, manuscript, new_lines, said, script_hd, shorts}
+
+# Every recorded text by id: the long video's units and the new lines.
+let mut texts = tools.texts(&tools.read_manuscript!().expect("the manuscript"))
+for (id, text) in new_lines():
+    texts[id] = text
+all := shorts()
+
+# New lines first: a short can't be timed or cut until they're recorded.
+let mut missing: List[tools.UnitEntry] = []
+for (id, text) in new_lines():
+    if stat!(Path("${tools.SPEECH}/${tools.key(text)}.json")).expect("stat").is_none():
+        missing.push(tools.UnitEntry { chapter: "shorts", id, text: text.clone(), key: tools.key(text) })
+if !missing.is_empty():
+    create_dir_all!(Path("tmp")).expect("tmp/")
+    write_text!(Path("tmp/shorts-new-lines.json"), encode_pretty(missing.clone()).expect("lines encode"))
+        .expect("new lines written")
+    println("${missing.len()} new lines have no recording. With the owner's OK, record them (fish-voice skill), then rerun:")
+    println("  P=../../papers/projects/hd-intro/scripts/py.sh; W=\"\$P -P ../channel/scripts/watchdog.py --\"")
+    println("  \$W \$P -P ../channel/scripts/fish_voice.py --units tmp/shorts-new-lines.json --delivery voiceover/shorts-delivery.json synth")
+    println("  \$W \$P -P ../channel/scripts/fish_voice.py --units tmp/shorts-new-lines.json --delivery voiceover/shorts-delivery.json align")
+    panic("new lines need recording")
+
+if args() == ["times"]:
+    for short in &all:
+        println("${short.name:16} ${length!(short, &texts):5.1}s  ${short.title}")
+else:
+    for short in &all:
+        for segment in &short.segments:
+            s := said(segment, &texts)
+            match s.source:
+                .Some(source) =>
+                    whole := source.first == 0 && source.last + 1 == texts[&source.id].split_whitespace().count()
+                    if !whole:
+                        seconds := cut!(&s, &source, &texts)
+                        println("cut ${source.id} words ${source.first}-${source.last}: ${seconds:.2}s")
+                .None => pass
+    create_dir_all!(Path("src/shorts")).expect("src/shorts/")
+    write_text!(Path(SCRIPT_HD), script_hd(&all, &texts)).expect("script.hd written")
+    create_dir_all!(Path(DOCS)).expect("the manuscripts' folder")
+    for short in &all:
+        write_text!(Path("${DOCS}/${short.name}.md"), manuscript(short, &texts)).expect("a manuscript written")
+    for short in &all:
+        println("${short.name:16} ${length!(short, &texts):5.1}s  ${short.title}")

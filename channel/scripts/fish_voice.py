@@ -48,6 +48,10 @@ It doesn't change the take, so it needs no new synth.
 --delivery FILE (before the command's units) reads another delivery file,
 for trials; its previews go to tmp/voice-preview/<file name>/.
 
+--units FILE reads the units from FILE instead of voiceover/units.json: a
+video's shorts' new lines (tmp/shorts-new-lines.json, from tasks/shorts.hd),
+with their own --delivery file.
+
 The words Fish reads are tts_text() of each sentence (the video's
 voiceover/respell.json, then the channel's list); tags pass through. Captions
 and the recording's key keep the manuscript's words.
@@ -81,6 +85,13 @@ if "--delivery" in sys.argv:
     _i = sys.argv.index("--delivery")
     DELIVERY = Path(sys.argv[_i + 1]).resolve()
     del sys.argv[_i:_i + 2]
+# --units FILE: record the units in FILE (a video's shorts' new lines, from
+# its tasks/shorts.hd) instead of voiceover/units.json.
+UNITS = tts.UNITS
+if "--units" in sys.argv:
+    _i = sys.argv.index("--units")
+    UNITS = Path(sys.argv[_i + 1]).resolve()
+    del sys.argv[_i:_i + 2]
 CACHE = ROOT / "tmp/fish-cache"
 PREVIEW = ROOT / "tmp/voice-preview"
 if DELIVERY != ROOT / "voiceover/delivery.json":
@@ -106,8 +117,8 @@ def load() -> dict:
 
 
 def manuscript() -> list[tuple[str, str, str]]:
-    """(id, text, key) of every unit in voiceover/units.json, in order."""
-    return [(uid, text, key) for _, uid, text, key in tts.units()]
+    """(id, text, key) of every unit in voiceover/units.json (or --units), in order."""
+    return [(uid, text, key) for _, uid, text, key in tts.units(UNITS)]
 
 
 def said(entry: dict) -> str:
