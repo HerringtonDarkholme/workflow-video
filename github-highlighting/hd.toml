@@ -1,0 +1,22 @@
+[package]
+name = "github-highlighting"
+
+# What `hd run` may reach. The `dep.nippo.native` traits are nippo's
+# renderer: fonts, the GPU, footage and the encoder.
+[capabilities]
+Console = true
+Args = true
+Clock = true
+FsRead = true
+FsWrite = true
+Process = true
+# An empty list, not `false`: `Commands` needs it.
+Http = []
+"dep.nippo.native.Shaper" = true
+"dep.nippo.native.Gpu" = true
+"dep.nippo.native.Media" = true
+"dep.nippo.native.Output" = true
+
+[dependencies]
+nippo = "github.com/HerringtonDarkholme/nippo@0.2.5"
+channel = { path = "../channel" }

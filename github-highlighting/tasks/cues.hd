@@ -1,0 +1,15 @@
+## Prints when each spoken word falls on its scene's own clock (ms), to
+## cue motions by:  hd run cues
+
+use pkg.cut.timing
+use pkg.cut.voice
+
+plan := timing.layout()
+words := voice.words()
+starts := voice.word_starts()
+for (i, k) in timing.speaker_scenes().enumerate():
+    let mut row: List[string] = []
+    for (j, w) in words[i].enumerate():
+        real := plan.voice_at[i] + starts[i][j]
+        row.push("$w@${((real - plan.starts[*k]) * plan.rates[*k] * 1000.0).round()}")
+    println("s${*k + 1} (${timing.lengths()[*k]} ms, rate ${(plan.rates[*k] * 100.0).round() / 100.0}): ${row.join(" ")}")

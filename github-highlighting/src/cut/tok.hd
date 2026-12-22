@@ -1,0 +1,166 @@
+## Code as tokens: each word of a snippet is its own object with a place
+## and a GitHub color, so it can lift off the page, fly through the chip and
+## land back colored. The colors follow GitHub's dark theme; the split is a
+## small hand lexer, good enough for the snippets on screen.
+
+use dep.nippo.{Child, Color, Drawing, group, hex, text}
+use pkg.sketch.world.{MONO, plain}
+
+## One token: its line and column (in characters), its text and color.
+pub struct Tok:
+    pub line: i64
+    pub col: i64
+    pub text: string
+    pub color: Color
+
+## The advance of one JetBrains Mono character, per pixel of size.
+pub let ADVANCE: f64 = 0.6
+## Line height, per pixel of size.
+pub let LEAD: f64 = 1.5
+
+pub fn kw() -> Color:
+    hex("#ff7b72")
+
+pub fn fun() -> Color:
+    hex("#d2a8ff")
+
+pub fn num() -> Color:
+    hex("#79c0ff")
+
+pub fn str_color() -> Color:
+    hex("#a5d6ff")
+
+pub fn ty() -> Color:
+    hex("#ffa657")
+
+pub fn comment() -> Color:
+    hex("#8b949e")
+
+pub fn punct() -> Color:
+    hex("#e6edf3")
+
+pub fn field() -> Color:
+    hex("#e6edf3")
+
+## Gray: how GitHub shows a file it has no grammar for.
+pub fn gray() -> Color:
+    plain()
+
+fn one_of(w: string, words: List[string]) -> bool:
+    for k in words:
+        if k == w:
+            return true
+    false
+
+fn is_keyword(w: string) -> bool:
+    one_of(w, ["fn", "pub", "use", "const", "let", "mut", "struct", "enum", "impl", "for", "in", "return", "if", "else", "match", "try", "while", "self", "crate", "super", "spawn", "on", "unsafe", "true", "false", "and", "or", "not", "as", "type", "trait", "where", "loop", "var"])
+
+fn is_primitive(w: string) -> bool:
+    one_of(w, ["i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "f32", "f64", "bool", "string", "str", "usize", "void", "char"])
+
+fn word_color(w: string, call: bool) -> Color:
+    if is_keyword(w):
+        return kw()
+    if is_primitive(w):
+        return kw()
+    let mut upper = 0
+    let mut letters = 0
+    let mut first_upper = false
+    for (i, c) in w.chars().enumerate():
+        if c.is_alphabetic():
+            letters += 1
+            if c.is_uppercase():
+                upper += 1
+                if i == 0:
+                    first_upper = true
+    if letters > 1 && upper == letters:
+        return num()
+    if call:
+        return fun()
+    if first_upper:
+        return ty()
+    field()
+
+## The tokens of `source`, line by line. Spaces are not tokens.
+pub fn lex(source: string) -> List[Tok]:
+    let mut out: List[Tok] = []
+    for (li, line) in source.split("\n").enumerate():
+        chars := [for c in line.chars() => c]
+        n := chars.len()
+        let mut i = 0
+        while i < n:
+            c := chars[i]
+            if c == ' ':
+                i += 1
+                continue
+            start := i
+            let mut color = punct()
+            # a comment runs to the end of the line
+            if (c == '/' && i + 1 < n && chars[i + 1] == '/') || (c == '#' && (i + 1 >= n || chars[i + 1] == ' ')):
+                i = n
+                color = comment()
+            else if c == '"':
+                i += 1
+                while i < n && chars[i] != '"':
+                    i += 1
+                i = if i < n: i + 1 else: n
+                color = str_color()
+            else if c == '@':
+                i += 1
+                while i < n && (chars[i].is_alphanumeric() || chars[i] == '_'):
+                    i += 1
+                color = fun()
+            else if c.is_ascii_digit():
+                while i < n && (chars[i].is_alphanumeric() || chars[i] == '.' || chars[i] == '_'):
+                    i += 1
+                color = num()
+            else if c.is_alphabetic() || c == '_':
+                while i < n && (chars[i].is_alphanumeric() || chars[i] == '_'):
+                    i += 1
+                w := [for k in start..i => "${chars[k]}"].join("")
+                color = word_color(w, i < n && chars[i] == '(')
+            else:
+                i += 1
+            piece := [for k in start..i => "${chars[k]}"].join("")
+            out.push(Tok { line: i64(li), col: i64(start), text: piece, color })
+    out
+
+## Where token `t` sits when code of `size` is drawn from (x, y).
+pub fn tok_x(t: &Tok, x: f64, size: f64) -> f64:
+    x + f64(t.col) * size * ADVANCE
+
+pub fn tok_y(t: &Tok, y: f64, size: f64) -> f64:
+    y + f64(t.line) * size * LEAD
+
+## Draws the tokens at (x, y), each mixed from gray to its color by
+## `lit[i]`; a token whose `shown[i]` is 0 is left out (it is in flight).
+pub fn draw_tokens(toks: List[Tok], x: f64, y: f64, size: f64, lit: List[f64], shown: List[f64]) -> Child $ Drawing:
+    group:
+        for (i, t) in toks.enumerate():
+            if shown[i] > 0.0:
+                c := gray().mix(t.color, lit[i])
+                text(t.text, size=size, font=MONO, color=c.fade(shown[i])).translate(tok_x(t, x, size), tok_y(t, y, size))
+
+tests:
+    it("splits a line into tokens with GitHub's colors"):
+        toks := lex("const CHAIN: usize = 0;")
+        texts := [for t in &toks => t.text]
+        assert_equal(texts, ["const", "CHAIN", ":", "usize", "=", "0", ";"])
+        assert_equal(toks[0].color, kw())
+        assert_equal(toks[1].color, num())
+        assert_equal(toks[5].color, num())
+
+    it("keeps columns and lines"):
+        toks := lex("struct Line:\n    sku: string")
+        assert_equal(toks[2].col, 11)
+        assert_equal(toks[3].line, 1)
+        assert_equal(toks[3].col, 4)
+        assert_equal(toks[1].color, ty())
+
+    it("reads hd's decorators, comments and calls"):
+        toks := lex("@derive(Deserialize)\n# a note\nfb.init()")
+        assert_equal(toks[0].text, "@derive")
+        assert_equal(toks[0].color, fun())
+        assert_equal(toks[4].text, "# a note")
+        assert_equal(toks[4].color, comment())
+        assert_equal(toks[7].color, fun())

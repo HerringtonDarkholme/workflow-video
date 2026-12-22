@@ -37,9 +37,22 @@ import wave
 ROOT = Path.cwd()
 CHANNEL = Path(__file__).resolve().parents[1]
 UNITS = ROOT / "voiceover/units.json"
-VOICE = "miku-series"
+VOICE = "miku-series"  # a preset speaker records as "qwen-<speaker>"
 
 REF = json.loads((CHANNEL / "voice/reference.json").read_text())
+
+# A video may speak with one of Qwen3-TTS's preset speakers instead of the
+# cloned series voice: voiceover/voice.json names the model (a CustomVoice
+# one), the speaker, a style instruction and any sampling to change, e.g.
+#   {"model": "mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-bf16",
+#    "speaker": "ryan", "instruct": "Calm, confident narrator."}
+# TTS_SPEAKER in the environment overrides the speaker, to compare voices.
+VOICE_FILE = ROOT / "voiceover/voice.json"
+PRESET = json.loads(VOICE_FILE.read_text()) if VOICE_FILE.exists() else None
+if PRESET is not None:
+    import os
+    PRESET["speaker"] = os.environ.get("TTS_SPEAKER", PRESET["speaker"])
+    REF = {**REF, "model": PRESET["model"], "sampling": {**REF["sampling"], **PRESET.get("sampling", {})}}
 CACHE = ROOT / "tmp/voice-cache"
 SPEECH = ROOT / "speech"
 RATE = 24000
@@ -102,7 +115,10 @@ def seed_for(uid: str) -> int:
 
 
 def chunk_key(text: str, uid: str = "") -> str:
-    inputs = {"model": REF["model"], "ref": REF["referenceSha256"], "refText": REF["referenceText"], "text": text, **REF["sampling"]}
+    if PRESET is not None:
+        inputs = {"model": REF["model"], "speaker": PRESET["speaker"], "instruct": PRESET.get("instruct", ""), "text": text, **REF["sampling"]}
+    else:
+        inputs = {"model": REF["model"], "ref": REF["referenceSha256"], "refText": REF["referenceText"], "text": text, **REF["sampling"]}
     if uid in TAKES:
         inputs["seed"] = seed_for(uid)
     return hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()[:20]
@@ -133,12 +149,16 @@ def synth(only: set[str], path: Path = UNITS) -> None:
             from mlx_audio.audio_io import write
             mx.random.seed(seed_for(uid))
             settings = {k: v for k, v in REF["sampling"].items() if k != "seed"}
+            voice = (
+                {"voice": PRESET["speaker"], "instruct": PRESET.get("instruct") or None}
+                if PRESET is not None
+                else {"ref_audio": str(CHANNEL / REF["referenceAudio"]), "ref_text": REF["referenceText"]}
+            )
             results = list(model.generate(
                 text=part,
-                ref_audio=str(CHANNEL / REF["referenceAudio"]),
-                ref_text=REF["referenceText"],
                 lang_code=REF["language"],
                 verbose=False,
+                **voice,
                 **settings,
             ))
             assert len(results) == 1, (uid, i)
@@ -262,7 +282,7 @@ def align(only: set[str], path: Path = UNITS) -> None:
         SPEECH.mkdir(exist_ok=True)
         tmp.replace(wav_path)
         record = {
-            "voice": VOICE,
+            "voice": f"qwen-{PRESET['speaker']}" if PRESET is not None else VOICE,
             "text": spoken,
             "seconds": round(seconds, 3),
             "words": timed,
@@ -273,9 +293,66 @@ def align(only: set[str], path: Path = UNITS) -> None:
         print(f"align {uid} {seconds:.1f}s match {ratio:.3f}", flush=True)
 
 
+def import_take(only: set[str], path: Path = UNITS) -> None:
+    """One recording of the whole manuscript, made elsewhere (any TTS or a
+    person), cut into the units' recordings: the aligner times every word
+    of the full text, each unit is cut at the middle of the pauses around
+    it, and speech/<key>.wav + .json are written as for `align`.
+
+        … tts.py import FILE.wav [VOICE-NAME]
+    """
+    args = sys.argv[2:]
+    file = args[0]
+    voice = args[1] if len(args) > 1 else "imported"
+    from mlx_audio.stt import load
+    model = load(ALIGNER)
+    us = list(units(path))
+    spoken_all = " ".join(text for _, _, text, _ in us)
+    said_all = tts_text(spoken_all)
+    work = CACHE / "import"
+    work.mkdir(parents=True, exist_ok=True)
+    full = work / "full.wav"
+    ffmpeg(["-i", file, "-ac", "1", "-ar", str(RATE), "-c:a", "pcm_s16le", str(full)])
+    with wave.open(str(full)) as w:
+        seconds = w.getnframes() / w.getframerate()
+    items = [
+        (it.text, float(it.start_time), float(it.end_time))
+        for it in model.generate(audio=str(full), text=said_all, language="English")
+    ]
+    timed, ratio = timed_words(items, spoken_all, seconds, lead=0.0, tail=0.0)
+    print(f"aligned {len(timed)} words of {seconds:.1f}s, match {ratio:.3f}", flush=True)
+    # each unit's words, in order
+    spans, at = [], 0
+    for _, uid, text, k in us:
+        n = len(text.split())
+        spans.append((uid, text, k, timed[at:at + n]))
+        at += n
+    SPEECH.mkdir(exist_ok=True)
+    for i, (uid, text, k, words) in enumerate(spans):
+        start = words[0]["start"]
+        end = words[-1]["end"]
+        before = spans[i - 1][3][-1]["end"] if i > 0 else max(0.0, start - 0.12)
+        after = spans[i + 1][3][0]["start"] if i + 1 < len(spans) else min(seconds, end + 0.45)
+        cut_a = (before + start) / 2 if i > 0 else before
+        cut_b = (end + after) / 2 if i + 1 < len(spans) else after
+        dest = SPEECH / f"{k}.wav"
+        ffmpeg(["-i", str(full), "-ss", f"{cut_a:.3f}", "-to", f"{cut_b:.3f}", "-c:a", "pcm_s16le", str(dest)])
+        rebased = [{**w, "start": round(w["start"] - cut_a, 3), "end": round(w["end"] - cut_a, 3)} for w in words]
+        record = {
+            "voice": voice,
+            "text": text,
+            "seconds": round(cut_b - cut_a, 3),
+            "words": rebased,
+            "timing": "qwen3-forced-aligner-0.6b",
+            "match": round(ratio, 3),
+        }
+        (SPEECH / f"{k}.json").write_text(json.dumps(record, indent=1))
+        print(f"import {uid} {cut_a:.2f}-{cut_b:.2f}s ({cut_b - cut_a:.1f}s) \"{text[:40]}…\"", flush=True)
+
+
 if __name__ == "__main__":
     mode, rest = sys.argv[1], sys.argv[2:]
     path = UNITS
     if rest[:1] == ["--units"]:
         path, rest = Path(rest[1]), rest[2:]
-    {"synth": synth, "align": align, "preview": preview}[mode](set(rest), path)
+    {"synth": synth, "align": align, "preview": preview, "import": import_take}[mode](set(rest), path)

@@ -1,0 +1,75 @@
+## The recordings, ready for the trailer.
+##
+##     hd run voice
+##
+## For each unit of the manuscript, its recording in speech/ is cut to the
+## words (a short breath before, a short tail after) and sped up by TEMPO,
+## pitch kept (ffmpeg's atempo), into assets/voice/<id>.wav. Then
+## src/cut/voice.hd is written: each unit's length and its words' start
+## times, at the new speed, so the scenes time themselves to the voice.
+
+use std.fs.{create_dir_all, write_text}
+use std.path.Path
+use std.process.Command
+use pkg.tools
+
+# The voice, faster: the trailer has to stay under a minute.
+TEMPO := 1.1
+# Seconds kept before the first word and after the last.
+BREATH := 0.1
+TAIL := 0.2
+
+chapters := tools.read_manuscript!().expect("the manuscript")
+create_dir_all!(Path("assets/voice")).expect("assets/voice exists")
+let mut ids: List[string] = []
+let mut lengths: List[string] = []
+let mut starts: List[string] = []
+let mut texts: List[string] = []
+for chapter in &chapters:
+    for unit in &chapter.units:
+        rec := tools.read_recording!(unit.text).expect("a recording of ${unit.id}")
+        if rec.timing == "estimate":
+            panic("${unit.id} has only a placeholder: run the import first")
+        first := rec.words[0].start
+        last := rec.words[rec.words.len() - 1].end
+        a := (first - BREATH).max(0.0)
+        b := (last + TAIL).min(rec.seconds)
+        src := "${tools.SPEECH}/${tools.key(unit.text)}.wav"
+        out := "assets/voice/${unit.id}.wav"
+        run := Command::new("ffmpeg")
+            .args(["-y", "-v", "error", "-i", src, "-ss", "${a}", "-to", "${b}", "-af", "atempo=${TEMPO}", "-ac", "1", "-ar", "48000", "-c:a", "pcm_s16le", out])
+            .output_bytes!()
+            .expect("ffmpeg runs")
+        if run.status != 0:
+            panic("ffmpeg failed on ${unit.id}: ${string::from_utf8(run.stderr).unwrap_or("")}")
+        seconds := (b - a) / TEMPO
+        ids.push("\"${unit.id}\"")
+        lengths.push("${(seconds * 1000.0).round() / 1000.0}")
+        starts.push("[${[for w in &rec.words => "${(((w.start - a) / TEMPO) * 1000.0).round() / 1000.0}"].join(", ")}]")
+        texts.push("[${[for w in &rec.words => tools.hd_string(w.text)].join(", ")}]")
+        println("${unit.id} ${seconds}s")
+
+source := """## Written by `hd run voice` (tasks/voice.hd): do not edit. The voice's
+## units at the trailer's speed: their files, lengths and word starts, in
+## seconds from the start of each file.
+
+pub let TEMPO: f64 = $TEMPO
+
+pub fn ids() -> List[string]:
+    [${ids.join(", ")}]
+
+pub fn lengths() -> List[f64]:
+    [${lengths.join(", ")}]
+
+pub fn word_starts() -> List[List[f64]]:
+    [
+        ${starts.join(",\n        ")},
+    ]
+
+pub fn words() -> List[List[string]]:
+    [
+        ${texts.join(",\n        ")},
+    ]
+"""
+write_text!(Path("src/cut/voice.hd"), source).expect("voice.hd written")
+println("wrote src/cut/voice.hd")

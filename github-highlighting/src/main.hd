@@ -1,0 +1,13 @@
+## The Universal GitHub Highlighting trailer's command line.
+##
+##     hd run --release -- list
+##     hd run --release -- sheet sketches --every 1000ms --out sheet.png
+
+use std.process.ExitCode
+use dep.nippo.{Commands, command_line}
+use pkg.sketch
+use pkg.oneshot
+use pkg.cut
+
+pub fn main!() -> ExitCode $ Commands:
+    command_line!([sketch.project(), oneshot.project(), cut.project()])

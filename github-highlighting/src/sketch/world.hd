@@ -1,0 +1,374 @@
+## The trailer's world, drawn rough for the silent sketches: the palette,
+## the seven GitHub panes with their real code, the chip, tags, beams and
+## timing helpers. Sizes are pixels of a 1080×1920 frame.
+
+use dep.nippo.{
+    Child,
+    CodePalette,
+    CodeStyle,
+    Color,
+    Drawing,
+    Frame,
+    Outline,
+    Point,
+    StrokeStyle,
+    blur,
+    circle,
+    code,
+    glow,
+    group,
+    hex,
+    linear,
+    ms,
+    path,
+    progress,
+    radial,
+    rect,
+    rounded_rect,
+    stroke,
+    text,
+}
+
+pub let W: f64 = 1080.0
+pub let H: f64 = 1920.0
+pub let SANS: string = "Figtree"
+pub let MONO: string = "JetBrains Mono"
+
+# ---------------------------------------------------------------- colors
+
+pub fn room() -> Color:
+    hex("#06070a")
+
+pub fn canvas_color() -> Color:
+    hex("#0d1117")
+
+pub fn header_color() -> Color:
+    hex("#161b22")
+
+pub fn edge() -> Color:
+    hex("#30363d")
+
+## GitHub dark's plain text: the "gray" of a file with no colors.
+pub fn plain() -> Color:
+    hex("#c9d1d9")
+
+pub fn muted() -> Color:
+    hex("#6e7681")
+
+pub fn steel() -> Color:
+    hex("#8b949e")
+
+pub fn clear() -> Color:
+    Color { r: 0.0, g: 0.0, b: 0.0, a: 0.0 }
+
+## The token colors, close to GitHub dark's. Placeholders for the sketch:
+## production uses the extension's real output, captured.
+pub fn token_red() -> Color:
+    hex("#ff7b72")
+
+pub fn token_purple() -> Color:
+    hex("#d2a8ff")
+
+pub fn token_blue() -> Color:
+    hex("#79c0ff")
+
+pub fn token_sky() -> Color:
+    hex("#a5d6ff")
+
+pub fn token_orange() -> Color:
+    hex("#ffa657")
+
+pub fn token_green() -> Color:
+    hex("#7ee787")
+
+pub fn tokens() -> List[Color]:
+    [token_red(), token_orange(), token_green(), token_sky(), token_blue(), token_purple()]
+
+fn colored_palette() -> CodePalette:
+    CodePalette {
+        keyword: token_red(),
+        type_name: token_orange(),
+        call: token_purple(),
+        number: token_blue(),
+        text: token_sky(),
+        comment: steel(),
+        mark: token_green(),
+        word: hex("#e6edf3"),
+    }
+
+fn plain_palette() -> CodePalette:
+    CodePalette {
+        keyword: plain(),
+        type_name: plain(),
+        call: plain(),
+        number: plain(),
+        text: plain(),
+        comment: plain(),
+        mark: plain(),
+        word: plain(),
+    }
+
+# ---------------------------------------------------------------- timing
+
+## A window in ms of the scene's clock, eased in and out.
+pub fn span(a: i64, b: i64) -> f64 $ Frame:
+    progress(ms(a), ms(b), ease=.EaseInOut)
+
+## An entrance window, eased out.
+pub fn rise(a: i64, b: i64) -> f64 $ Frame:
+    progress(ms(a), ms(b), ease=.EaseOut)
+
+## The scene's clock in ms, for drifts.
+pub fn clock(length: i64) -> f64 $ Frame:
+    progress(0ms, ms(length), ease=.Linear) * f64(length)
+
+pub fn lerp(a: f64, b: f64, t: f64) -> f64:
+    a + (b - a) * t
+
+# ---------------------------------------------------------------- panes
+
+## A file on GitHub: its repo, file, extension tag and the real lines
+## shown. `lang` only picks the sketch's placeholder colors.
+pub struct Pane:
+    pub repo: string
+    pub file: string
+    pub ext: string
+    pub lang: string
+    pub first: i64
+    pub source: string
+
+pub fn rattle() -> Pane:
+    Pane {
+        repo: "anthropics / rattle",
+        file: "json.rt",
+        ext: ".rt",
+        lang: "rust",
+        first: 4,
+        source: """//! Writes the Trace Event Format, which many viewers read.
+
+#![dialect(Rust)]
+
+use super::{chain, labeled, phase_name, title};
+use crate::replay::{Run, Sample, Stretch};
+
+/// The row of the longest chain, above the threads'.
+const CHAIN: usize = 0;
+
+pub fn json(run: &Run) -> String {""",
+    }
+
+pub fn ts_rattle() -> Pane:
+    Pane {
+        repo: "pingdotgg / ts-rattle",
+        file: "comment_ranges.rt",
+        ext: ".rt",
+        lang: "rust",
+        first: 10,
+        source: """// Go: scanner/scanner.go:2879 GetLeadingCommentRanges
+pub fn get_leading_comment_ranges(f: &NodeFactory, text: &str, pos: i32) -> Vec<CommentRange> {
+    iterate_comment_ranges(f, text, pos, false)
+}
+
+// Go: scanner/scanner.go:2883 GetTrailingCommentRanges
+pub fn get_trailing_comment_ranges(f: &NodeFactory, text: &str, pos: i32) -> Vec<CommentRange> {
+    iterate_comment_ranges(f, text, pos, true)
+}""",
+    }
+
+pub fn blood() -> Pane:
+    Pane {
+        repo: "anomalyco / crypt",
+        file: "divider.blood",
+        ext: ".blood",
+        lang: "rust",
+        first: 9,
+        source: """pub struct Divider {
+    active: bool = false
+    anchor: f32 = 0.0
+    start: f32 = 0.0
+    width: f32 = 0.0
+    clicked_ns: u64 = 0
+    click_y: f32 = 0.0
+}""",
+    }
+
+pub fn goose() -> Pane:
+    Pane {
+        repo: "aardappel / goose",
+        file: "18_json.goose",
+        ext: ".goose",
+        lang: "rust",
+        first: 24,
+        source: """enum Json {
+    Null,
+    Bool { v: bool },
+    Num { v: f64 },
+    Str { s: u8[varint] },
+    Arr { first: Node&<u32>?, count: varint },
+    Obj { first: Node&<u32>?, count: varint },
+}""",
+    }
+
+pub fn vx() -> Pane:
+    Pane {
+        repo: "vx-lang / Vx",
+        file: "v4_one_block_loop.vx",
+        ext: ".vx",
+        lang: "rust",
+        first: 21,
+        source: """  spawn on(Topology::Device) {
+    for blk in 0..mt * nt across blocks {
+      let bm = blk / nt;
+      let bn = blk % nt;
+      for _once in 0..1 {
+        let mut sa = unsafe {
+          Tensor<bf16, [4, 16, 32], Memory::SMEM>::uninit()
+        };""",
+    }
+
+pub fn gig() -> Pane:
+    Pane {
+        repo: "UBIDECO / gig",
+        file: "scope_cancellation_and_io.gig",
+        ext: ".gig",
+        lang: "ts",
+        first: 4,
+        source: """fn worker(io: std.Io, base: u64) std.Io.Cancelable!u64 {
+    try io.yield();
+    try io.checkCancel();
+    return base * 3;
+}
+
+pub fn main() !void {
+    const fb = std.Io.FiberBackend.init();""",
+    }
+
+pub fn hd() -> Pane:
+    Pane {
+        repo: "HerringtonDarkholme / hd-lang",
+        file: "main.hd",
+        ext: ".hd",
+        lang: "python",
+        first: 10,
+        source: """@derive(Deserialize)
+struct Line:
+    sku: string
+    qty: i64
+    price: f64
+
+# The serde-throughput order record.
+@derive(Deserialize)
+struct Order:""",
+    }
+
+## The wall, top to bottom.
+pub fn wall() -> List[Pane]:
+    [rattle(), ts_rattle(), blood(), goose(), vx(), gig(), hd()]
+
+pub fn line_count(p: &Pane) -> i64:
+    i64(p.source.split("\n").count())
+
+pub let HEADER: f64 = 64.0
+
+## A pane's height at code size `size`.
+pub fn pane_height(p: &Pane, size: f64) -> f64:
+    HEADER + 28.0 + f64(line_count(p)) * size * 1.5 + 24.0
+
+## The y of line `i` (from 0) of a pane drawn at `y`.
+pub fn line_y(y: f64, size: f64, i: i64) -> f64:
+    y + HEADER + 28.0 + f64(i) * size * 1.5
+
+## The code alone, in plain gray (`lit` 0) or the token colors (`lit` 1),
+## clipped to `width`.
+pub fn code_lines(p: Pane, size: f64, width: f64, lit: f64, shine: f64 = 0.0) -> Child $ Drawing:
+    height := f64(line_count(&p)) * size * 1.5 + size
+    group:
+        if lit < 1.0:
+            code(p.source, p.lang, CodeStyle { size, background: clear(), palette: plain_palette() })
+                .clip(width, height)
+                .opacity(1.0 - lit)
+        if lit > 0.0:
+            colored := code(p.source, p.lang, CodeStyle { size, background: clear(), palette: colored_palette() })
+                .clip(width, height)
+                .opacity(lit)
+            if shine > 0.0:
+                colored.look(glow(22.0 * shine, strength=0.9 * shine))
+
+## A GitHub file view on a glass pane at (x, y), `w` wide. `lit` takes the
+## code from gray to colored; `glass` is the pane's edge light; `tag` shows
+## the extension tag (0 gone, 1 clipped on); `drop` makes it fall.
+pub fn pane(
+    p: Pane,
+    x: f64,
+    y: f64,
+    w: f64,
+    size: f64 = 24.0,
+    lit: f64 = 0.0,
+    tag: f64 = 1.0,
+    drop: f64 = 0.0,
+    shine: f64 = 0.0,
+) -> Child $ Drawing:
+    h := pane_height(&p, size)
+    gutter := size * 2.4
+    group:
+        rect(x + 10.0, y + 26.0, w, h, Color::black().fade(0.55), radius=20.0).look(blur(26.0))
+        rect(x, y, w, h, canvas_color(), radius=18.0)
+        rect(x, y, w, HEADER, header_color(), radius=18.0)
+        rect(x, y + HEADER - 18.0, w, 18.0, header_color())
+        rect(x, y + HEADER, w, 1.5, edge())
+        circle_row(x + 26.0, y + HEADER / 2.0)
+        text("${p.repo} / ${p.file}", size=22.0, weight=600.0, font=SANS, color=hex("#e6edf3"), max_width=w - 140.0, max_lines=1)
+            .translate(x + 96.0, y + HEADER / 2.0 - 14.0)
+        for i in 0..line_count(&p):
+            text("${p.first + i}", size=size * 0.8, font=MONO, color=muted())
+                .translate(x + 18.0, line_y(y, size, i) + size * 0.12)
+        code_lines(p, size, w - gutter - 36.0, lit, shine=shine).translate(x + gutter + 12.0, y + HEADER + 28.0)
+        stroke(rounded_rect(x, y, w, h, radius=18.0), StrokeStyle::new(2.0), .Solid(edge()))
+        stroke(
+            rounded_rect(x + 1.0, y + 1.0, w - 2.0, h - 2.0, radius=17.0),
+            StrokeStyle::new(1.5),
+            linear(x, y, x + w * 0.6, y + h * 0.6, [Color::white().fade(0.28), Color::white().fade(0.0)]),
+        )
+        if tag > 0.0:
+            ext_tag(p.ext, x + w - 30.0, y - 16.0 + drop * 900.0, drop).opacity(tag)
+
+## GitHub's three window dots, as a header ornament.
+fn circle_row(x: f64, y: f64) -> Child $ Drawing:
+    group:
+        circle(x, y, 7.0, hex("#3d444d"))
+        circle(x + 22.0, y, 7.0, hex("#3d444d"))
+        circle(x + 44.0, y, 7.0, hex("#3d444d"))
+
+## The extension tag clipped to a pane's top right corner, right edge at x.
+pub fn ext_tag(ext: string, x: f64, y: f64, spin: f64 = 0.0) -> Child $ Drawing:
+    w := f64(ext.chars().count()) * 17.0 + 34.0
+    shown := group:
+        rect(x - w + 3.0, y + 5.0, w, 40.0, Color::black().fade(0.4), radius=10.0)
+        path(rounded_rect(x - w, y, w, 40.0, radius=10.0), linear(0.0, y, 0.0, y + 40.0, [hex("#2b3240"), hex("#1b2029")]))
+        stroke(rounded_rect(x - w, y, w, 40.0, radius=10.0), StrokeStyle::new(1.5), .Solid(steel().fade(0.7)))
+        text(ext, size=26.0, weight=700.0, font=MONO, color=hex("#e6edf3")).translate(x - w + 17.0, y + 5.0)
+    shown.rotate(spin * 1.4, about=.Some(Point { x: x - w / 2.0, y: y + 20.0 }))
+
+# ---------------------------------------------------------------- light
+
+## A soft spot of light: haze lit at (x, y).
+pub fn spot(x: f64, y: f64, r: f64, c: Color, amount: f64) -> Child $ Drawing:
+    path(rounded_rect(x - r, y - r, r * 2.0, r * 2.0), radial(x, y, r, [c.fade(0.55 * amount), c.fade(0.0)]))
+
+## Dust in the haze: fixed motes drifting slowly up.
+pub fn dust(t_ms: f64, amount: f64) -> Child $ Drawing:
+    group:
+        for i in 0..46:
+            fi := f64(i)
+            x := (fi * 263.7) % W
+            y0 := (fi * 517.3) % H
+            y := (y0 - t_ms * (0.012 + (fi % 5.0) * 0.004) + H) % H
+            r := 1.2 + (fi % 3.0) * 0.8
+            circle(x, y, r, Color::white().fade((0.10 + (fi % 4.0) * 0.05) * amount))
+
+## A beam of light from (x1, y1) to (x2, y2), `width` wide.
+pub fn beam(x1: f64, y1: f64, x2: f64, y2: f64, width: f64, c: Color, amount: f64) -> Child $ Drawing:
+    o := Outline {}.move_to(x1, y1).line_to(x2, y2)
+    group:
+        stroke(o.clone(), StrokeStyle::new(width), .Solid(c.fade(0.35 * amount))).look(blur(width * 0.6))
+        stroke(o.clone(), StrokeStyle::new(width * 0.25), .Solid(c.fade(0.9 * amount))).look(glow(width, strength=0.8))

@@ -1,0 +1,39 @@
+## A proof of the 3D space: the wall as a helix of panes round a column,
+## a floor, and a camera orbiting them.
+
+use dep.nippo.{Child, Color, Drawing, Node, add, hex, ms, node, path, progress, radial, rect, rounded_rect, stroke, StrokeStyle}
+use pkg.sketch.world
+use super.space.{Cam, Lit, Placed, Pose, V3, W, H, card, compose, v3}
+
+pub fn helix_pose(i: i64) -> Pose:
+    phi := -1.6 + f64(i) * 0.53
+    r := 1150.0
+    Pose { at: v3(r * phi.sin(), -1250.0 + f64(i) * 420.0, -r * phi.cos()), yaw: -phi }
+
+fn floor_flat() -> Node $ Drawing:
+    node(fn():
+        _ := path(rounded_rect(0.0, 0.0, 2400.0, 2400.0), radial(1200.0, 1200.0, 1200.0, [hex("#1a2130"), hex("#06070a").fade(0.0)]))
+        for i in 0..25:
+            o := f64(i) * 100.0
+            _ := rect(o, 0.0, 2.0, 2400.0, Color::white().fade(0.05))
+            _ := rect(0.0, o, 2400.0, 2.0, Color::white().fade(0.05))
+    )
+
+pub fn view() -> Child $ Drawing:
+    a := (progress(0ms, 6000ms, ease=.EaseInOut) - 0.5) * 1.4
+    cam := Cam { eye: v3(a.sin() * 3600.0, -500.0, -a.cos() * 3600.0), target: v3(0.0, 0.0, 0.0), focus: 3400.0, aperture: 8.0 }
+    let mut items: List[Placed] = []
+    match card(&cam, Pose { at: v3(0.0, 1500.0, 0.0), pitch: 1.5707963, size: 2.5 }, 2400.0, 2400.0, floor_flat(), Lit { shade: 1.0 }, bias=100000.0, sharp=true):
+        .Some(f) => items.push(f)
+        .None => pass
+    for (i, p) in world.wall().enumerate():
+        pp := *p
+        h := world.pane_height(&pp, 22.0)
+        flat := node(fn(): _ := world.pane(pp, 0.0, 0.0, 900.0, size=22.0, lit=if i % 2 == 0: 1.0 else: 0.0, tag=0.0))
+        match card(&cam, helix_pose(i64(i)), 900.0, h, flat, Lit { sheen: progress(0ms, 6000ms) * 1.6 - 0.3 }):
+            .Some(c) => items.push(c)
+            .None => pass
+    group_of(items)
+
+fn group_of(items: List[Placed]) -> Child $ Drawing:
+    add(compose(items))

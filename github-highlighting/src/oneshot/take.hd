@@ -1,0 +1,729 @@
+## The whole trailer as one long take through one 3D world.
+##
+## The world: seven GitHub panes on a spiral tower round a vertical axis
+## (rattle at the top, facing the camera's start), a floor under it, the
+## chip on the axis, a glass case round everything (your machine), a
+## frosted box behind the tower (the offscreen document), and the props
+## each beat needs. One camera flies a single path through it; nothing
+## cuts. Times are ms on the trailer's one clock.
+
+use dep.nippo.{
+    Child,
+    Color,
+    Drawing,
+    FilmPreset,
+    Node,
+    Outline,
+    Paint,
+    circle,
+    glow,
+    group,
+    StrokeStyle,
+    add,
+    film_finish,
+    hex,
+    image,
+    linear,
+    ms,
+    node,
+    path,
+    progress,
+    radial,
+    rect,
+    rounded_rect,
+    stroke,
+    text,
+}
+use pkg.sketch.world.{Pane, MONO, SANS, edge, muted, plain, room, steel, token_blue, token_green, token_orange, token_purple, token_red, token_sky, tokens}
+use pkg.sketch.world
+use pkg.sketch.shaders.{FILM, FUSE, WAVE}
+use super.space.{Cam, H, Lit, Placed, Pose, V3, W, card, compose, glint, line, turn, v3}
+
+pub let LENGTH: i64 = 57000
+pub let LOGO: string = "assets/logo/icon-master.png"
+
+# The frosted box: the offscreen document, behind the tower.
+pub let BOX: V3 = V3 { x: 0.0, y: -150.0, z: 2500.0 }
+pub let BOX_HALF: f64 = 420.0
+
+# The glass case round everything: your machine.
+pub let CASE_HALF: f64 = 3000.0
+pub let CASE_TOP: f64 = -2400.0
+
+pub let DARKEN: string = """
+fn kernel(p: vec2<f32>) -> vec4<f32> {
+    let c = source(p);
+    return vec4<f32>(c.rgb * param(0), c.a);
+}
+"""
+
+# ---------------------------------------------------------------- time
+
+## The take's clock in ms.
+fn now_ms() -> f64 $ Drawing:
+    progress(0ms, ms(LENGTH), ease=.Linear) * f64(LENGTH)
+
+## 0 → 1 across [a, b] ms, eased in and out.
+fn win(a: i64, b: i64) -> f64 $ Drawing:
+    progress(ms(a), ms(b), ease=.EaseInOut)
+
+## 0 → 1 across [a, b] ms, eased out (an entrance).
+fn rise(a: i64, b: i64) -> f64 $ Drawing:
+    progress(ms(a), ms(b), ease=.EaseOut)
+
+fn lerp(a: f64, b: f64, t: f64) -> f64:
+    a + (b - a) * t
+
+fn clamp01(x: f64) -> f64:
+    x.max(0.0).min(1.0)
+
+# ---------------------------------------------------------------- the tower
+
+pub let RADIUS: f64 = 1150.0
+pub let PW: f64 = 900.0
+pub let CODE: f64 = 22.0
+pub let FLOOR_Y: f64 = 1700.0
+
+## The angle of pane i round the tower (0: facing the camera's start).
+fn phi(i: i64) -> f64:
+    f64(i) * 0.9
+
+## Where pane i stands: on the spiral, facing outward.
+pub fn pane_pose(i: i64) -> Pose:
+    a := phi(i)
+    Pose { at: v3(RADIUS * a.sin(), -1300.0 + f64(i) * 430.0, -RADIUS * a.cos()), yaw: -a }
+
+## The outward normal of pane i.
+fn out(i: i64) -> V3:
+    a := phi(i)
+    v3(a.sin(), 0.0, -a.cos())
+
+## A point on a card's face: (x, y) in its flat pixels.
+fn on_card(pose: &Pose, w: f64, h: f64, x: f64, y: f64) -> V3:
+    ax := turn(v3(1.0, 0.0, 0.0), pose.yaw, pose.pitch, pose.roll).times(pose.size)
+    ay := turn(v3(0.0, 1.0, 0.0), pose.yaw, pose.pitch, pose.roll).times(pose.size)
+    pose.at.plus(ax.times(x - w / 2.0)).plus(ay.times(y - h / 2.0))
+
+## A camera position on a circle round the axis.
+fn orbit(a: f64, r: f64, y: f64) -> V3:
+    v3(r * a.sin(), y, -r * a.cos())
+
+## In front of pane i, `d` out from it, moved `side` along it and `dy` down.
+fn before(i: i64, d: f64, side: f64 = 0.0, dy: f64 = 0.0) -> V3:
+    p := pane_pose(i)
+    a := phi(i)
+    tangent := v3(a.cos(), 0.0, a.sin())
+    p.at.plus(out(i).times(d)).plus(tangent.times(side)).plus(v3(0.0, dy, 0.0))
+
+# ---------------------------------------------------------------- the camera path
+
+struct Key:
+    at: f64
+    eye: V3
+    target: V3
+    fov: f64 = 0.9
+    focus: f64 = 0.0
+    aperture: f64 = 6.0
+
+fn key(at: i64, eye: V3, target: V3, fov: f64 = 0.9, aperture: f64 = 6.0) -> Key:
+    Key { at: f64(at), eye, target, fov, aperture }
+
+## The one path. Each key is where the camera is at that moment; between
+## keys it moves on a smooth curve through them.
+fn keys() -> List[Key]:
+    chip := v3(0.0, -150.0, 0.0)
+    line0 := chain_line()
+    [
+        key(0, before(0, 1250.0, side=-170.0, dy=-60.0), before(0, 0.0, side=-150.0, dy=-60.0)),
+        key(2400, before(0, 1120.0, side=-150.0, dy=10.0), before(0, 0.0, side=-150.0, dy=10.0)),
+        key(4300, before(0, 2150.0, side=260.0, dy=260.0), pane_pose(0).at.plus(v3(180.0, 260.0, -100.0))),
+        key(6800, before(0, 2250.0, side=420.0, dy=420.0), pane_pose(0).at.plus(v3(320.0, 430.0, -260.0))),
+        key(8600, orbit(0.5, 5800.0, -2600.0), v3(0.0, -300.0, 0.0), fov=0.95),
+        key(11000, orbit(0.3, 5000.0, -1500.0), chip, fov=0.92),
+        key(13200, orbit(0.12, 4300.0, -1100.0), chip),
+        key(15000, line0.plus(out(0).times(1900.0)).plus(v3(-260.0, 380.0, 0.0)), line0.lerp(chip, 0.42), fov=0.85, aperture=3.0),
+        key(19000, line0.plus(out(0).times(1650.0)).plus(v3(-120.0, 300.0, 0.0)), line0.lerp(chip, 0.3), fov=0.85, aperture=3.0),
+        key(20000, orbit(0.25, 4400.0, -1900.0), v3(0.0, -100.0, 0.0)),
+        key(23200, orbit(1.8, 5000.0, -600.0), v3(0.0, 0.0, 0.0)),
+        key(26200, orbit(2.3, 10500.0, -4600.0), v3(0.0, -900.0, 0.0), fov=0.95, aperture=2.0),
+        key(28400, orbit(2.75, 8200.0, -2400.0), v3(0.0, -500.0, 600.0), aperture=3.0),
+        key(31200, orbit(3.14, 5600.0, -700.0), BOX.lerp(chip, 0.35)),
+        key(33200, orbit(3.3, 5000.0, -400.0), BOX.lerp(chip, 0.3)),
+        key(35000, before(4, 2100.0, side=-150.0, dy=40.0), pane_pose(4).at),
+        key(38200, before(4, 1900.0, side=-250.0, dy=60.0), pane_pose(4).at),
+        key(40200, before(5, 2300.0, side=700.0, dy=-200.0), pane_pose(5).at.plus(out(5).times(250.0))),
+        key(45400, before(5, 2050.0, side=520.0, dy=-150.0), pane_pose(5).at.plus(out(5).times(300.0))),
+        key(47600, orbit(5.6, 3300.0, -1500.0), chip.plus(v3(0.0, -750.0, 0.0))),
+        key(51000, orbit(6.0, 3000.0, -1100.0), chip.plus(v3(0.0, -600.0, 0.0))),
+        key(53200, orbit(6.28, 2500.0, -250.0), chip.plus(v3(0.0, 120.0, 0.0)), aperture=8.0),
+        key(57000, orbit(6.36, 2350.0, -230.0), chip.plus(v3(0.0, 120.0, 0.0)), aperture=8.0),
+    ]
+
+## Hermite through the keys, with tangents from the neighbours.
+fn through(t: f64, a: f64, b: f64, c: f64, d: f64, ta: f64, tb: f64, tc: f64, td: f64) -> f64:
+    s := ((t - tb) / (tc - tb)).max(0.0).min(1.0)
+    m1 := (c - a) / (tc - ta).max(1.0) * (tc - tb)
+    m2 := (d - b) / (td - tb).max(1.0) * (tc - tb)
+    s2 := s * s
+    s3 := s2 * s
+    (2.0 * s3 - 3.0 * s2 + 1.0) * b + (s3 - 2.0 * s2 + s) * m1 + (-2.0 * s3 + 3.0 * s2) * c + (s3 - s2) * m2
+
+fn through3(t: f64, a: V3, b: V3, c: V3, d: V3, ta: f64, tb: f64, tc: f64, td: f64) -> V3:
+    v3(through(t, a.x, b.x, c.x, d.x, ta, tb, tc, td), through(t, a.y, b.y, c.y, d.y, ta, tb, tc, td), through(t, a.z, b.z, c.z, d.z, ta, tb, tc, td))
+
+## The camera at time t.
+pub fn camera_at(t: f64) -> Cam:
+    ks := keys()
+    n := ks.len()
+    let mut i = 0
+    while i + 2 < n && ks[i + 1].at <= t:
+        i += 1
+    b := &ks[i]
+    c := &ks[i + 1]
+    a := &ks[if i > 0: i - 1 else: i]
+    d := &ks[if i + 2 < n: i + 2 else: i + 1]
+    ta := if i > 0: a.at else: b.at - (c.at - b.at)
+    td := if i + 2 < n: d.at else: c.at + (c.at - b.at)
+    eye := through3(t, a.eye, b.eye, c.eye, d.eye, ta, b.at, c.at, td)
+    target := through3(t, a.target, b.target, c.target, d.target, ta, b.at, c.at, td)
+    s := ((t - b.at) / (c.at - b.at)).max(0.0).min(1.0)
+    fov := lerp(b.fov, c.fov, s)
+    aperture := lerp(b.aperture, c.aperture, s)
+    focus := target.minus(eye).length()
+    Cam { eye, target, fov, focus, aperture }
+
+# ---------------------------------------------------------------- the props' places
+
+## The line the prism works on: pane 0's `const CHAIN: usize = 0;`, its
+## middle, in the world.
+fn chain_line() -> V3:
+    p := world.rattle()
+    h := world.pane_height(&p, CODE)
+    on_card(&pane_pose(0), PW, h, PW * 0.36, world.line_y(0.0, CODE, 8) + CODE * 0.7)
+
+## Where the chip is: dropping in, at the axis, into the box and back.
+fn chip_at() -> V3 $ Drawing:
+    down := rise(8800, 10400)
+    home := v3(0.0, -150.0, 0.0)
+    start := v3(0.0, -4200.0, 0.0)
+    into := win(28600, 30600)
+    back := win(45600, 47400)
+    p := start.lerp(home, down)
+    p.lerp(BOX, into * (1.0 - back))
+
+# ---------------------------------------------------------------- flats
+
+## Pane i's flat drawing, gray, colored, or crossing at a wave line
+## `wave` (flat y; below -9000: none).
+fn pane_flat(p: Pane, lit: f64, wave: f64, shine: f64) -> Node $ Drawing:
+    if wave > -9000.0:
+        gray := node(fn(): _ := world.pane(p, 0.0, 0.0, PW, size=CODE, lit=0.0, tag=0.0))
+        col := node(fn(): _ := world.pane(p, 0.0, 0.0, PW, size=CODE, lit=1.0, tag=0.0, shine=shine))
+        Node::shader(WAVE, [gray, col], params=[wave, 40.0])
+    else:
+        node(fn(): _ := world.pane(p, 0.0, 0.0, PW, size=CODE, lit=lit, tag=0.0, shine=shine))
+
+fn floor_flat(lit: f64) -> Node $ Drawing:
+    node(fn():
+        _ := path(rounded_rect(0.0, 0.0, 2400.0, 2400.0), radial(1200.0, 1200.0, 1200.0, [hex("#18202d"), hex("#0b0f16"), hex("#06070a").fade(0.0)]))
+        for i in 0..49:
+            o := f64(i) * 50.0
+            _ := rect(o, 0.0, 1.5, 2400.0, Color::white().fade(0.035))
+            _ := rect(0.0, o, 2400.0, 1.5, Color::white().fade(0.035))
+        if lit > 0.0:
+            for (i, c) in tokens().enumerate():
+                a := f64(i) / 6.0 * 6.2831853
+                cx := 1200.0 + a.sin() * 420.0
+                cy := 1200.0 - a.cos() * 420.0
+                _ := path(rounded_rect(cx - 520.0, cy - 520.0, 1040.0, 1040.0), radial(cx, cy, 520.0, [c.fade(0.22 * lit), c.fade(0.0)]))
+    )
+
+fn logo_flat(fuse: f64) -> Node $ Drawing:
+    node(fn(): _ := image(LOGO, width=1254.0).shade(FUSE, params=[627.0, 627.0, fuse]))
+
+## The chip's dark body, for its extrusion.
+fn logo_body() -> Node $ Drawing:
+    node(fn(): _ := image(LOGO, width=1254.0).shade(DARKEN, params=[0.16]))
+
+
+## The chip's light, thrown on the haze behind it: a soft ring of the
+## token colors, turning slowly.
+fn halo_flat(amount: f64, t: f64) -> Node $ Drawing:
+    node(fn():
+        _ := path(rounded_rect(0.0, 0.0, 1600.0, 1600.0), radial(800.0, 800.0, 800.0, [Color::white().fade(0.10 * amount), Color::white().fade(0.03 * amount), Color::white().fade(0.0)]))
+        for (i, c) in tokens().enumerate():
+            a := f64(i) / 6.0 * 6.2831853 + t * 0.00015
+            cx := 800.0 + a.sin() * 330.0
+            cy := 800.0 - a.cos() * 330.0
+            _ := path(rounded_rect(cx - 420.0, cy - 420.0, 840.0, 840.0), radial(cx, cy, 420.0, [c.fade(0.16 * amount), c.fade(0.05 * amount), c.fade(0.0)]))
+    )
+
+fn tag_flat(ext: string) -> Node $ Drawing:
+    w := f64(ext.chars().count()) * 17.0 + 40.0
+    node(fn(): _ := world.ext_tag(ext, w - 3.0, 3.0))
+
+fn tag_width(ext: string) -> f64:
+    f64(ext.chars().count()) * 17.0 + 40.0
+
+## A phone with a chat: your message with the link; `opened` shows the
+## gray page it opens, `reaction` the 😐.
+fn phone_flat(opened: f64, reaction: f64) -> Node $ Drawing:
+    w := 420.0
+    h := 860.0
+    node(fn():
+        _ := path(rounded_rect(0.0, 0.0, w, h, radius=58.0), linear(0.0, 0.0, w, h, [hex("#3a404a"), hex("#14171c")]))
+        _ := rect(10.0, 10.0, w - 20.0, h - 20.0, hex("#0b0e13"), radius=50.0)
+        _ := rect(w * 0.36, 22.0, w * 0.28, 22.0, Color::black(), radius=11.0)
+        bx := 36.0
+        by := 120.0
+        _ := path(rounded_rect(bx, by, w - 72.0, 150.0, radius=26.0), linear(bx, by, bx, by + 150.0, [hex("#2f81f7"), hex("#1f6feb")]))
+        _ := text("github.com/", size=24.0, weight=700.0, font=MONO, color=Color::white()).translate(bx + 22.0, by + 24.0)
+        _ := text("anthropics/rattle", size=24.0, weight=700.0, font=MONO, color=Color::white()).translate(bx + 22.0, by + 58.0)
+        _ := text("look what I built", size=24.0, font=SANS, color=Color::white().fade(0.85)).translate(bx + 22.0, by + 100.0)
+        if opened > 0.0:
+            _ := rect(24.0, 300.0, w - 48.0, h - 340.0, hex("#0d1117").fade(opened), radius=18.0)
+            _ := rect(24.0, 300.0, w - 48.0, 46.0, hex("#161b22").fade(opened), radius=18.0)
+            _ := text("anthropics / rattle", size=22.0, weight=600.0, font=SANS, color=hex("#e6edf3").fade(opened)).translate(44.0, 310.0)
+            for i in 0..9:
+                lw := (w - 110.0) * (0.35 + 0.6 * ((f64(i) * 0.37) % 1.0))
+                _ := rect(50.0, 372.0 + f64(i) * 34.0, lw, 14.0, plain().fade(0.55 * opened), radius=7.0)
+        if reaction > 0.0:
+            r := 34.0 * reaction
+            fx := w - 70.0
+            fy := 252.0
+            _ := circle(fx, fy, r + 4.0, hex("#0b0e13"))
+            _ := circle(fx, fy, r, hex("#f7c843"))
+            _ := circle(fx - r * 0.35, fy - r * 0.2, r * 0.12, hex("#3b2a12"))
+            _ := circle(fx + r * 0.35, fy - r * 0.2, r * 0.12, hex("#3b2a12"))
+            _ := rect(fx - r * 0.4, fy + r * 0.3, r * 0.8, r * 0.12, hex("#3b2a12"), radius=r * 0.06)
+    )
+
+fn link_flat() -> Node $ Drawing:
+    node(fn():
+        _ := path(rounded_rect(0.0, 0.0, 440.0, 72.0, radius=16.0), linear(0.0, 0.0, 0.0, 72.0, [hex("#e6edf3").fade(0.28), hex("#e6edf3").fade(0.12)]))
+        _ := stroke(rounded_rect(1.0, 1.0, 438.0, 70.0, radius=16.0), StrokeStyle::new(1.5), .Solid(Color::white().fade(0.55)))
+        _ := text("github.com/anthropics/rattle", size=24.0, weight=600.0, font=MONO, color=Color::white()).translate(16.0, 21.0)
+    )
+
+fn glass_flat(w: f64, h: f64, tint: Color, a: f64) -> Node $ Drawing:
+    node(fn():
+        _ := path(rounded_rect(0.0, 0.0, w, h, radius=24.0), linear(0.0, 0.0, w, h, [tint.fade(a * 1.6), tint.fade(a * 0.5)]))
+        _ := stroke(rounded_rect(1.5, 1.5, w - 3.0, h - 3.0, radius=24.0), StrokeStyle::new(3.0), .Solid(Color::white().fade(0.35)))
+    )
+
+fn iris_flat(close: f64) -> Node $ Drawing:
+    node(fn():
+        _ := circle(300.0, 300.0, 300.0, hex("#1b1f26").fade(0.0))
+        for i in 0..8:
+            a := f64(i) / 8.0 * 6.2831853 + close * 0.8
+            r := lerp(260.0, 10.0, close)
+            bx := 300.0 + a.cos() * r
+            by := 300.0 + a.sin() * r
+            o := Outline {}.move_to(bx, by).line_to(bx + (a + 1.75).cos() * 300.0, by + (a + 1.75).sin() * 300.0).line_to(300.0 + (a + 0.9).cos() * 300.0, 300.0 + (a + 0.9).sin() * 300.0).close()
+            _ := path(o, linear(0.0, 0.0, 600.0, 600.0, [hex("#5b6370"), hex("#2a2f37")]))
+        _ := stroke(rounded_rect(4.0, 4.0, 592.0, 592.0, radius=296.0), StrokeStyle::new(8.0), .Solid(steel()))
+    )
+
+## One row of code for the drum.
+fn row_flat(src: string) -> Node $ Drawing:
+    p := Pane { ...world.rattle(), source: src }
+    node(fn():
+        _ := rect(0.0, 0.0, PW, 46.0, hex("#0d1117"))
+        _ := world.code_lines(p, CODE, PW - 40.0, 1.0, shine=0.2).translate(20.0, 8.0)
+    )
+
+## The strip of color film, scrolled by `s`.
+fn film_strip_flat(s: f64) -> Node $ Drawing:
+    node(fn():
+        _ := rect(0.0, 0.0, 80.0, 1100.0, hex("#11151c"), radius=10.0)
+        for i in 0..20:
+            fy := (f64(i) * 62.0 + s) % 1100.0
+            c := tokens()[i % 6]
+            _ := rect(12.0, fy, 56.0, 46.0, c.fade(0.8), radius=5.0)
+    )
+
+## The diff page: GitHub's rows with their red and green backgrounds and
+## plain text; `marked` lights row 3 for the line link.
+fn diff_page_flat(p: Pane, marked: f64) -> Node $ Drawing:
+    node(fn():
+        _ := world.pane(p, 0.0, 0.0, PW, size=CODE, lit=0.0, tag=0.0)
+        for i in 0..world.line_count(&p):
+            m := diff_mark(i)
+            if m != 0:
+                _ := rect(2.0, world.line_y(0.0, CODE, i) - 5.0, PW - 4.0, CODE * 1.5, (if m > 0: hex("#2ea043") else: hex("#f85149")).fade(0.2))
+        if marked > 0.0:
+            _ := rect(2.0, world.line_y(0.0, CODE, 3) - 5.0, PW - 4.0, CODE * 1.5, hex("#bb8009").fade(0.3 * marked))
+    )
+
+## The highlight layer alone: only the token colors, on nothing.
+fn diff_film_flat(p: Pane, sheen: f64) -> Node $ Drawing:
+    node(fn():
+        _ := world.code_lines(p, CODE, PW - CODE * 2.4 - 36.0, 1.0, shine=0.5).translate(CODE * 2.4 + 12.0, world.HEADER + 28.0).shade(FILM, params=[sheen, 1.0])
+    )
+
+fn diff_mark(i: i64) -> i64:
+    match i:
+        2 => -1
+        3 => 1
+        6 => 1
+        7 => 1
+        _ => 0
+
+pub let DIFF: string = """fn worker(io: std.Io, base: u64) std.Io.Cancelable!u64 {
+    try io.yield();
+    try io.checkCancel();
+    return base * 3;
+}
+
+pub fn main() !void {
+    const fb = std.Io.FiberBackend.init();"""
+
+fn pill_flat(words: string, w: f64, c: Color) -> Node $ Drawing:
+    node(fn():
+        _ := rect(0.0, 0.0, w, 64.0, hex("#161b22"), radius=32.0)
+        _ := stroke(rounded_rect(1.0, 1.0, w - 2.0, 62.0, radius=31.0), StrokeStyle::new(1.5), .Solid(edge()))
+        _ := text(words, size=26.0, font=MONO, color=c).translate(26.0, 16.0)
+    )
+
+fn popup_flat(on: bool) -> Node $ Drawing:
+    node(fn():
+        _ := rect(0.0, 0.0, 420.0, 130.0, hex("#161b22"), radius=20.0)
+        _ := stroke(rounded_rect(1.0, 1.0, 418.0, 128.0, radius=20.0), StrokeStyle::new(1.5), .Solid(edge()))
+        _ := text("Highlighting", size=30.0, weight=700.0, font=SANS, color=Color::white()).translate(28.0, 44.0)
+        _ := rect(300.0, 42.0, 88.0, 48.0, if on: token_green() else: steel(), radius=24.0)
+        _ := circle(if on: 364.0 else: 324.0, 66.0, 19.0, Color::white())
+    )
+
+fn plain_box_flat(words: string, shown: f64) -> Node $ Drawing:
+    node(fn():
+        _ := rect(0.0, 0.0, PW, 96.0, hex("#0d1117"), radius=14.0)
+        _ := stroke(rounded_rect(1.0, 1.0, PW - 2.0, 94.0, radius=14.0), StrokeStyle::new(1.5), .Solid(edge()))
+        _ := text(words, size=30.0, font=MONO, color=plain().fade(shown)).translate(24.0, 30.0)
+    )
+
+## A slab of the chip: 0 neural net, 1 WebGPU, 2 offscreen document, 3 CSS
+## highlights.
+fn slab_flat(kind: i64, t: f64) -> Node $ Drawing:
+    s := 700.0
+    node(fn():
+        match kind:
+            0 =>
+                _ := rect(0.0, 0.0, s, s, hex("#10131a"), radius=50.0)
+                for i in 0..6:
+                    for j in 0..6:
+                        nx := 80.0 + f64(i) * 108.0
+                        ny := 80.0 + f64(j) * 108.0
+                        if i < 5:
+                            _ := stroke(Outline {}.move_to(nx, ny).line_to(nx + 108.0, 80.0 + f64((j + i * 2) % 6) * 108.0), StrokeStyle::new(4.0), .Solid(token_purple().fade(0.55)))
+                        _ := circle(nx, ny, 13.0, token_purple().mix(Color::white(), 0.35))
+            1 =>
+                _ := rect(0.0, 0.0, s, s, hex("#0c1a12"), radius=50.0)
+                for i in 0..12:
+                    yy := 50.0 + f64(i) * 52.0
+                    _ := stroke(Outline {}.move_to(40.0, yy).line_to(260.0, yy).line_to(320.0, yy + 26.0).line_to(660.0, yy + 26.0), StrokeStyle::new(5.0), .Solid(token_green().fade(0.6)))
+                    _ := circle(40.0 + (t * 0.35 + f64(i) * 97.0) % 620.0, yy + 13.0, 8.0, Color::white())
+            2 =>
+                _ := rect(0.0, 0.0, s, s, Color::white().fade(0.13), radius=50.0)
+                _ := rect(40.0, 40.0, s - 80.0, s - 80.0, Color::white().fade(0.06), radius=34.0)
+            _ =>
+                _ := rect(0.0, 0.0, s, s, token_sky().fade(0.45), radius=50.0).shade(FILM, params=[t * 0.0003, 1.0])
+        _ := stroke(rounded_rect(2.0, 2.0, s - 4.0, s - 4.0, radius=50.0), StrokeStyle::new(4.0), .Solid(Color::white().fade(0.4)))
+        names := ["neural net", "WebGPU", "offscreen document", "CSS highlights"]
+        _ := rect(30.0, s - 130.0, s - 60.0, 100.0, Color::black().fade(0.55), radius=24.0)
+        _ := text(names[usize(kind)], size=60.0, weight=800.0, font=SANS, color=Color::white(), max_width=s - 100.0, max_lines=1).translate(60.0, s - 118.0)
+    )
+
+# ---------------------------------------------------------------- the frame
+
+fn push(items: &mut List[Placed], p: Placed?) -> void:
+    match p:
+        .Some(x) => items.push(x)
+        .None => pass
+
+## A ring of light round the axis at height y.
+fn ring(cam: &Cam, y: f64, r: f64, amount: f64) -> List[Placed]:
+    let mut out_: List[Placed] = []
+    # the ring as 24 arcs, so each sorts with what it passes
+    for k in 0..24:
+        a0 := f64(k) / 24.0 * 6.2831853
+        let mut pts: List[V3] = []
+        for j in 0..5:
+            a := a0 + f64(j) / 4.0 * (6.2831853 / 24.0)
+            pts.push(v3(r * a.sin(), y, -r * a.cos()))
+        push(&mut out_, line(cam, pts, 14.0, .Solid(Color::white().fade(0.9 * amount)), bloom=1.6))
+    out_
+
+## A straight run of glowing line between two points.
+fn seg(cam: &Cam, a: V3, b: V3, width: f64, c: Color, bloom: f64 = 1.0) -> Placed?:
+    line(cam, [a, a.lerp(b, 0.25), a.lerp(b, 0.5), a.lerp(b, 0.75), b], width, .Solid(c), bloom=bloom)
+
+## The twelve edges of a box from lo to hi, drawn to share `drawn`.
+fn box_edges(cam: &Cam, lo: V3, hi: V3, c: Color, width: f64, drawn: f64) -> List[Placed]:
+    corner := fn(i: i64) -> V3: v3(if i % 2 == 0: lo.x else: hi.x, if (i / 2) % 2 == 0: lo.y else: hi.y, if i / 4 == 0: lo.z else: hi.z)
+    pairs := [(0, 1), (2, 3), (4, 5), (6, 7), (0, 2), (1, 3), (4, 6), (5, 7), (0, 4), (1, 5), (2, 6), (3, 7)]
+    let mut out_: List[Placed] = []
+    for (a, b) in pairs:
+        pa := corner(a)
+        pb := corner(b)
+        push(&mut out_, seg(cam, pa, pa.lerp(pb, drawn), width, c, bloom=0.8))
+    out_
+
+## A point along the fiber from a to b, bowed upward.
+fn fiber_point(a: V3, b: V3, s: f64) -> V3:
+    mid := a.lerp(b, 0.5).plus(v3(0.0, -700.0, 0.0))
+    u := 1.0 - s
+    a.times(u * u).plus(mid.times(2.0 * u * s)).plus(b.times(s * s))
+
+pub fn frame() -> Child $ Drawing:
+    t := now_ms()
+    cam := camera_at(t)
+    let mut items: List[Placed] = []
+
+    # -------- the floor, lit once the code is
+    lit_room := win(19800, 22800)
+    push(&mut items, card(&cam, Pose { at: v3(0.0, FLOOR_Y, 0.0), pitch: 1.5707963, size: 3.4 }, 2400.0, 2400.0, floor_flat(lit_room), Lit { shade: 1.0 }, bias=1000000.0, sharp=true))
+
+    # -------- the tower's panes
+    wave_y := lerp(-2100.0, 2000.0, win(19800, 22800))
+    waving := t > 19800.0 && t < 22900.0
+    panes := world.wall()
+    for (i, p) in panes.enumerate():
+        ii := i64(i)
+        pose := pane_pose(ii)
+        pp := if ii == 5 && t > 38800.0: Pane { ...*p, source: DIFF, file: "pull/128 · files" } else: *p
+        h := world.pane_height(&pp, CODE)
+        top := pose.at.y - h / 2.0
+        appear := if ii == 0: rise(300, 1500) else: rise(7300, 8800)
+        if appear <= 0.0:
+            continue
+        lit := if t >= 22900.0: 1.0 else: 0.0
+        flat := if ii == 5 && t > 38800.0:
+            diff_page_flat(pp, rise(43000, 43400))
+        else if ii == 0 && t < 2400.0:
+            typed := Pane { ...pp, source: "" }
+            pane_flat(typed, 0.0, -10000.0, 0.0)
+        else if ii == 0 && t < 4300.0:
+            k := usize((win(2400, 4200) * f64(world.line_count(&pp))).ceil().max(1.0))
+            lines := [for l in pp.source.split("\n") => l]
+            pane_flat(Pane { ...pp, source: lines.take(k).join("\n") }, 0.0, -10000.0, 0.0)
+        else if waving:
+            pane_flat(pp, 0.0, wave_y - top, 1.0)
+        else:
+            pane_flat(pp, lit, -10000.0, if lit > 0.0: 0.5 else: 0.0)
+        # pane 4 peels into the drum; pane 5 splits into its layers
+        alpha := appear * (if ii == 4: 1.0 - win(34800, 35600) * (1.0 - win(38400, 39200)) else: 1.0)
+        sheen := (t % 9000.0) / 9000.0 * 1.8 - 0.4
+        push(&mut items, card(&cam, pose, PW, h, flat, Lit { sheen, alpha }))
+        # the extension tag, clipped on, then falling to the floor
+        if t < 13500.0:
+            ext := pp.ext
+            tw := tag_width(ext)
+            drop := win(11000 + i64(i) * 90, 12600 + i64(i) * 90)
+            corner := on_card(&pose, PW, h, PW - tw / 2.0 - 20.0, -6.0)
+            fall_y := lerp(corner.y, FLOOR_Y - 30.0, drop * drop)
+            spot := v3(corner.x, fall_y, corner.z).plus(out(ii).times(30.0 + drop * 200.0))
+            tag_pose := Pose { at: spot, yaw: pose.yaw + drop * 2.2, pitch: drop * 1.4, roll: drop * 0.9 }
+            push(&mut items, card(&cam, tag_pose, tw, 46.0, tag_flat(ext), Lit { alpha: appear }))
+
+    # -------- the phone and the link (hook)
+    phone_at := before(0, 1050.0, side=380.0, dy=520.0)
+    phone_in := rise(5000, 5800) * (1.0 - win(7400, 8300))
+    if phone_in > 0.0:
+        push(&mut items, card(&cam, Pose { at: phone_at, yaw: -0.22, pitch: -0.05, roll: 0.03, size: 0.62 }, 420.0, 860.0, phone_flat(rise(6300, 6800), rise(6800, 7200)), Lit { alpha: phone_in, sheen: win(5000, 7400) * 1.4 - 0.2 }))
+    fly := win(4300, 6000)
+    if fly > 0.0 && fly < 1.0:
+        from := on_card(&pane_pose(0), PW, 380.0, PW * 0.4, 30.0).plus(out(0).times(40.0))
+        to := phone_at.plus(v3(0.0, -150.0, -20.0))
+        pos := from.lerp(to, fly).plus(v3(0.0, -380.0 * 4.0 * fly * (1.0 - fly), -200.0 * 4.0 * fly * (1.0 - fly)))
+        push(&mut items, card(&cam, Pose { at: pos, yaw: -0.3 * fly, roll: 0.25 * (1.0 - fly) - 0.1, size: lerp(1.0, 0.5, fly) }, 440.0, 72.0, link_flat(), Lit { shade: 1.1 }))
+
+    # -------- the chip, extruded, its border lit by the fuse
+    chip := chip_at()
+    chip_in := rise(8800, 9600)
+    if chip_in > 0.0:
+        fuse := if t < 10600.0: 0.0 else: (if t < 11800.0: win(10600, 11800) else: 1.0)
+        dark := win(33200, 33800) * (1.0 - win(38400, 39000))
+        fuse_now := if dark > 0.5: 0.0 else: (if t > 23800.0 && t < 24900.0: win(23800, 24900) else: fuse)
+        to_cam := cam.eye.minus(chip)
+        face := to_cam.x.atan2(-to_cam.z) * -0.85
+        size := 760.0 / 1254.0
+        n := turn(v3(0.0, 0.0, -1.0), face, 0.0, 0.0)
+        for k in 0..9:
+            push(&mut items, card(&cam, Pose { at: chip.plus(n.times(-f64(k + 1) * 9.0)), yaw: face, size }, 1254.0, 1254.0, logo_body(), Lit { shade: 1.0, alpha: chip_in }))
+        push(&mut items, card(&cam, Pose { at: chip, yaw: face, size }, 1254.0, 1254.0, logo_flat(fuse_now), Lit { shade: 1.0, sheen: win(50800, 52600) * 1.5 - 0.25, alpha: chip_in }, bias=-1.0))
+        # its light on the room
+        glow_amount := chip_in * (0.35 + 0.65 * fuse_now) * (1.0 - dark * 0.9)
+        push(&mut items, card(&cam, Pose { at: chip.plus(n.times(-160.0)), yaw: face, size: 1.0 }, 1600.0, 1600.0, halo_flat(glow_amount, t), Lit { shade: 1.0, alpha: chip_in }, sharp=true))
+
+    # -------- the prism: glyphs into the chip, the spectrum back out
+    line0 := chain_line()
+    rattle_h := world.pane_height(&world.rattle(), CODE)
+    stream := win(15800, 17400)
+    if stream > 0.0 && stream < 1.0:
+        for i in 0..23:
+            gx := PW * 0.12 + f64(i) * CODE * 0.6
+            g := on_card(&pane_pose(0), PW, rattle_h, CODE * 2.4 + 12.0 + gx, world.line_y(0.0, CODE, 8) + CODE * 0.6)
+            s := clamp01(stream * 1.6 - f64(i) / 23.0 * 0.6)
+            push(&mut items, glint(&cam, g.lerp(chip, s * s), 6.0, Color::white().fade(1.0 - s * 0.5), strength=1.2))
+    fan := win(17400, 18600)
+    if fan > 0.0 && t < 20000.0:
+        fade := 1.0 - win(18600, 19800)
+        for (i, c) in tokens().enumerate():
+            a := f64(i) / 5.0
+            end := on_card(&pane_pose(0), PW, rattle_h, CODE * 2.4 + 20.0 + a * 23.0 * CODE * 0.6, world.line_y(0.0, CODE, 8) + CODE * 0.6)
+            push(&mut items, seg(&cam, chip, chip.lerp(end, fan), 9.0, c.fade(fade), bloom=1.6))
+    if t > 18000.0 && t < 23000.0:
+        # the line, colored, lifted a hair off the gray pane until the wave lands
+        lp := Pane { ...world.rattle(), source: "const CHAIN: usize = 0;", first: 12 }
+        lflat := node(fn(): _ := world.code_lines(lp, CODE, 600.0, 1.0, shine=1.0))
+        at := on_card(&pane_pose(0), PW, rattle_h, CODE * 2.4 + 12.0 + 300.0, world.line_y(0.0, CODE, 8) + CODE * 0.75).plus(out(0).times(3.0))
+        push(&mut items, card(&cam, Pose { at, yaw: pane_pose(0).yaw }, 600.0, CODE * 1.5, lflat, Lit { shade: 1.0, alpha: rise(18000, 18800) }, bias=-2.0))
+
+    # -------- the ring of light (hero)
+    if waving:
+        for r in ring(&cam, wave_y, RADIUS + 220.0, (win(19800, 20300) * (1.0 - win(22300, 22900)))):
+            items.push(r)
+
+    # -------- the case: your machine, the thread and the shutter
+    case_in := win(24200, 25800) * (1.0 - win(29000, 30400))
+    if case_in > 0.0:
+        lo := v3(-CASE_HALF, CASE_TOP, -CASE_HALF)
+        hi := v3(CASE_HALF, FLOOR_Y, CASE_HALF)
+        for e in box_edges(&cam, lo, hi, Color::white().fade(0.55 * case_in), 10.0, case_in):
+            items.push(e)
+        thread := win(25600, 26800)
+        cut := rise(26800, 27200)
+        cloud_y := CASE_TOP - 1500.0
+        for k in 0..36:
+            fk := f64(k)
+            push(&mut items, glint(&cam, v3(((fk * 97.3) % 900.0) - 450.0, cloud_y + ((fk * 53.1) % 300.0) - 150.0, ((fk * 41.7) % 700.0) - 350.0), 60.0 + (fk % 4.0) * 30.0, steel().fade(0.16 * case_in), strength=0.6))
+        if thread > 0.0:
+            head := lerp(chip.y, cloud_y + 200.0, thread)
+            stop := if cut > 0.0: CASE_TOP else: head
+            push(&mut items, seg(&cam, chip, v3(0.0, stop, 0.0), 12.0, Color::white().fade(case_in), bloom=1.8))
+            if cut > 0.0:
+                gone := win(26900, 27900)
+                push(&mut items, seg(&cam, v3(0.0, lerp(CASE_TOP, cloud_y + 200.0, gone), 0.0), v3(0.0, cloud_y + 200.0, 0.0), 12.0, Color::white().fade(case_in * (1.0 - gone)), bloom=1.8))
+            push(&mut items, card(&cam, Pose { at: v3(0.0, CASE_TOP, 0.0), pitch: 1.5707963, size: 1.3 }, 600.0, 600.0, iris_flat(cut), Lit { shade: 1.0, alpha: case_in * rise(26200, 26700) }))
+
+    # -------- the offscreen box, the fibers and the pulse
+    box_in := rise(27600, 29200) * (1.0 - win(46400, 47600))
+    if box_in > 0.0:
+        lo := BOX.minus(v3(BOX_HALF, BOX_HALF, BOX_HALF))
+        hi := BOX.plus(v3(BOX_HALF, BOX_HALF, BOX_HALF))
+        for e in box_edges(&cam, lo, hi, Color::white().fade(0.6 * box_in), 6.0, 1.0):
+            items.push(e)
+        # frosted faces: front and back
+        push(&mut items, card(&cam, Pose { at: BOX.plus(v3(0.0, 0.0, -BOX_HALF)), size: 1.0 }, BOX_HALF * 2.0, BOX_HALF * 2.0, glass_flat(BOX_HALF * 2.0, BOX_HALF * 2.0, Color::white(), 0.05), Lit { shade: 1.0, alpha: box_in, blur: 2.0, sheen: win(29000, 33000) * 1.4 - 0.2 }))
+        push(&mut items, card(&cam, Pose { at: BOX.plus(v3(0.0, 0.0, BOX_HALF)), size: 1.0 }, BOX_HALF * 2.0, BOX_HALF * 2.0, glass_flat(BOX_HALF * 2.0, BOX_HALF * 2.0, Color::white(), 0.04), Lit { shade: 1.0, alpha: box_in }))
+        fibers := win(30600, 31800) * (1.0 - win(44800, 46000))
+        pulse := win(32000, 33000)
+        if fibers > 0.0:
+            for ti in [0, 4, 5]:
+                end := pane_pose(ti).at.plus(out(ti).times(-20.0))
+                let mut pts: List[V3] = []
+                for k in 0..17:
+                    pts.push(fiber_point(chip, end, f64(k) / 16.0 * fibers))
+                push(&mut items, line(&cam, pts, 9.0, .Solid(steel().fade(0.85)), bloom=0.3))
+                if pulse > 0.0 && pulse < 1.0:
+                    push(&mut items, glint(&cam, fiber_point(chip, end, pulse), 26.0, Color::white(), strength=2.0))
+
+    # -------- the drum (cache), where pane 4 stood
+    drum := win(34800, 35600) * (1.0 - win(38400, 39200))
+    if drum > 0.0:
+        pose4 := pane_pose(4)
+        rows := [for l in [world.vx().source, world.goose().source, world.blood().source].join("\n").split("\n") => l]
+        spin := t * 0.0011
+        r := 300.0
+        for k in 0..16:
+            th := f64(k) / 16.0 * 6.2831853 + spin
+            pos := pose4.at.plus(turn(v3(0.0, r * th.sin(), -r * th.cos()), pose4.yaw, 0.0, 0.0))
+            src := rows[usize(k) % rows.len()]
+            facing := th.cos()
+            push(&mut items, card(&cam, Pose { at: pos, yaw: pose4.yaw, pitch: th }, PW, 46.0, row_flat(src), Lit { shade: 0.35 + 0.65 * facing.max(0.0), alpha: drum }))
+        side := pose4.at.plus(turn(v3(PW / 2.0 + 120.0, 0.0, 0.0), pose4.yaw, 0.0, 0.0))
+        push(&mut items, card(&cam, Pose { at: side, yaw: pose4.yaw, size: 0.8 }, 80.0, 1100.0, film_strip_flat(t * 0.18), Lit { shade: 1.0, alpha: drum * rise(36000, 36600) }))
+
+    # -------- the exploded diff (untouched), at pane 5
+    if t > 38800.0 && t < 47000.0:
+        pose5 := pane_pose(5)
+        dp := Pane { ...world.gig(), source: DIFF }
+        dh := world.pane_height(&dp, CODE)
+        apart := win(40200, 41800) * (1.0 - win(42200, 43000))
+        off := rise(45000, 45420) * (1.0 - rise(45700, 46120))
+        film_pose := Pose { ...pose5, at: pose5.at.plus(out(5).times(14.0 + apart * 420.0)) }
+        push(&mut items, card(&cam, film_pose, PW, dh, diff_film_flat(dp, t * 0.0004), Lit { shade: 1.0, alpha: (1.0 - off) * rise(38800, 39400) }))
+        # copy: the line lifts out as plain text into a plain box
+        lift := win(43300, 44200)
+        boxed := rise(43000, 43400) * (1.0 - win(46200, 47000))
+        box_at := pose5.at.plus(out(5).times(700.0)).plus(v3(0.0, 420.0, 0.0))
+        if boxed > 0.0:
+            push(&mut items, card(&cam, Pose { ...pose5, at: box_at }, PW, 96.0, plain_box_flat("    try io.yield();", rise(44000, 44300)), Lit { shade: 1.0, alpha: boxed }))
+        if lift > 0.0 && lift < 1.0:
+            from := on_card(&pose5, PW, dh, CODE * 2.4 + 200.0, world.line_y(0.0, CODE, 1) + CODE * 0.6)
+            pos := from.lerp(box_at, lift).plus(v3(0.0, -200.0 * 4.0 * lift * (1.0 - lift), 0.0))
+            lt := node(fn(): _ := text("    try io.yield();", size=CODE, font=MONO, color=plain()))
+            push(&mut items, card(&cam, Pose { ...pose5, at: pos }, 380.0, CODE * 1.5, lt, Lit { shade: 1.2 }))
+        # the line link
+        link := rise(44400, 44800) * (1.0 - win(46200, 47000))
+        if link > 0.0:
+            push(&mut items, card(&cam, Pose { ...pose5, at: on_card(&pose5, PW, dh, 330.0, -60.0).plus(out(5).times(80.0)) }, 620.0, 64.0, pill_flat("…/scope_cancellation.gig#L7", 620.0, hex("#e6edf3")), Lit { shade: 1.0, alpha: link }))
+        # the popup and its toggle
+        pop := rise(44900, 45200) * (1.0 - win(46200, 47000))
+        if pop > 0.0:
+            on := !(t > 45210.0 && t < 45700.0)
+            push(&mut items, card(&cam, Pose { ...pose5, at: on_card(&pose5, PW, dh, PW - 150.0, -170.0).plus(out(5).times(260.0)) }, 420.0, 130.0, popup_flat(on), Lit { shade: 1.0, alpha: pop }))
+
+    # -------- the stack: the chip's four layers
+    if t > 47600.0 && t < 51600.0:
+        merge := win(50600, 51500)
+        starts := [47800, 48700, 49600, 50300]
+        for k in 0..4:
+            a := rise(starts[usize(k)], starts[usize(k)] + 600) * (1.0 - merge)
+            if a > 0.0:
+                at := chip.plus(v3(0.0, -520.0 - f64(k) * 380.0, 0.0)).lerp(chip, 1.0 - a)
+                to_cam := cam.eye.minus(at)
+                push(&mut items, card(&cam, Pose { at, yaw: -to_cam.x.atan2(-to_cam.z), pitch: 0.75, size: 0.9 }, 700.0, 700.0, slab_flat(i64(k), t), Lit { shade: 1.0, alpha: a, sheen: a * 1.2 - 0.2 }))
+
+    shown := add(compose(items))
+
+    # -------- screen-space words and the cursor
+    overlay(t)
+    shown.look(film_finish(FilmPreset.CleanCinematic, 7))
+
+## Words that sit on the glass of the lens, not in the world.
+fn overlay(t: f64) -> void $ Drawing:
+    # the cursor, first and last
+    if t < 500.0 || t > 56100.0:
+        blink := if (t / 260.0).floor() % 2.0 == 0.0: 1.0 else: 0.0
+        _ := rect(W / 2.0 - 3.0, H / 2.0 - 30.0, 6.0, 60.0, Color::white().fade(0.9 * blink))
+    # the opening's black, lifting
+    _ := rect(0.0, 0.0, W, H, room().fade(1.0 - rise(200, 1200)))
+    # the end's black, for the loop
+    _ := rect(0.0, 0.0, W, H, room().fade(win(55000, 56100)))
+    impact("NEVER leaves", 1300.0, 84.0, rise(27000, 27300) * (1.0 - rise(28100, 28400)))
+    impact("untouched", 1350.0, 84.0, rise(43800, 44100) * (1.0 - rise(44700, 45000)))
+    impact("420 ms", 1350.0, 84.0, rise(45100, 45300) * (1.0 - rise(46000, 46300)))
+    # the end card's words
+    name := rise(52000, 53000) * (1.0 - win(55000, 55800))
+    if name > 0.0:
+        _ := text("Universal GitHub", size=86.0, weight=800.0, font=SANS, color=Color::white().fade(name)).translate(110.0, 1180.0)
+        _ := text("Highlighting", size=86.0, weight=800.0, font=SANS, color=Color::white().fade(name)).translate(110.0, 1278.0)
+        link := rise(53400, 54000) * (1.0 - win(55000, 55800))
+        _ := text("github.com/HerringtonDarkholme/", size=30.0, font=MONO, color=token_sky().fade(link)).translate(110.0, 1400.0)
+        _ := text("github-gpu-highlighting", size=30.0, font=MONO, color=token_sky().fade(link)).translate(110.0, 1440.0)
+        _ := text("Powered by gpu-lexer, by Shu Ding · Every frame drawn on the GPU with nippo", size=24.0, font=SANS, color=muted().fade(link), max_width=860.0).translate(110.0, 1500.0)
+
+## A word built of token-colored letters, centered at y.
+fn impact(words: string, y: f64, size: f64, amount: f64) -> void $ Drawing:
+    if amount <= 0.0:
+        return
+    colors := tokens()
+    n := words.chars().count()
+    step := size * 0.6
+    x0 := W / 2.0 - f64(n) * step / 2.0
+    shown := group:
+        for (i, ch) in words.chars().enumerate():
+            c := &colors[i % colors.len()]
+            _ := text("$ch", size=size, weight=800.0, font=MONO, color=*c).translate(x0 + f64(i) * step, y)
+    _ := shown.look(glow(18.0, strength=0.9)).opacity(amount)

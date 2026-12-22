@@ -1,0 +1,173 @@
+## The words on screen besides the code: two voices of type and the
+## subtitles.
+##
+## - `punch`: a selling point, said once. Heavy mono capitals on a
+##   highlighter swipe in a token color, letter by letter: the product's own
+##   gesture, a highlight laid over text.
+## - `spec`: a term of the tech stack, stated calmly. A thin rule, the term in
+##   plain white type, a short gray note under it; typed in, no glow.
+## - `subtitles`: every spoken word, a few at a time, the one being said lit.
+##
+## Times are ms on the caller's clock; `at` below 0 means "not cued".
+
+use dep.nippo.{Child, Color, Drawing, Outline, Point, StrokeStyle, blur, group, hex, linear, path, rect, row, shadow, stroke, text}
+use super.ui.{mono_w, text_at}
+use pkg.sketch.world.{H, MONO, SANS, W}
+use super.common.{back_out, clamp01, ease_out, lerp}
+use super.timing.{layout, speaker_scenes}
+use super.voice
+
+## The dark ink on a highlighter swipe.
+fn ink() -> Color:
+    hex("#0d1117")
+
+## The height of a punch's swipe for letters `size` tall.
+pub fn punch_h(size: f64) -> f64:
+    size * 1.34
+
+## The width of a punch's swipe.
+pub fn punch_w(words: string, size: f64) -> f64:
+    mono_w(words, size) + size * 0.9
+
+## The swipe as drawn by a chisel marker from x0 to x1: slanted ends.
+fn stroke_shape(x0: f64, x1: f64, y: f64, h: f64) -> Outline:
+    k := h * 0.2
+    Outline {}.move_to(x0 + k, y).line_to(x1, y).line_to(x1 - k, y + h).line_to(x0, y + h).close()
+
+## A selling point at (x, y), `size` tall, swiped in `color` from `at` until
+## `until` (ms): a chisel highlighter stroke (ink pooled darker at both
+## ends, faint streaks along it, a lit top edge, a soft shadow), then the
+## capitals popping onto it one by one, centred by measure.
+pub fn punch(words: string, x: f64, y: f64, size: f64, color: Color, at: f64, until: f64, t: f64, tilt: f64 = -0.035) -> Child $ Drawing:
+    group:
+        if at >= 0.0 && t >= at && t < until + 300.0:
+            h := punch_h(size)
+            w := punch_w(words, size)
+            adv := size * 0.6
+            pad := (w - mono_w(words, size)) / 2.0
+            cy := y + h / 2.0
+            swipe := ease_out((t - at) / 240.0)
+            x1 := x + w * swipe
+            gone := 1.0 - clamp01((t - until) / 300.0)
+            mid := Point { x: x + w / 2.0, y: cy }
+            deep := color.mix(Color::black(), 0.2)
+            g := group:
+                if swipe > 0.01:
+                    path(stroke_shape(x + 6.0, x1 + 6.0, y + 12.0, h), .Solid(Color::black().fade(0.5))).look(blur(12.0))
+                    path(stroke_shape(x, x1, y, h), linear(x, 0.0, x + w, 0.0, [deep, color, color.mix(Color::white(), 0.06), color, deep]))
+                    # light from above on the wet ink, shade under it
+                    path(stroke_shape(x, x1, y, h), linear(0.0, y, 0.0, y + h, [Color::white().fade(0.22), Color::white().fade(0.0), Color::black().fade(0.0), Color::black().fade(0.16)]))
+                    # streaks the felt tip leaves
+                    for (i, f) in [0.2, 0.43, 0.67, 0.84].enumerate():
+                        lx0 := x + h * 0.2 * (1.0 - f) + 4.0
+                        rect(lx0, y + h * f, (x1 - lx0 - h * 0.2 * f - 4.0).max(0.0), 2.0, (if i % 2 == 0: Color::white() else: Color::black()).fade(0.07))
+                    stroke(Outline {}.move_to(x + h * 0.2 + 2.0, y + 1.5).line_to(x1 - 2.0, y + 1.5), StrokeStyle::new(2.0), .Solid(Color::white().fade(0.35)))
+                for (i, ch) in words.chars().enumerate():
+                    lt := t - at - 110.0 - f64(i) * 26.0
+                    if lt > 0.0:
+                        s := back_out(lt / 240.0)
+                        lx := x + pad + f64(i) * adv
+                        l := text_at("$ch", 0.0, 0.0, size, weight=800.0, font=MONO, color=ink())
+                        l.scale(s, about=.Some(Point { x: adv / 2.0, y: 0.0 })).translate(lx, cy)
+            g.rotate(tilt, about=.Some(mid)).opacity(gone)
+
+## A stack term at (x, y): `term` typed in after a rule draws down, `note`
+## under it, from `at` until `until` (ms).
+pub fn spec(term: string, note: string, x: f64, y: f64, at: f64, until: f64, t: f64) -> Child $ Drawing:
+    group:
+        if at >= 0.0 && t >= at && t < until + 300.0:
+            gone := 1.0 - clamp01((t - until) / 300.0)
+            rule := ease_out((t - at) / 200.0)
+            typed := usize(clamp01((t - at - 150.0) / (f64(term.chars().count()) * 24.0)) * f64(term.chars().count()))
+            shown := [for (i, c) in term.chars().enumerate() if i < typed => "$c"].join("")
+            g := group:
+                rect(x, y, 4.0, 104.0 * rule, hex("#8b949e"), radius=2.0)
+                text(shown, size=44.0, weight=600.0, font=SANS, color=Color::white()).translate(x + 26.0, y - 2.0)
+                text(note, size=26.0, font=MONO, color=hex("#8b949e")).translate(x + 26.0, y + 62.0).opacity(clamp01((t - at - 150.0 - f64(term.chars().count()) * 24.0) / 250.0))
+            g.opacity(gone)
+
+# ---------------------------------------------------------------- subtitles
+
+## A page of the subtitles: its words, when each is said, and when the page
+## goes (seconds on the trailer's clock).
+pub struct Page:
+    pub words: List[string]
+    pub starts: List[f64]
+    pub end: f64
+
+## Characters a page may hold.
+pub let PAGE_CHARS: i64 = 20
+
+fn ends_sentence(w: string) -> bool:
+    w.ends_with(".") || w.ends_with("?") || w.ends_with("!") || w.ends_with("…")
+
+## The spoken words as pages: a new page after a sentence ends, at a comma
+## once the page has two words, or when the next word would not fit.
+pub fn pages() -> List[Page]:
+    plan := layout()
+    all_words := voice.words()
+    all_starts := voice.word_starts()
+    lengths := voice.lengths()
+    let mut out: List[Page] = []
+    for line in 0..all_words.len():
+        words := &all_words[line]
+        starts := &all_starts[line]
+        base := plan.voice_at[line]
+        let mut cur: List[string] = []
+        let mut cur_t: List[f64] = []
+        let mut chars = 0
+        for (i, w) in words.enumerate():
+            n := i64(w.chars().count())
+            if cur.len() > 0 && chars + 1 + n > PAGE_CHARS:
+                out.push(Page { words: cur, starts: cur_t, end: base + starts[i] })
+                cur = []
+                cur_t = []
+                chars = 0
+            cur.push(*w)
+            cur_t.push(base + starts[i])
+            chars += n + (if cur.len() > 1: 1 else: 0)
+            last := i + 1 == words.len()
+            brk := ends_sentence(*w) || (w.ends_with(",") && cur.len() >= 2)
+            if last || brk:
+                end := if last: base + lengths[line] else: base + starts[i + 1]
+                out.push(Page { words: cur, starts: cur_t, end })
+                cur = []
+                cur_t = []
+                chars = 0
+    out
+
+## The subtitles at the trailer's time `t` (seconds), centered in the
+## caption band.
+pub fn subtitles(t: f64) -> Child $ Drawing:
+    group:
+        all := pages()
+        let mut shown = -1
+        for (i, p) in all.enumerate():
+            if t >= p.starts[0] - 0.05 && t < p.end:
+                shown = i64(i)
+        if shown >= 0:
+            p := all[usize(shown)].clone()
+            if true:
+                pop := back_out((t - p.starts[0] + 0.05) / 0.16)
+                r := row(gap=18.0):
+                    for (i, w) in p.words.enumerate():
+                        said := t >= p.starts[i] && (i + 1 >= p.words.len() || t < p.starts[i + 1])
+                        text(*w, size=62.0, weight=800.0, font=SANS, color=if said: hex("#ffa657") else: Color::white())
+                r.look(shadow(Point { x: 0.0, y: 5.0 }, 10.0, Color::black().fade(0.9)))
+                    .center_in(W, 90.0)
+                    .scale(lerp(0.9, 1.0, pop), about=.Some(Point { x: W / 2.0, y: 45.0 }))
+                    .translate(0.0, 1340.0)
+
+tests:
+    it("pages hold every word once, in order"):
+        let mut count = 0
+        for p in pages():
+            count += p.words.len()
+        let mut total = 0
+        for ws in voice.words():
+            total += ws.len()
+        assert_equal(count, total)
+
+    it("pages fit the band"):
+        for p in pages():
+            assert(p.words.join(" ").chars().count() <= 26, reason=p.words.join(" "))

@@ -1,0 +1,11 @@
+## The memory watchdog for model runs (dep.channel.tools.watchdog):
+##
+##     hd run watchdog -- [--min-gb 4] [--timeout 600] [--ignore-pressure] -- COMMAND …
+
+use std.cli.Args
+use std.process.{ExitCode, Process}
+use std.time.Clock
+use dep.channel.tools.watchdog
+
+pub fn main!() -> ExitCode $ Args + Process + Clock + Console:
+    ExitCode(u8(watchdog.main!() & 255))

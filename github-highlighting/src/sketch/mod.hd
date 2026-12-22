@@ -1,0 +1,32 @@
+## Silent sketches of every scene in `docs/visual-design.md`, in order, at
+## the scenes' estimated lengths. Rough drawing, but every beat moves.
+
+use dep.nippo.{Clip, PrepareError, Preparing, Project, Rate, Target, Video, hex, ms, prepare_image, series}
+use dep.channel.look
+use self.scenes
+use self.world
+pub use self.{scenes, shaders, world}
+
+pub fn video() -> Video:
+    views := [scenes.s01, scenes.s02, scenes.s03, scenes.s04, scenes.s05, scenes.s06, scenes.s07, scenes.s08, scenes.s09, scenes.s10]
+    lengths := scenes.lengths()
+    let mut clips: List[Clip] = []
+    let total = 0i64
+    for i in 0..views.len():
+        v := views[i]
+        clips.push(Clip::from_view(ms(lengths[i]), fn(): v()))
+        total += lengths[i]
+    Video::new(Target::portrait_1080p().safe_social(), Rate::new(30, 1), ms(total), world.room(), look.fonts())
+        .picture(series(clips))
+
+pub fn project() -> Project:
+    Project {
+        name: "sketches",
+        about: "silent scene sketches of the Universal GitHub Highlighting trailer",
+        build: build,
+        fonts: look.fonts(),
+    }
+
+fn build!() -> Result[List[Video], PrepareError] $ Preparing:
+    logo := prepare_image!(scenes.LOGO)?
+    .Ok([video().images([logo])])

@@ -1,0 +1,124 @@
+## The trailer's clock: each scene's designed length, how it is stretched to
+## the voice, and where each spoken word falls on a scene's own clock, so a
+## scene can cue a motion on a word.
+
+use super.voice
+
+## Scene lengths as designed (ms on each scene's own clock), and how long
+## each scene overlaps the one before it.
+pub fn lengths() -> List[i64]:
+    [8500, 4800, 6800, 4500, 5400, 5400, 5300, 7800, 5700, 6300]
+
+pub fn overlaps() -> List[i64]:
+    [0, 700, 800, 900, 800, 800, 600, 800, 600, 800]
+
+# The voice's lead-in, the breath after each line, the hero's music-only
+# hold and the end card's hold after the last line, in seconds.
+LEAD_IN := 0.45
+BREATH := 0.15
+HERO := 2.9
+END_HOLD := 1.7
+# Extra hold after a line whose last word lands a slammed phrase, so the
+# phrase reads before the cut (BUMMER, ANY LANGUAGE, NEVER LEAVES, RUNS
+# ONCE, JUST WORKS, ONE SMALL EXTENSION).
+PUNCH_HOLD := 0.35
+
+## The trailer's timing: each scene's start and length in real seconds,
+## its playback rate, and when each voice line starts.
+pub struct Layout:
+    pub starts: List[f64]
+    pub lengths: List[f64]
+    pub rates: List[f64]
+    pub overlaps: List[f64]
+    pub voice_at: List[f64]
+    pub total: f64
+
+## How long each scene holds the screen, overlaps aside: its line and a
+## breath (the hero: music alone).
+fn holds() -> List[f64]:
+    d := voice.lengths()
+    [
+        LEAD_IN + d[0] + BREATH + PUNCH_HOLD * 0.6,
+        d[1] + BREATH + PUNCH_HOLD,
+        d[2] + BREATH,
+        HERO,
+        d[3] + BREATH + PUNCH_HOLD,
+        d[4] + BREATH,
+        d[5] + BREATH + PUNCH_HOLD * 0.6,
+        d[6] + BREATH + PUNCH_HOLD,
+        d[7] + BREATH + PUNCH_HOLD,
+        d[8] + END_HOLD,
+    ]
+
+## The scene that speaks each voice line, in order.
+pub fn speaker_scenes() -> List[usize]:
+    [0, 1, 2, 4, 5, 6, 7, 8, 9]
+
+pub fn layout() -> Layout:
+    design := lengths()
+    design_overlaps := overlaps()
+    own := holds()
+    n := design.len()
+    let mut starts: List[f64] = []
+    let mut lengths: List[f64] = []
+    let mut rates: List[f64] = []
+    let mut overlaps: List[f64] = []
+    let mut start = 0.0
+    let mut stretch_before = 1.0
+    for k in 0..n:
+        o_in := f64(design_overlaps[k]) / 1000.0 * stretch_before
+        o_out := if k + 1 < n: f64(design_overlaps[k + 1]) / 1000.0 else: 0.0
+        stretch := (own[k] + o_in / 2.0) / (f64(design[k]) / 1000.0 - o_out / 2.0)
+        if k > 0:
+            start = start - o_in
+        starts.push(start)
+        lengths.push(f64(design[k]) / 1000.0 * stretch)
+        rates.push(1.0 / stretch)
+        overlaps.push(o_in)
+        start = start + f64(design[k]) / 1000.0 * stretch
+        stretch_before = stretch
+    let mut voice_at: List[f64] = []
+    for (i, k) in speaker_scenes().enumerate():
+        lead := if i == 0: LEAD_IN else: overlaps[*k] / 2.0
+        voice_at.push(starts[*k] + lead)
+    Layout { starts, lengths, rates, overlaps, voice_at, total: start }
+
+## Lowercase letters and digits only, to match spoken words.
+fn plain_word(w: string) -> string:
+    [for c in w.to_ascii_lowercase().chars() if c.is_alphanumeric() => "$c"].join("")
+
+## When `word` (its `nth` time in the line, from 0) is said in scene k's
+## line, in ms on scene k's own (designed) clock; -1 when it isn't.
+pub fn cue(k: usize, word: string, nth: i64 = 0) -> f64:
+    plan := layout()
+    let mut line = -1
+    for (i, s) in speaker_scenes().enumerate():
+        if *s == k:
+            line = i64(i)
+    if line < 0:
+        return -1.0
+    all_words := voice.words()
+    all_starts := voice.word_starts()
+    words := &all_words[usize(line)]
+    starts := &all_starts[usize(line)]
+    target := plain_word(word)
+    let mut seen = 0
+    for (i, w) in words.enumerate():
+        if plain_word(*w) == target:
+            if seen == nth:
+                real := plan.voice_at[usize(line)] + starts[i]
+                return (real - plan.starts[k]) * plan.rates[k] * 1000.0
+            seen += 1
+    -1.0
+
+tests:
+    it("puts the first word of the first line just after the lead-in"):
+        at := cue(0, "Anthropic")
+        assert(at > 300.0 && at < 900.0, reason="lead-in at ${at}")
+
+    it("finds a later word in a later scene, inside that scene"):
+        at := cue(4, "NEVER")
+        assert(at > 0.0 && at < f64(lengths()[4]), reason="NEVER at ${at}")
+
+    it("keeps the trailer under a minute"):
+        assert(layout().total < 60.0, reason="${layout().total} s")

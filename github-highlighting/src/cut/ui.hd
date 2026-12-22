@@ -1,0 +1,147 @@
+## The trailer's small pieces, finished: text placed by measured metrics,
+## and every control, tag and icon built like a real object, one key light
+## from above: a soft shadow under it, a gradient body, a tinted rim with an
+## inner highlight, words centred by their measured width and cap middle.
+
+use dep.nippo.{Child, Color, Drawing, Outline, StrokeStyle, blur, circle, ellipse, glow, group, hex, linear, path, radial, rect, rounded_rect, stroke, text}
+use pkg.sketch.world.{MONO, SANS}
+
+# ---------------------------------------------------------------- measured text
+
+## Figtree's advance widths for ASCII 32 to 126, in ems, at weight 300,
+## read from the font's hmtx table.
+let SANS_EM: List[f64] = [0.250, 0.292, 0.284, 0.628, 0.567, 0.775, 0.642, 0.182, 0.340, 0.340, 0.478, 0.620, 0.214, 0.420, 0.192, 0.372, 0.638, 0.410, 0.551, 0.539, 0.616, 0.572, 0.560, 0.530, 0.615, 0.560, 0.234, 0.241, 0.620, 0.620, 0.620, 0.500, 0.988, 0.662, 0.610, 0.719, 0.683, 0.593, 0.539, 0.767, 0.752, 0.264, 0.500, 0.588, 0.513, 0.841, 0.774, 0.772, 0.570, 0.776, 0.618, 0.617, 0.540, 0.709, 0.681, 0.950, 0.589, 0.588, 0.644, 0.316, 0.372, 0.316, 0.539, 0.440, 0.205, 0.501, 0.582, 0.539, 0.582, 0.543, 0.360, 0.582, 0.554, 0.220, 0.260, 0.465, 0.210, 0.843, 0.554, 0.579, 0.587, 0.572, 0.322, 0.466, 0.368, 0.554, 0.506, 0.764, 0.452, 0.507, 0.497, 0.382, 0.258, 0.382, 0.529]
+
+## A Figtree line's width: the font's advances, widened 1.3% per 100 of
+## weight above 300 (measured on rendered text).
+pub fn sans_w(words: string, size: f64, weight: f64 = 600.0) -> f64:
+    let mut em = 0.0
+    for c in words.chars():
+        n := c.to_u32()
+        em = em + (if n >= 32 && n <= 126: SANS_EM[usize(n - 32)] else if n == 8230: 0.78 else: 0.6)
+    em * size * (1.0 + (weight - 300.0) * 0.00013)
+
+## A JetBrains Mono line's width: 0.6 em a character.
+pub fn mono_w(words: string, size: f64) -> f64:
+    f64(words.chars().count()) * size * 0.6
+
+pub fn width_of(words: string, size: f64, font: string, weight: f64 = 600.0) -> f64:
+    if font == MONO: mono_w(words, size) else: sans_w(words, size, weight=weight)
+
+## Where the caps' middle sits below a line's top, as a share of its size
+## (measured): JetBrains Mono 0.66, Figtree 0.61.
+pub fn cap_mid(font: string) -> f64:
+    if font == MONO: 0.66 else: 0.61
+
+## A line whose caps centre on `cy`, starting at `x`.
+pub fn text_at(words: string, x: f64, cy: f64, size: f64, weight: f64 = 600.0, font: string = SANS, color: Color = Color::white()) -> Child $ Drawing:
+    text(words, size=size, weight=weight, font=font, color=color).translate(x, cy - cap_mid(font) * size)
+
+## A line centred on (cx, cy).
+pub fn text_c(words: string, cx: f64, cy: f64, size: f64, weight: f64 = 600.0, font: string = SANS, color: Color = Color::white()) -> Child $ Drawing:
+    text_at(words, cx - width_of(words, size, font, weight) / 2.0, cy, size, weight=weight, font=font, color=color)
+
+# ---------------------------------------------------------------- tags
+
+## A tag's size for `words`.
+pub fn tag_h(size: f64) -> f64:
+    size * 1.9
+
+pub fn tag_w(words: string, size: f64, font: string = MONO, weight: f64 = 600.0, dot: bool = true) -> f64:
+    width_of(words, size, font, weight) + size * 1.6 + (if dot: size * 0.85 else: 0.0)
+
+## A tag naming an object: a dark glassy pill, its rim and a lit dot in
+## `color`, the words centred. Top left at (x, y).
+pub fn tag(x: f64, y: f64, words: string, color: Color, size: f64 = 26.0, font: string = MONO, weight: f64 = 600.0, dot: bool = true, amount: f64 = 1.0) -> Child $ Drawing:
+    h := tag_h(size)
+    w := tag_w(words, size, font=font, weight=weight, dot=dot)
+    r := h / 2.0
+    cy := y + h / 2.0
+    lead := if dot: size * 0.85 else: 0.0
+    shown := group:
+        rect(x + 2.0, y + 8.0, w, h, Color::black().fade(0.55), radius=r).look(blur(10.0))
+        path(rounded_rect(x, y, w, h, radius=r), linear(0.0, y, 0.0, y + h, [hex("#232b38").mix(color, 0.10), hex("#121820").mix(color, 0.05)]))
+        # the top lip catching the key light
+        stroke(rounded_rect(x + 1.5, y + 1.5, w - 3.0, h - 3.0, radius=r - 1.5), StrokeStyle::new(1.5), linear(0.0, y, 0.0, y + h, [Color::white().fade(0.22), Color::white().fade(0.0)]))
+        stroke(rounded_rect(x, y, w, h, radius=r), StrokeStyle::new(2.0), .Solid(color.fade(0.75)))
+        if dot:
+            dx := x + size * 0.8 + size * 0.14
+            circle(dx, cy, size * 0.2, color).look(glow(8.0, strength=0.9))
+            circle(dx - size * 0.05, cy - size * 0.06, size * 0.07, Color::white().fade(0.7))
+        text_at(words, x + size * 0.8 + lead, cy, size, weight=weight, font=font, color=hex("#e6edf3"))
+    shown.opacity(amount)
+
+## A tag centred on (cx, cy).
+pub fn tag_c(cx: f64, cy: f64, words: string, color: Color, size: f64 = 26.0, font: string = MONO, weight: f64 = 600.0, dot: bool = true, amount: f64 = 1.0) -> Child $ Drawing:
+    tag(cx - tag_w(words, size, font=font, weight=weight, dot=dot) / 2.0, cy - tag_h(size) / 2.0, words, color, size=size, font=font, weight=weight, dot=dot, amount=amount)
+
+# ---------------------------------------------------------------- rims
+
+## A rim `width` wide just inside the rounded rect (x, y, w, h): a filled
+## ring, not a stroke, so no join can spike at a corner.
+pub fn ring(x: f64, y: f64, w: f64, h: f64, radius: f64, width: f64) -> Outline:
+    rounded_rect(x, y, w, h, radius=radius).and(rounded_rect(x + width, y + width, w - 2.0 * width, h - 2.0 * width, radius=(radius - width).max(0.0))).with_even_odd()
+
+# ---------------------------------------------------------------- icons
+
+## A caret pointing down, as a shape.
+pub fn caret(cx: f64, cy: f64, s: f64, color: Color) -> Child $ Drawing:
+    stroke(Outline {}.move_to(cx - s, cy - s * 0.45).line_to(cx, cy + s * 0.5).line_to(cx + s, cy - s * 0.45), StrokeStyle::new(s * 0.42), .Solid(color))
+
+## A check mark in a filled disc.
+pub fn check(cx: f64, cy: f64, r: f64, color: Color) -> Child $ Drawing:
+    k := r * 0.5
+    group:
+        circle(cx, cy, r, color)
+        stroke(Outline {}.move_to(cx - k, cy + k * 0.05).line_to(cx - k * 0.2, cy + k * 0.75).line_to(cx + k, cy - k * 0.65), StrokeStyle::new(r * 0.26), .Solid(Color::white()))
+
+## A chain link: two rounded links, crossed.
+pub fn link_icon(cx: f64, cy: f64, s: f64, color: Color) -> Child $ Drawing:
+    a := s * 0.55
+    group:
+        stroke(rounded_rect(cx - s, cy - a * 0.5, s * 1.15, a, radius=a / 2.0), StrokeStyle::new(s * 0.2), .Solid(color))
+        stroke(rounded_rect(cx - s * 0.15, cy - a * 0.5, s * 1.15, a, radius=a / 2.0), StrokeStyle::new(s * 0.2), .Solid(color))
+
+# ---------------------------------------------------------------- the meh face
+
+## The 😐 face, built like an emoji: a warm sphere lit from above-left, a
+## rim darker at the bottom, a soft inner shade, glossy eyes and a flat
+## mouth, a specular glint. Centred on (cx, cy), radius r.
+pub fn meh(cx: f64, cy: f64, r: f64) -> Child $ Drawing:
+    group:
+        circle(cx + r * 0.06, cy + r * 0.16, r, Color::black().fade(0.45)).look(blur(r * 0.18))
+        path(ellipse(cx, cy, r, r), radial(cx - r * 0.3, cy - r * 0.38, r * 1.6, [hex("#FFF09A"), hex("#FFD23F"), hex("#F7A41D"), hex("#E07F12")]))
+        # the rim: deeper at the bottom
+        stroke(ellipse(cx, cy, r - r * 0.03, r - r * 0.03), StrokeStyle::new(r * 0.06), linear(0.0, cy - r, 0.0, cy + r, [hex("#F5B730").fade(0.4), hex("#B8650C").fade(0.9)]))
+        # eyes: tall ovals with a catch-light
+        for side in [-1.0, 1.0]:
+            ex := cx + side * r * 0.33
+            ey := cy - r * 0.14
+            path(ellipse(ex, ey, r * 0.1, r * 0.16), linear(0.0, ey - r * 0.16, 0.0, ey + r * 0.16, [hex("#6B4216"), hex("#3E2508")]))
+            circle(ex - r * 0.03, ey - r * 0.07, r * 0.035, Color::white().fade(0.8))
+        # the flat mouth
+        rect(cx - r * 0.38, cy + r * 0.3, r * 0.76, r * 0.12, hex("#4A2C0C"), radius=r * 0.06)
+        # the glint
+        path(ellipse(cx - r * 0.42, cy - r * 0.55, r * 0.26, r * 0.14), radial(cx - r * 0.42, cy - r * 0.55, r * 0.28, [Color::white().fade(0.75), Color::white().fade(0.0)]))
+
+# ---------------------------------------------------------------- the sheen
+
+## A glass sheen passing over a card at (x, y, w, h): a narrow bright core
+## with soft shoulders, slanted, clipped to the card's corners. `p` 0 → 1
+## carries it from fully before the left edge to fully past the right.
+pub fn sheen(x: f64, y: f64, w: f64, h: f64, p: f64, radius: f64 = 18.0, strength: f64 = 1.0) -> Child $ Drawing:
+    band := 220.0
+    slant := h * 0.35
+    cx := x - band - slant + (w + 2.0 * band + 2.0 * slant) * p
+    g := group:
+        if p > 0.0 && p < 1.0:
+            for (wid, a) in [(band, 0.07), (band * 0.45, 0.12), (band * 0.12, 0.28)]:
+                path(Outline {}.move_to(cx - wid / 2.0 + slant, y).line_to(cx + wid / 2.0 + slant, y).line_to(cx + wid / 2.0 - slant, y + h).line_to(cx - wid / 2.0 - slant, y + h).close(), linear(cx - wid / 2.0, 0.0, cx + wid / 2.0, 0.0, [Color::white().fade(0.0), Color::white().fade(a * strength), Color::white().fade(0.0)]))
+    g.clip_path(rounded_rect(x, y, w, h, radius=radius))
+
+tests:
+    it("measures a mono line by its characters"):
+        assert_equal(mono_w("abcd", 10.0), 24.0)
+
+    it("widens heavier sans text"):
+        assert(sans_w("Rattle", 30.0, weight=700.0) > sans_w("Rattle", 30.0, weight=400.0))

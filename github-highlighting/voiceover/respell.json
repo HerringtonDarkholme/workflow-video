@@ -1,0 +1,14 @@
+[
+ [
+  "\\bgpu-lexer\\b",
+  "G P U lexer"
+ ],
+ [
+  "\\bWebGPU\\b",
+  "Web G P U"
+ ],
+ [
+  "\\bCSS\\b",
+  "C S S"
+ ]
+]

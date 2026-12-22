@@ -1,0 +1,42 @@
+## The music bed, shaped to the trailer.
+##
+##     hd run music
+##
+## "Kinetic Rhythm" (the owner's file, 2026-12-21, assets/music/) cut to the
+## trailer's length and leveled with the layout in pkg.cut: low under the
+## voice, up for the music-only hero, up again after the last line, faded
+## out at the end. Writes assets/music/bed.wav, which the trailer plays.
+
+use std.process.Command
+use pkg.cut.voice
+use pkg.cut.timing
+
+SOURCE := "assets/music/kinetic-rhythm.mp3"
+OUT := "assets/music/bed.wav"
+# Levels in dB, from the file's own (-14 LUFS; the voice is about -17).
+UNDER := -19.0
+HERO := -6.0
+END := -9.0
+RAMP := 0.5
+FADE := 1.2
+
+plan := timing.layout()
+lines := voice.lengths()
+hero_a := plan.starts[3] + plan.overlaps[3] / 2.0
+hero_b := plan.voice_at[3]
+end_a := plan.voice_at[8] + lines[8]
+total := plan.total
+
+# A window that rises over RAMP seconds after `a` and falls over RAMP before `b`.
+fn window(a: f64, b: f64) -> string:
+    "clip((t-$a)/$RAMP,0,1)*clip(($b-t)/$RAMP,0,1)"
+
+db := "$UNDER+(${HERO - UNDER})*${window(hero_a - 0.2, hero_b + 0.1)}+(${END - UNDER})*${window(end_a, total + 10.0)}"
+filter := "atrim=0:$total,volume='pow(10,($db)/20)':eval=frame,afade=t=out:st=${total - FADE}:d=$FADE"
+run := Command::new("ffmpeg")
+    .args(["-y", "-v", "error", "-i", SOURCE, "-af", filter, "-ac", "2", "-ar", "48000", "-c:a", "pcm_s16le", OUT])
+    .output_bytes!()
+    .expect("ffmpeg runs")
+if run.status != 0:
+    panic("ffmpeg failed: ${string::from_utf8(run.stderr).unwrap_or("")}")
+println("wrote $OUT: ${total}s, hero ${hero_a}-${hero_b}s, end card from ${end_a}s")

@@ -1,0 +1,56 @@
+[
+  {
+    "chapter": "ch00",
+    "id": "gh-001",
+    "text": "Anthropic just released a new language. You build something cool in it, send your friends the GitHub link… and it's all gray. Total BUMMER.",
+    "key": "93dbeaacf276532e"
+  },
+  {
+    "chapter": "ch00",
+    "id": "gh-002",
+    "text": "Universal GitHub Highlighting colors it anyway. You don't even pick the language.",
+    "key": "c2fa3dd1530484aa"
+  },
+  {
+    "chapter": "ch00",
+    "id": "gh-003",
+    "text": "A tiny neural network, gpu-lexer, reads the raw text and predicts a color for every token.",
+    "key": "b93f1890d0cb26e6"
+  },
+  {
+    "chapter": "ch00",
+    "id": "gh-004",
+    "text": "The model ships in the extension and runs on WebGPU. Your code NEVER leaves.",
+    "key": "fffc9d179c8dd73e"
+  },
+  {
+    "chapter": "ch00",
+    "id": "gh-005",
+    "text": "It lives in an offscreen document, so every GitHub tab shares one runtime.",
+    "key": "60391b6414dbd5db"
+  },
+  {
+    "chapter": "ch00",
+    "id": "gh-006",
+    "text": "Scroll, and the colors come straight from cache. The model doesn't run again.",
+    "key": "306a7f2d3101535b"
+  },
+  {
+    "chapter": "ch00",
+    "id": "gh-007",
+    "text": "And it never rewrites GitHub's page. CSS Custom Highlights paint the tokens, so copying, diffs and line links just work.",
+    "key": "4091600473dcc712"
+  },
+  {
+    "chapter": "ch00",
+    "id": "gh-008",
+    "text": "A neural net, WebGPU, an offscreen document and CSS highlights. One small extension.",
+    "key": "706cd3f01119451a"
+  },
+  {
+    "chapter": "ch00",
+    "id": "gh-009",
+    "text": "Universal GitHub Highlighting. Free and open source.",
+    "key": "9326ff24cdcabb86"
+  }
+]

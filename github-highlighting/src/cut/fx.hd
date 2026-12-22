@@ -1,0 +1,177 @@
+## The trailer's GPU transitions, for cuts where the two scenes share
+## nothing. Each is exact at its ends: the outgoing picture at 0, the
+## incoming one at 1. Where scenes share an object the cut is a view
+## transition instead (`series` with `.Cut` and an overlap; the scenes move
+## the shared object themselves).
+
+use dep.nippo.{Node, Transition}
+
+pub let RIPPLE: string = """
+fn kernel(p: vec2<f32>) -> vec4<f32> {
+    let t = param(0);
+    let u = unit(p);
+    let c = vec2<f32>(param(1), param(2));
+    let d = u - c;
+    let dist = length(d);
+    let dir = d / max(dist, 0.001);
+    let r = pow(t, 0.8) * 2600.0;
+    let x = (dist - r) / 170.0;
+    let bump = exp(-x * x * 3.0);
+    let bell = sin(3.14159265 * t);
+    let off = dir * (-bump * 90.0 * bell) * SCALE;
+    let a = input(0, p + off);
+    let b = input(1, p + off * 0.5);
+    let k = 1.0 - smoothstep(-0.25, 0.25, x);
+    var col = mix(a, b, k);
+    let ang = atan2(d.y, d.x) / 6.2831853;
+    let hue = 0.5 + 0.5 * cos(6.2831853 * (vec3<f32>(ang + t * 0.5) + vec3<f32>(0.0, 0.33, 0.67)));
+    let rim = exp(-x * x * 14.0) * bell;
+    col = vec4<f32>(col.rgb + working(hue) * rim * 0.9 * col.a, col.a);
+    return col;
+}
+"""
+
+pub let BARS: string = """
+fn hb_hash(p: vec2<f32>) -> f32 {
+    let q = fract(p * vec2<f32>(127.1, 311.7));
+    return fract(sin(dot(q, vec2<f32>(12.9898, 78.233)) + q.x * q.y) * 43758.5453);
+}
+
+fn hb_color(i: f32) -> vec3<f32> {
+    let k = i32(i * 6.0) % 6;
+    if k == 0 { return vec3<f32>(1.0, 0.482, 0.447); }
+    if k == 1 { return vec3<f32>(0.824, 0.659, 1.0); }
+    if k == 2 { return vec3<f32>(0.475, 0.753, 1.0); }
+    if k == 3 { return vec3<f32>(0.647, 0.839, 1.0); }
+    if k == 4 { return vec3<f32>(1.0, 0.651, 0.341); }
+    return vec3<f32>(0.494, 0.906, 0.529);
+}
+
+fn kernel(p: vec2<f32>) -> vec4<f32> {
+    let t = param(0);
+    let seed = param(1);
+    let u = unit(p);
+    let row_h = 64.0;
+    let row = floor(u.y / row_h);
+    let indent = floor(hb_hash(vec2<f32>(row, seed)) * 4.0) * 60.0;
+    // the row's tokens: widths from a hash, laid end to end
+    var x0 = indent;
+    var w = 0.0;
+    var id = 0.0;
+    for (var k = 0; k < 16; k++) {
+        w = 60.0 + hb_hash(vec2<f32>(row * 1.3 + f32(k), seed + 7.0)) * 200.0;
+        if u.x < x0 + w { id = f32(k); break; }
+        x0 = x0 + w + 20.0;
+    }
+    let lx = u.x - x0;
+    let ly = u.y - row * row_h;
+    let inside = step(0.0, lx) * step(lx, w) * step(12.0, ly) * step(ly, row_h - 12.0) * step(indent, u.x);
+    // when this token flips: a front slanting down the frame
+    let r = hb_hash(vec2<f32>(row, id + seed));
+    let at = (u.y / 1920.0) * 0.7 + (x0 / 1080.0) * 0.3;
+    let flip = 0.05 + 0.75 * (at * 0.85 + r * 0.15);
+    let k = clamp((t - flip) / 0.12, 0.0, 1.0);
+    // between tokens the picture changes with the row's first token
+    let row_flip = 0.05 + 0.75 * ((row * row_h / 1920.0) * 0.7 + (indent / 1080.0) * 0.3);
+    let kr = clamp((t - row_flip) / 0.12, 0.0, 1.0);
+    let a = input(0, p);
+    let b = input(1, p);
+    let swap = mix(kr, k, inside);
+    var col = mix(a, b, step(0.5, swap));
+    let lit = sin(3.14159265 * k) * inside;
+    let tint = working(hb_color(hb_hash(vec2<f32>(id * 3.7, row + seed))));
+    let cover = max(col.a, lit);
+    col = vec4<f32>(mix(col.rgb, tint * cover, lit * 0.92), cover);
+    return col;
+}
+"""
+
+pub let WHIP: string = """
+fn kernel(p: vec2<f32>) -> vec4<f32> {
+    let s = param(0);
+    let streak = sin(3.14159265 * s) * 420.0;
+    let u = unit(p);
+    var sum = vec4<f32>(0.0);
+    for (var k = 0; k < 24; k++) {
+        let dy = (f32(k) / 23.0 - 0.5) * streak;
+        let y = u.y + dy;
+        let ya = y + 1920.0 * s;
+        let yb = y - 1920.0 * (1.0 - s);
+        var c = vec4<f32>(0.0);
+        if ya < 1920.0 {
+            c = input(0, p + vec2<f32>(0.0, (dy + 1920.0 * s) * SCALE));
+        } else {
+            c = input(1, p + vec2<f32>(0.0, (dy - 1920.0 * (1.0 - s)) * SCALE));
+        }
+        sum = sum + c;
+    }
+    return sum / 24.0;
+}
+"""
+
+pub let PRISM: string = """
+fn kernel(p: vec2<f32>) -> vec4<f32> {
+    let t = param(0);
+    let bell = sin(3.14159265 * t);
+    let d = vec2<f32>(param(1) * bell * SCALE, 0.0);
+    let zoom = 1.0 + 0.06 * bell;
+    let mid = vec2<f32>(540.0, 960.0) * SCALE;
+    let q = mid + (p - mid) / zoom;
+    let a = input(0, q);
+    let b = input(1, q);
+    let ar = input(0, q + d);
+    let ab = input(0, q - d);
+    let br = input(1, q + d);
+    let bb = input(1, q - d);
+    let out_c = vec4<f32>(ar.r, a.g, ab.b, max(a.a, max(ar.a, ab.a)));
+    let in_c = vec4<f32>(br.r, b.g, bb.b, max(b.a, max(br.a, bb.a)));
+    return mix(out_c, in_c, t);
+}
+"""
+
+fn ease(t: f64) -> f64:
+    if t < 0.5: 2.0 * t * t else: 1.0 - (-2.0 * t + 2.0).powf(2.0) / 2.0
+
+fn wrap(kernel: string, extra: List[f64], eased: bool = true) -> Transition:
+    combine := fn(outgoing: Node, incoming: Node, progress: f64) -> Node:
+        if progress <= 0.0:
+            return outgoing
+        if progress >= 1.0:
+            return incoming
+        let mut params: List[f64] = [if eased: ease(progress) else: progress]
+        for x in &extra:
+            params.push(*x)
+        Node::shader(kernel, [outgoing, incoming], params=params)
+    .With(combine)
+
+# ---------------------------------------------------------------- ripple
+
+## A shockwave from (x, y): a ring of refracting glass, edged with the
+## spectrum, grows from the point; the incoming picture is inside it.
+pub fn ripple(x: f64, y: f64) -> Transition:
+    wrap(RIPPLE, [x, y], eased=false)
+
+
+# ---------------------------------------------------------------- highlight bars
+
+## The frame turns into lines of code: rows of rounded token bars, each
+## lit in a token color as a slanted front passes, swapping the picture
+## under it.
+pub fn highlight_bars(seed: f64 = 3.0) -> Transition:
+    wrap(BARS, [seed], eased=false)
+
+
+# ---------------------------------------------------------------- vertical whip
+
+## The page scrolls away: the outgoing picture flies up, the incoming one
+## follows from below, streaked along the motion.
+pub fn whip_up() -> Transition:
+    wrap(WHIP, [])
+
+
+# ---------------------------------------------------------------- prism
+
+## The picture splits into its colors and swings across into the next.
+pub fn prism_cut(amount: f64 = 70.0) -> Transition:
+    wrap(PRISM, [amount])
+

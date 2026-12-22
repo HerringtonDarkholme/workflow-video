@@ -21,3 +21,7 @@ __pycache__/
 !elysia/assets/art/raw/*.png
 !elysia/assets/logos/*.png
 !elysia/assets/sfx/*.wav
+!github-highlighting/assets/logos/*.png
+!github-highlighting/assets/avatars/*.png
+!github-highlighting/assets/logo/*.png
+.DS_Store

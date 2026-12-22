@@ -1,0 +1,245 @@
+## What every scene of the cut shares: the room, the creators (their
+## avatars, their languages' logos, their real code), the GitHub page drawn
+## token by token, logo tiles and the pseudo-3D camera.
+
+use dep.nippo.{
+    Child,
+    Color,
+    Drawing,
+    StrokeStyle,
+    circle,
+    group,
+    hex,
+    image,
+    linear,
+    path,
+    radial,
+    rect,
+    rounded_rect,
+    stroke,
+    text,
+}
+use pkg.sketch.world.{H, MONO, Pane, SANS, W, edge, muted, room}
+use pkg.sketch.world
+use pkg.oneshot.space.{Cam, v3}
+use super.tok.{ADVANCE, LEAD, Tok, gray, lex}
+
+pub let LOGO: string = "assets/logo/icon-master.png"
+
+# ---------------------------------------------------------------- the room
+
+## Near black with a cool light from the top and a fine dot grid: crisp,
+## never hazy.
+pub fn room_bg(glow_at: f64 = 0.25) -> Child $ Drawing:
+    group:
+        rect(0.0, 0.0, W, H, room())
+        path(rounded_rect(0.0, 0.0, W, H), radial(W * 0.5, H * glow_at, H * 0.75, [hex("#18202c"), room().fade(0.0)]))
+        for i in 0..19:
+            for j in 0..33:
+                circle(f64(i) * 60.0, f64(j) * 60.0, 1.6, Color::white().fade(0.07))
+
+# ---------------------------------------------------------------- the creators
+
+## A creator and their language: the GitHub page, the owner's avatar and
+## the language's logo (`light` when the logo wants a light tile; `aspect`
+## its height over width).
+pub struct Maker:
+    pub pane: Pane
+    pub avatar: string
+    pub logo: string
+    pub name: string
+    pub light: bool
+    pub aspect: f64
+
+pub fn rattle() -> Maker:
+    Maker { pane: world.rattle(), avatar: "assets/avatars/anthropics.png", logo: "assets/logos/rattle.png", name: "Rattle", light: false, aspect: 1.0 }
+
+pub fn ts_rattle() -> Maker:
+    Maker { pane: world.ts_rattle(), avatar: "assets/avatars/pingdotgg.png", logo: "assets/logos/ts-rattle.png", name: "ts-rattle", light: false, aspect: 1.0 }
+
+pub fn blood() -> Maker:
+    Maker { pane: world.blood(), avatar: "assets/avatars/anomalyco.png", logo: "assets/logos/blood.png", name: "Blood", light: false, aspect: 1.0 }
+
+pub fn goose() -> Maker:
+    Maker { pane: world.goose(), avatar: "assets/avatars/aardappel.jpg", logo: "assets/logos/goose.png", name: "Goose", light: true, aspect: 768.0 / 1615.0 }
+
+pub fn vx() -> Maker:
+    Maker { pane: world.vx(), avatar: "assets/avatars/vx-lang.png", logo: "assets/logos/vx.png", name: "Vx", light: false, aspect: 1.0 }
+
+pub fn gig() -> Maker:
+    Maker { pane: world.gig(), avatar: "assets/avatars/UBIDECO.png", logo: "assets/logos/gig.png", name: "Gig", light: true, aspect: 1.0 }
+
+## hd's own logo stands in for its owner's avatar.
+pub fn hd() -> Maker:
+    Maker { pane: world.hd(), avatar: "assets/logos/hd.png", logo: "assets/logos/hd.png", name: "hd", light: false, aspect: 1.0 }
+
+pub fn makers() -> List[Maker]:
+    [rattle(), ts_rattle(), blood(), goose(), vx(), gig(), hd()]
+
+## Every image the cut draws, for `build!` to prepare.
+pub fn images() -> List[string]:
+    let mut out: List[string] = [LOGO]
+    for m in makers():
+        out.push(m.logo)
+        if m.avatar != m.logo:
+            out.push(m.avatar)
+    out
+
+## hd, scrolled: a long real file for the cache scene.
+pub let HD_LONG: string = """@derive(Deserialize)
+struct Line:
+    sku: string
+    qty: i64
+    price: f64
+
+# The serde-throughput order record.
+@derive(Deserialize)
+struct Order:
+    id: i64
+    customer: string
+    email: string?
+    total: f64
+    paid: bool
+    note: string?
+    lines: List[Line]
+    tags: List[string]
+    created: string
+    priority: i64
+
+@derive(Deserialize)
+struct User:
+    login: string
+    id: i64
+    site_admin: bool
+
+@derive(Deserialize)
+struct Label:
+    id: i64
+    name: string
+    color: string
+
+# A GitHub-API-like issue: 14 fields.
+@derive(Deserialize)
+struct Issue:
+    id: i64
+    number: i64
+    title: string
+    user: User
+    labels: List[Label]
+    state: string
+    locked: bool
+    assignee: User?
+    comments: i64
+    created_at: string
+    updated_at: string
+    closed_at: string?
+    body: string?
+    score: f64
+
+@derive(Deserialize)
+struct Person:
+    name: string
+    email: string?"""
+
+# ---------------------------------------------------------------- images
+
+## The owner's avatar, a circle `d` wide at (x, y), ringed.
+pub fn avatar(m: Maker, x: f64, y: f64, d: f64) -> Child $ Drawing:
+    group:
+        circle(x + d / 2.0, y + d / 2.0, d / 2.0 + 3.0, hex("#30363d"))
+        image(m.avatar, width=d).translate(x, y).clip_path(rounded_rect(x, y, d, d, radius=d / 2.0))
+
+## The language's logo on a rounded tile `d` wide at (x, y).
+pub fn logo_tile(m: Maker, x: f64, y: f64, d: f64) -> Child $ Drawing:
+    r := d * 0.22
+    group:
+        rect(x + d * 0.04, y + d * 0.08, d, d, Color::black().fade(0.45), radius=r)
+        if m.light:
+            rect(x, y, d, d, hex("#f4f6f3"), radius=r)
+            iw := d * 0.78
+            image(m.logo, width=iw).translate(x + (d - iw) / 2.0, y + (d - iw * m.aspect) / 2.0)
+        else:
+            rect(x, y, d, d, hex("#0e0e0e"), radius=r)
+            image(m.logo, width=d).translate(x, y).clip_path(rounded_rect(x, y, d, d, radius=r))
+        stroke(rounded_rect(x, y, d, d, radius=r), StrokeStyle::new(2.0), .Solid(Color::white().fade(0.22)))
+
+# ---------------------------------------------------------------- pages
+
+pub let HEADER: f64 = 72.0
+
+## Where a page's code starts, for a page at (x, y) with code `size`.
+pub fn code_x(x: f64, size: f64) -> f64:
+    x + size * 2.2 + 18.0
+
+pub fn code_y(y: f64) -> f64:
+    y + HEADER + 26.0
+
+pub fn page_height(lines: i64, size: f64) -> f64:
+    HEADER + 26.0 + f64(lines) * size * LEAD + 20.0
+
+## A GitHub file page without its code: the owner's avatar and the path in
+## the header, the language's logo at its right, line numbers from `first`.
+pub fn chrome(m: Maker, x: f64, y: f64, w: f64, size: f64, lines: i64, first: i64) -> Child $ Drawing:
+    h := page_height(lines, size)
+    group:
+        rect(x + 12.0, y + 28.0, w, h, Color::black().fade(0.5), radius=22.0)
+        rect(x, y, w, h, hex("#0d1117"), radius=18.0)
+        rect(x, y, w, HEADER, hex("#161b22"), radius=18.0)
+        rect(x, y + HEADER - 18.0, w, 18.0, hex("#161b22"))
+        rect(x, y + HEADER, w, 1.5, edge())
+        avatar(m.clone(), x + 16.0, y + 14.0, 44.0)
+        text("${m.pane.repo} / ${m.pane.file}", size=24.0, weight=600.0, font=SANS, color=hex("#e6edf3"), max_width=w - 170.0, max_lines=1)
+            .translate(x + 76.0, y + 20.0)
+        logo_tile(m.clone(), x + w - 62.0, y + 12.0, 48.0)
+        for i in 0..lines:
+            text("${first + i}", size=size * 0.78, font=MONO, color=muted())
+                .translate(x + 16.0, code_y(y) + f64(i) * size * LEAD + size * 0.14)
+        stroke(rounded_rect(x, y, w, h, radius=18.0), StrokeStyle::new(2.0), .Solid(edge()))
+        stroke(
+            rounded_rect(x + 1.0, y + 1.0, w - 2.0, h - 2.0, radius=17.0),
+            StrokeStyle::new(1.5),
+            linear(x, y, x + w * 0.6, y + h * 0.6, [Color::white().fade(0.25), Color::white().fade(0.0)]),
+        )
+
+## A whole page: chrome and code, gray (`lit` 0) or colored (`lit` 1).
+pub fn page(m: Maker, x: f64, y: f64, w: f64, size: f64, lit: f64) -> Child $ Drawing:
+    toks := lex(m.pane.source)
+    n := world.line_count(&m.pane)
+    cx := code_x(x, size)
+    clip_w := x + w - 20.0 - cx
+    group:
+        chrome(m.clone(), x, y, w, size, n, m.pane.first)
+        g := group:
+            for t in &toks:
+                text(t.text, size=size, font=MONO, color=gray().mix(t.color, lit)).translate(cx + f64(t.col) * size * ADVANCE, code_y(y) + f64(t.line) * size * LEAD)
+        g.clip_path(rounded_rect(cx - 4.0, y, clip_w, page_height(n, size), radius=0.0))
+
+# ---------------------------------------------------------------- pseudo 3D
+
+## A camera that sees the plane z = 0 pixel for pixel: cards there are
+## flat, cards tilted out of it are in perspective.
+pub fn flat_cam() -> Cam:
+    f := (H / 2.0) / (0.45).tan()
+    Cam { eye: v3(W / 2.0, H / 2.0, -f), target: v3(W / 2.0, H / 2.0, 0.0), fov: 0.9, aperture: 0.0 }
+
+# ---------------------------------------------------------------- easing
+
+pub fn lerp(a: f64, b: f64, t: f64) -> f64:
+    a + (b - a) * t
+
+pub fn clamp01(x: f64) -> f64:
+    x.max(0.0).min(1.0)
+
+pub fn ease_out(x: f64) -> f64:
+    k := 1.0 - clamp01(x)
+    1.0 - k * k * k
+
+pub fn ease_in_out(x: f64) -> f64:
+    c := clamp01(x)
+    if c < 0.5: 4.0 * c * c * c else: 1.0 - (-2.0 * c + 2.0).powf(3.0) / 2.0
+
+## A spring-like landing: overshoots a little past 1, then settles.
+pub fn back_out(x: f64) -> f64:
+    c := clamp01(x)
+    k := 1.70158
+    1.0 + (k + 1.0) * (c - 1.0).powf(3.0) + k * (c - 1.0).powf(2.0)

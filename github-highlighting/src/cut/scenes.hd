@@ -1,0 +1,1311 @@
+## The ten scenes of the cut, each on its own clock (ms from its start).
+## A scene entered by a view transition starts under the last one: its room
+## fades in over the first `head` ms while it moves the shared object from
+## where the last scene left it; the last scene fades its own things out
+## over its `tail` and stops drawing the shared object.
+
+use dep.nippo.{
+    Child,
+    Color,
+    Drawing,
+    Node,
+    Outline,
+    Point,
+    StrokeStyle,
+    add,
+    blur,
+    circle,
+    ellipse,
+    glow,
+    group,
+    hex,
+    light_sweep,
+    linear,
+    node,
+    path,
+    rect,
+    rounded_rect,
+    stroke,
+    text,
+}
+use dep.channel.fx.shatter_out
+use dep.channel.look.dashed
+use pkg.sketch.world.{H, MONO, Pane, SANS, W, beam, clock, edge, line_count, muted, plain, rise, span, spot, steel, token_green, token_purple, token_sky, tokens}
+use pkg.sketch.scenes.{chip, chip_halo, face, fiber_at, impact, phone}
+use pkg.sketch.shaders.{FILM, WAVE}
+use pkg.oneshot.space.{Lit, Pose, card, compose, v3}
+use super.common.{
+    HD_LONG,
+    HEADER,
+    Maker,
+    avatar,
+    back_out,
+    chrome,
+    clamp01,
+    code_x,
+    code_y,
+    ease_in_out,
+    ease_out,
+    flat_cam,
+    lerp,
+    logo_tile,
+    makers,
+    page,
+    page_height,
+    room_bg,
+}
+use super.common
+use super.ui
+use super.lettering.{punch, spec}
+use super.tok.{ADVANCE, LEAD, Tok, gray, lex}
+
+use super.timing.{cue, lengths, overlaps}
+
+fn tail_of(i: i64) -> f64 $ Drawing:
+    l := lengths()[usize(i)]
+    o := overlaps()[usize(i + 1)]
+    span(l - o, l)
+
+## True in the last `overlap` ms of scene i, when the next scene owns the
+## shared object.
+fn handed_over(i: i64, t: f64) -> bool:
+    l := lengths()[usize(i)]
+    o := overlaps()[usize(i + 1)]
+    t >= f64(l - o)
+
+## 0 before `at`, 1 `dur` ms after, eased out: an entrance on a cue.
+fn after(t: f64, at: f64, dur: f64) -> f64:
+    ease_out(clamp01((t - at) / dur))
+
+## 0 before `at`, 1 `dur` ms after, eased in and out: a move on a cue.
+fn between(t: f64, at: f64, dur: f64) -> f64:
+    ease_in_out(clamp01((t - at) / dur))
+
+## A small hash in 0..1.
+fn hash(x: f64) -> f64:
+    v := (x * 12.9898 + 78.233).sin() * 43758.5453
+    v - v.floor()
+
+fn bez(a: Point, b: Point, c: Point, s: f64) -> Point:
+    u := 1.0 - s
+    Point { x: u * u * a.x + 2.0 * u * s * b.x + s * s * c.x, y: u * u * a.y + 2.0 * u * s * b.y + s * s * c.y }
+
+## One token drawn at (x, y), scaled by `s` about its middle.
+fn token_at(tk: &Tok, x: f64, y: f64, size: f64, c: Color, s: f64 = 1.0, alpha: f64 = 1.0, spin: f64 = 0.0) -> Child $ Drawing:
+    w := f64(tk.text.chars().count()) * size * ADVANCE
+    mid := Point { x: w / 2.0, y: size * 0.6 }
+    text(tk.text, size=size, font=MONO, color=c.fade(alpha))
+        .scale(s, about=.Some(mid))
+        .rotate(spin, about=.Some(mid))
+        .translate(x, y)
+
+# ---------------------------------------------------------------- chip places
+
+pub let LID_X: f64 = 70.0
+pub let LID_Y: f64 = 560.0
+pub let LID_W: f64 = 940.0
+pub let LID_H: f64 = 620.0
+pub let CAP_CX: f64 = 540.0
+pub let CAP_BASE: f64 = 1244.0
+pub let CAP_A: f64 = 640.0
+pub let CAP_H: f64 = 430.0
+pub let CAP_TILT: f64 = 0.07
+pub let LAP_Z: f64 = 0.55
+
+
+## Where the chip sits in each scene: top left and width.
+struct Spot:
+    x: f64
+    y: f64
+    w: f64
+
+fn spot_lerp(a: Spot, b: Spot, k: f64) -> Spot:
+    Spot { x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), w: lerp(a.w, b.w, k) }
+
+fn chip_s2() -> Spot:
+    Spot { x: 340.0, y: 520.0, w: 400.0 }
+
+fn chip_s3() -> Spot:
+    Spot { x: 390.0, y: 950.0, w: 300.0 }
+
+fn chip_s5() -> Spot:
+    Spot { x: LID_X + LID_W - 104.0, y: LID_Y + 32.0, w: 64.0 }
+
+## The toolbar chip where it ends scene 5, the laptop settled small.
+fn chip_s5_settled() -> Spot:
+    c := chip_s5()
+    p := settled(Point { x: c.x, y: c.y })
+    Spot { x: p.x, y: p.y, w: c.w * LAP_Z }
+
+fn chip_s6() -> Spot:
+    Spot { x: 820.0, y: 830.0, w: 220.0 }
+
+fn chip_s9() -> Spot:
+    Spot { x: 410.0, y: 1010.0, w: 260.0 }
+
+fn chip_s10() -> Spot:
+    Spot { x: 320.0, y: 260.0, w: 440.0 }
+
+fn draw_chip(s: Spot, fuse: f64 = 1.0, halo: f64 = 0.7, sweep: f64 = -1.0) -> Child $ Drawing:
+    group:
+        chip_halo(s.x, s.y, s.w, halo)
+        chip(s.x, s.y, s.w, fuse=fuse, sweep=sweep)
+
+# ---------------------------------------------------------------- 01 hook
+
+fn repo_card(m: Maker, x: f64, y: f64) -> Child $ Drawing:
+    w := 960.0
+    h := 210.0
+    group:
+        rect(x + 12.0, y + 26.0, w, h, Color::black().fade(0.5), radius=26.0)
+        rect(x, y, w, h, hex("#0d1117"), radius=24.0)
+        stroke(rounded_rect(x, y, w, h, radius=24.0), StrokeStyle::new(2.0), .Solid(edge()))
+        avatar(m, x + 34.0, y + 30.0, 150.0)
+        text("anthropics / ", size=44.0, weight=500.0, font=SANS, color=hex("#9198a1")).translate(x + 214.0, y + 44.0)
+        text("rattle", size=44.0, weight=800.0, font=SANS, color=hex("#e6edf3")).translate(x + 486.0, y + 44.0)
+        ui.tag(x + 640.0, y + 50.0, "Public", hex("#8b949e"), size=23.0, font=SANS, dot=false)
+        # the link, as GitHub shows it under the name
+        text("github.com/anthropics/rattle", size=28.0, font=MONO, color=hex("#4493f8")).translate(x + 216.0, y + 128.0)
+
+## The link, lifted off the repo card: a blue chip with a chain icon.
+fn link_chip(x: f64, y: f64, words: string) -> Child $ Drawing:
+    h := 64.0
+    w := ui.mono_w(words, 24.0) + 92.0
+    group:
+        rect(x + 4.0, y + 12.0, w, h, Color::black().fade(0.5), radius=h / 2.0).look(blur(12.0))
+        path(rounded_rect(x, y, w, h, radius=h / 2.0), linear(0.0, y, 0.0, y + h, [hex("#4c9bff"), hex("#1f6feb")]))
+        stroke(rounded_rect(x + 1.5, y + 1.5, w - 3.0, h - 3.0, radius=h / 2.0 - 1.5), StrokeStyle::new(1.5), linear(0.0, y, 0.0, y + h, [Color::white().fade(0.45), Color::white().fade(0.0)]))
+        ui.link_icon(x + 36.0, y + h / 2.0, 14.0, Color::white())
+        ui.text_at(words, x + 64.0, y + h / 2.0, 24.0, weight=600.0, font=MONO)
+
+## The friend's phone, `w` wide at (x, y): a titanium frame with its
+## buttons, the island and status bar, a chat with one sent bubble (a link
+## preview of the repo over "look what I built"), the 😐 tapback on it, and
+## the page the link opens rising as a sheet, its code all gray.
+fn friend_phone(x: f64, y: f64, w: f64, sent: f64, opened: f64, react: f64, m: Maker, toks: List[Tok]) -> Child $ Drawing:
+    h := w * 2.05
+    r := w * 0.15
+    sx := x + 12.0
+    sy := y + 12.0
+    sw := w - 24.0
+    sh := h - 24.0
+    group:
+        rect(x + 18.0, y + 34.0, w, h, Color::black().fade(0.6), radius=r).look(blur(28.0))
+        # side buttons
+        for (bx, by, bh) in [(x - 5.0, y + 150.0, 46.0), (x - 5.0, y + 214.0, 78.0), (x - 5.0, y + 304.0, 78.0), (x + w - 1.0, y + 230.0, 112.0)]:
+            path(rounded_rect(bx, by, 6.0, bh, radius=3.0), linear(bx, 0.0, bx + 6.0, 0.0, [hex("#5b6370"), hex("#2a2f37")]))
+        # the frame: brushed titanium, lit from the top left
+        path(rounded_rect(x, y, w, h, radius=r), linear(x, y, x + w, y + h, [hex("#6b7380"), hex("#30353e"), hex("#1c2027"), hex("#4a515c")]))
+        stroke(rounded_rect(x + 1.5, y + 1.5, w - 3.0, h - 3.0, radius=r - 1.5), StrokeStyle::new(2.0), linear(x, y, x + w, y + h, [Color::white().fade(0.5), Color::white().fade(0.0), Color::white().fade(0.18)]))
+        rect(x + 6.0, y + 6.0, w - 12.0, h - 12.0, hex("#050608"), radius=r - 6.0)
+        scr := group:
+            path(rounded_rect(sx, sy, sw, sh, radius=r - 12.0), linear(0.0, sy, 0.0, sy + sh, [hex("#14171d"), hex("#0b0d11")]))
+            # status bar
+            ui.text_at("9:41", sx + 34.0, sy + 34.0, 20.0, weight=700.0)
+            for i in 0..4:
+                bh := 6.0 + f64(i) * 3.5
+                rect(sx + sw - 108.0 + f64(i) * 7.0, sy + 41.0 - bh, 5.0, bh, Color::white(), radius=1.5)
+            stroke(rounded_rect(sx + sw - 70.0, sy + 26.0, 34.0, 17.0, radius=5.0), StrokeStyle::new(1.6), .Solid(Color::white().fade(0.6)))
+            rect(sx + sw - 67.0, sy + 29.0, 24.0, 11.0, Color::white(), radius=3.0)
+            rect(sx + sw - 34.0, sy + 31.0, 3.0, 7.0, Color::white().fade(0.6), radius=1.5)
+            # the chat's header: back, the friend's initial, their name
+            ui.caret(sx + 30.0, sy + 104.0, 9.0, hex("#4c9bff")).rotate(1.5708, about=.Some(Point { x: sx + 30.0, y: sy + 104.0 }))
+            ccx := sx + sw / 2.0
+            path(ellipse(ccx, sy + 96.0, 27.0, 27.0), linear(0.0, sy + 69.0, 0.0, sy + 123.0, [hex("#a5b4c8"), hex("#5d6b80")]))
+            ui.text_c("S", ccx, sy + 96.0, 26.0, weight=700.0)
+            ui.text_c("Sam", ccx, sy + 142.0, 18.0, weight=500.0, color=hex("#9198a1"))
+            rect(sx, sy + 162.0, sw, 1.5, Color::white().fade(0.08))
+            # the sent bubble: the link's preview card over the words
+            if sent > 0.0:
+                bw := sw - 52.0
+                bx := sx + sw - bw - 14.0
+                by := sy + 186.0
+                pv := 112.0
+                bh := pv + 58.0
+                b := group:
+                    path(Outline {}.move_to(bx + bw - 22.0, by + bh - 20.0).quad_to(bx + bw + 2.0, by + bh + 2.0, bx + bw + 10.0, by + bh + 4.0).quad_to(bx + bw - 14.0, by + bh + 2.0, bx + bw - 34.0, by + bh - 4.0).close(), .Solid(hex("#1f6feb")))
+                    card_g := group:
+                        rect(bx, by, bw, pv, hex("#1c2330"))
+                        common.avatar(m, bx + 16.0, by + 16.0, 48.0)
+                        ui.text_at("ts-rattle", bx + 78.0, by + 32.0, 22.0, weight=700.0)
+                        ui.text_at("pingdotgg", bx + 78.0, by + 58.0, 17.0, weight=500.0, color=hex("#9198a1"))
+                        ui.text_at("github.com", bx + 16.0, by + 92.0, 15.0, weight=500.0, font=MONO, color=hex("#7d8590"))
+                        path(rounded_rect(bx, by + pv, bw, 58.0, radius=0.0), linear(0.0, by + pv, 0.0, by + bh, [hex("#3d8bff"), hex("#1f6feb")]))
+                        ui.text_at("look what I built", bx + 16.0, by + pv + 29.0, 21.0, weight=500.0)
+                    card_g.clip_path(rounded_rect(bx, by, bw, bh, radius=22.0))
+                    stroke(rounded_rect(bx + 1.0, by + 1.0, bw - 2.0, bh - 2.0, radius=21.0), StrokeStyle::new(1.5), linear(0.0, by, 0.0, by + bh, [Color::white().fade(0.22), Color::white().fade(0.0)]))
+                b.opacity(sent).translate(0.0, lerp(16.0, 0.0, sent))
+                # the tapback: 😐 on the bubble's corner
+                if react > 0.0:
+                    tx := bx - 4.0
+                    ty := by - 6.0
+                    tb := group:
+                        circle(tx + 2.0, ty + 6.0, 39.0, Color::black().fade(0.55)).look(blur(8.0))
+                        path(ellipse(tx, ty, 38.0, 38.0), linear(0.0, ty - 38.0, 0.0, ty + 38.0, [hex("#41464f"), hex("#24282f")]))
+                        stroke(ellipse(tx, ty, 37.0, 37.0), StrokeStyle::new(1.5), linear(0.0, ty - 38.0, 0.0, ty + 38.0, [Color::white().fade(0.3), Color::white().fade(0.05)]))
+                        ui.meh(tx, ty, 28.0)
+                    tb.scale(back_out(react), about=.Some(Point { x: tx, y: ty }))
+            # the opened page rises as a sheet: a URL bar, the file, gray code
+            if opened > 0.0:
+                top := lerp(sy + sh, sy + 400.0, ease_out(opened))
+                sheet := group:
+                    rect(sx, top + 10.0, sw, sh, Color::black().fade(0.6), radius=26.0).look(blur(14.0))
+                    rect(sx, top, sw, sh, hex("#0d1117"), radius=26.0)
+                    rect(sx + sw / 2.0 - 22.0, top + 9.0, 44.0, 5.0, Color::white().fade(0.25), radius=2.5)
+                    rect(sx + 16.0, top + 24.0, sw - 32.0, 40.0, hex("#1c2128"), radius=20.0)
+                    ui.text_c("github.com/pingdotgg/ts-rattle", sx + sw / 2.0, top + 44.0, 15.0, weight=500.0, font=MONO, color=hex("#9198a1"))
+                    common.avatar(m, sx + 18.0, top + 80.0, 30.0)
+                    ui.text_at("comment_ranges.rt", sx + 58.0, top + 95.0, 18.0, weight=600.0)
+                    rect(sx, top + 122.0, sw, 1.5, Color::white().fade(0.08))
+                    for tk in &toks:
+                        if tk.line < 12:
+                            text(tk.text, size=16.0, font=MONO, color=gray()).translate(sx + 18.0 + f64(tk.col) * 16.0 * ADVANCE, top + 138.0 + f64(tk.line) * 25.0)
+                sheet.clip_path(rounded_rect(sx, top, sw, sh, radius=26.0))
+            # the glass: one faint reflection across the screen
+            path(Outline {}.move_to(sx + sw * 0.55, sy).line_to(sx + sw, sy).line_to(sx + sw, sy + sh * 0.18).line_to(sx, sy + sh * 0.62).line_to(sx, sy + sh * 0.42).close(), linear(sx, sy, sx + sw, sy + sh * 0.5, [Color::white().fade(0.0), Color::white().fade(0.045), Color::white().fade(0.0)]))
+        scr.clip_path(rounded_rect(sx, sy, sw, sh, radius=r - 12.0))
+        # the island
+        rect(x + w / 2.0 - 56.0, y + 26.0, 112.0, 32.0, Color::black(), radius=16.0)
+        circle(x + w / 2.0 + 36.0, y + 42.0, 6.0, hex("#0d1a2c"))
+
+pub fn s1() -> Child $ Drawing:
+    t := clock(8500)
+    # Anthropic's repo on the card; the file is one somebody built in it
+    lang := common.rattle()
+    m := common.ts_rattle()
+    toks := lex(m.pane.source)
+    n := line_count(&m.pane)
+    size := 30.0
+    px := 60.0
+    py := 470.0
+    pw := 960.0
+    c_build := cue(0, "build")
+    c_send := cue(0, "send")
+    c_link := cue(0, "link")
+    c_gray := cue(0, "gray")
+    c_bummer := cue(0, "BUMMER")
+    card_in := after(t, cue(0, "Anthropic") - 250.0, 700.0)
+    page_in := after(t, cue(0, "released"), 700.0)
+    typing := between(t, c_build - 150.0, c_send - c_build)
+    fly := between(t, c_send, c_link + 350.0 - c_send)
+    phone_in := after(t, cue(0, "friends") - 250.0, 700.0)
+    opened := after(t, cue(0, "and") - 100.0, 450.0)
+    react := after(t, c_gray, 350.0)
+    PX := 610.0
+    PY := 540.0
+    PW := 384.0
+    shown := group:
+        room_bg()
+        # the cursor in the dark, before anything
+        if t < 500.0:
+            blink := if (t / 240.0).floor() % 2.0 == 0.0: 1.0 else: 0.0
+            rect(W / 2.0 - 3.0, H / 2.0 - 30.0, 6.0, 60.0, Color::white().fade(0.9 * blink))
+        # the repo, tilted like a card thrown on a table
+        card := repo_card(lang, 60.0, 200.0)
+        card.rotate(-0.035 - 0.05 * after(t, c_bummer, 900.0), about=.Some(Point { x: 540.0, y: 305.0 }))
+            .translate(0.0, lerp(-500.0, 0.0, ease_out(card_in)))
+            .opacity(card_in)
+        # the file: its lines typed in gray, then falling off on "bummer"
+        if page_in > 0.0:
+            body := group:
+                chrome(m, px, py, pw, size, n, m.pane.first)
+                g := group:
+                    for (i, tk) in toks.enumerate():
+                        if f64(tk.line) < typing * f64(n):
+                            x := code_x(px, size) + f64(tk.col) * size * ADVANCE
+                            y := code_y(py) + f64(tk.line) * size * LEAD
+                            fall_at := c_bummer - 150.0 + hash(f64(i)) * 500.0
+                            d := (t - fall_at).max(0.0)
+                            token_at(tk, x, y + 0.0035 * d * d, size, gray(), spin=(hash(f64(i) + 3.0) - 0.5) * d * 0.004)
+                g.clip_path(rounded_rect(code_x(px, size) - 4.0, py, pw - 120.0, H, radius=0.0))
+            body.rotate(0.025, about=.Some(Point { x: 540.0, y: 900.0 }))
+                .translate(0.0, lerp(700.0, 0.0, ease_out(page_in)))
+                .opacity(page_in)
+        # the friend's phone: the link opens a gray page; 😐
+        if phone_in > 0.0:
+            sent := if fly >= 1.0: 1.0 else: 0.0
+            ph := friend_phone(PX, PY, PW, sent, opened, react, m, toks.clone())
+            ph.rotate(0.1 + 0.06 * after(t, c_bummer, 800.0), about=.Some(Point { x: PX + PW / 2.0, y: PY + PW })).translate(lerp(520.0, 0.0, phone_in), 50.0 * after(t, c_bummer, 900.0))
+        # the link lifts off the repo card and flies to the phone
+        if fly > 0.0 && fly < 0.98:
+            lx := lerp(276.0, PX + 60.0, fly)
+            ly := lerp(328.0, PY + 230.0, fly) - 260.0 * 4.0 * fly * (1.0 - fly)
+            g2 := link_chip(lx, ly, "github.com/pingdotgg/ts-rattle")
+            g2.rotate(0.3 * (1.0 - fly), about=.Some(Point { x: lx + 260.0, y: ly + 32.0 })).scale(lerp(1.0, 0.6, fly), about=.Some(Point { x: lx, y: ly + 32.0 }))
+        punch("BUMMER.", 70.0, 1110.0, 110.0, hex("#ff7b72"), c_bummer, 99999.0, t)
+    shown
+
+# ---------------------------------------------------------------- 02 the chip
+
+## The seven logos orbiting a point, a flattened ring seen from above:
+## `front` draws the near half, else the far half.
+fn logo_ring(cx: f64, cy: f64, rx: f64, ry: f64, t: f64, spread: f64, front: bool, alpha: f64, d: f64 = 104.0) -> Child $ Drawing:
+    ms_ := makers()
+    group:
+        for (i, m) in ms_.enumerate():
+            a := f64(i) / 7.0 * 6.2831853 + t * 0.00045
+            depth := a.sin()
+            if (depth >= 0.0) == front:
+                s := 0.78 + 0.3 * (depth + 1.0) / 2.0
+                x := cx + a.cos() * rx * spread
+                y := cy + a.sin() * ry * spread
+                dd := d * s
+                logo_tile(*m, x - dd / 2.0, y - dd / 2.0, dd).opacity(alpha * (0.55 + 0.45 * (depth + 1.0) / 2.0))
+
+## GitHub's language picker, closed or open: a raised select with a caret,
+## and under it a menu card, each row a language's logo tile and name, the
+## first row lit as if hovered.
+fn picker(x: f64, y: f64, open: f64) -> Child $ Drawing:
+    w := 600.0
+    h := 78.0
+    rows := 3
+    rh := 80.0
+    names := ["Rattle", "Blood", "Gig"]
+    ms_ := [common.rattle(), common.blood(), common.gig()]
+    group:
+        rect(x + 4.0, y + 12.0, w, h, Color::black().fade(0.5), radius=16.0).look(blur(14.0))
+        path(rounded_rect(x, y, w, h, radius=16.0), linear(0.0, y, 0.0, y + h, [hex("#2a313b"), hex("#1d232b")]))
+        stroke(rounded_rect(x + 1.5, y + 1.5, w - 3.0, h - 3.0, radius=14.5), StrokeStyle::new(1.5), linear(0.0, y, 0.0, y + h, [Color::white().fade(0.16), Color::white().fade(0.0)]))
+        stroke(rounded_rect(x, y, w, h, radius=16.0), StrokeStyle::new(2.0), .Solid(hex("#3d444d")))
+        ui.text_at("Language:", x + 28.0, y + h / 2.0, 30.0, weight=500.0, color=hex("#9198a1"))
+        ui.text_at("Select…", x + 28.0 + ui.sans_w("Language: ", 30.0, weight=500.0), y + h / 2.0, 30.0, weight=700.0, color=hex("#e6edf3"))
+        ui.caret(x + w - 44.0, y + h / 2.0, 10.0, hex("#e6edf3"))
+        if open > 0.0:
+            my := y + h + 12.0
+            mh := f64(rows) * rh + 16.0
+            g := group:
+                rect(x + 6.0, my + 18.0, w, mh, Color::black().fade(0.6), radius=18.0).look(blur(22.0))
+                path(rounded_rect(x, my, w, mh, radius=18.0), linear(0.0, my, 0.0, my + mh, [hex("#1d232b"), hex("#151a21")]))
+                stroke(rounded_rect(x + 1.5, my + 1.5, w - 3.0, mh - 3.0, radius=16.5), StrokeStyle::new(1.5), linear(0.0, my, 0.0, my + mh, [Color::white().fade(0.14), Color::white().fade(0.0)]))
+                stroke(rounded_rect(x, my, w, mh, radius=18.0), StrokeStyle::new(2.0), .Solid(hex("#3d444d")))
+                for i in 0..rows:
+                    ry := my + 8.0 + f64(i) * rh
+                    if i == 0:
+                        rect(x + 8.0, ry, w - 16.0, rh, hex("#2f81f7").fade(0.16), radius=12.0)
+                        rect(x + 8.0, ry + 16.0, 4.0, rh - 32.0, hex("#2f81f7"), radius=2.0)
+                    logo_tile(ms_[i], x + 26.0, ry + (rh - 52.0) / 2.0, 52.0)
+                    ui.text_at(names[i], x + 98.0, ry + rh / 2.0, 30.0, weight=600.0, color=hex("#e6edf3"))
+            g.opacity(open).translate(0.0, lerp(-20.0, 0.0, open))
+
+pub fn s2() -> Child $ Drawing:
+    t := clock(4800)
+    fuse := span(250, 1400)
+    ring := after(t, cue(1, "colors") - 300.0, 900.0)
+    c_lang := cue(1, "language")
+    pick := after(t, cue(1, "don't") - 200.0, 250.0)
+    opened := after(t, cue(1, "even"), 220.0)
+    smash := between(t, cue(1, "pick") + 60.0, 600.0)
+    tail := tail_of(1)
+    c := chip_s2()
+    cx := c.x + c.w / 2.0
+    cy := c.y + c.w / 2.0
+    shown := group:
+        room_bg(glow_at=0.45)
+        spot(cx, cy, 900.0, token_purple(), 0.25 * fuse)
+        g := group:
+            logo_ring(cx, cy + 40.0, 440.0, 150.0, t, ease_out(ring), false, ring)
+        g.opacity(1.0 - tail)
+        if !handed_over(1, t):
+            draw_chip(c, fuse=fuse, halo=0.3 + 0.7 * fuse)
+        g2 := group:
+            logo_ring(cx, cy + 40.0, 440.0, 150.0, t, ease_out(ring), true, ring)
+        g2.opacity(1.0 - tail)
+        if pick > 0.0 && smash < 1.0:
+            pk := picker(240.0, 1000.0, opened)
+            pk.opacity(pick * (1.0 - tail)).look(shatter_out(smash))
+        pu := punch("ANY LANGUAGE", 216.0, 1080.0, 84.0, hex("#7ee787"), c_lang, 99999.0, t)
+        pu.opacity(1.0 - tail)
+    shown
+
+# ---------------------------------------------------------------- 03 the highlighter
+
+pub let S3_SIZE: f64 = 34.0
+pub let S3_X: f64 = 60.0
+pub let S3_Y: f64 = 240.0
+pub let S3_W: f64 = 960.0
+
+## When token k leaves its place, in ms: the first line one by one, slowly
+## enough to read, then the rest in a stream.
+fn launch(k: i64, first_line: i64, base: f64) -> f64:
+    if k < first_line: base + f64(k) * 120.0 else: base + f64(first_line) * 120.0 + f64(k - first_line) * 22.0
+
+pub let FLY_IN: f64 = 520.0
+pub let INSIDE: f64 = 380.0
+pub let FLY_OUT: f64 = 680.0
+
+## A tiny neural network drawn inside the chip at (x, y), `w` wide, its
+## nodes firing with `activity`.
+fn net(x: f64, y: f64, w: f64, activity: f64, t: f64) -> Child $ Drawing:
+    cols := [3, 4, 4, 3]
+    let mut pts: List[Point] = []
+    let mut layer: List[i64] = []
+    for (ci, n) in cols.enumerate():
+        for j in 0..*n:
+            pts.push(Point { x: x + w * (0.22 + 0.56 * f64(ci) / 3.0), y: y + w * (0.5 + (f64(j) - (f64(*n) - 1.0) / 2.0) * 0.14) })
+            layer.push(i64(ci))
+    group:
+        for (a, pa) in pts.enumerate():
+            for (b, pb) in pts.enumerate():
+                if layer[b] == layer[a] + 1:
+                    fire := hash(f64(a * 13 + b) + (t / 90.0).floor())
+                    lit := if fire > 0.6: activity else: activity * 0.25
+                    stroke(Outline {}.move_to(pa.x, pa.y).line_to(pb.x, pb.y), StrokeStyle::new(2.0), .Solid(token_purple().mix(Color::white(), 0.4).fade(0.15 + 0.6 * lit)))
+        for (a, pa) in pts.enumerate():
+            fire := hash(f64(a) * 7.0 + (t / 90.0).floor())
+            c := tokens()[a % 6]
+            circle(pa.x, pa.y, w * 0.022, Color::white().mix(c, 0.5).fade(0.3 + 0.7 * activity * fire))
+
+pub fn s3() -> Child $ Drawing:
+    t := clock(6800)
+    head := span(0, 800)
+    tail := tail_of(2)
+    m := common.hd()
+    toks := lex(m.pane.source)
+    n := line_count(&m.pane)
+    size := S3_SIZE
+    base := cue(2, "reads") - 60.0
+    let mut first_line = 0
+    for tk in &toks:
+        if tk.line == 0:
+            first_line += 1
+    c := spot_lerp(chip_s2(), chip_s3(), ease_in_out(head))
+    ccx := c.x + c.w / 2.0
+    ccy := c.y + c.w / 2.0
+    mouth := Point { x: ccx, y: c.y + c.w * 0.18 }
+    # how busy the chip is: tokens inside it now
+    let mut activity = 0.0
+    for k in 0..toks.len():
+        d := t - launch(i64(k), first_line, base)
+        if d > FLY_IN - 120.0 && d < FLY_IN + INSIDE + 120.0:
+            activity += 0.35
+    activity = activity.min(1.0)
+    page_y := lerp(-700.0, S3_Y, ease_out(head))
+    sweep := clamp01((t - cue(2, "for") + 250.0) / 650.0)
+    shown := group:
+        r := room_bg(glow_at=0.5)
+        r.opacity(head)
+        spot(ccx, ccy, 700.0, token_purple(), 0.2 + 0.3 * activity)
+        # the page, its tokens leaving and coming back
+        if !handed_over(2, t):
+            pg := group:
+                chrome(m, S3_X, page_y, S3_W, size, n, m.pane.first)
+                for (k, tk) in toks.enumerate():
+                    d := t - launch(i64(k), first_line, base)
+                    if d < 0.0 || d >= FLY_IN + INSIDE + FLY_OUT:
+                        x := code_x(S3_X, size) + f64(tk.col) * size * ADVANCE
+                        y := code_y(page_y) + f64(tk.line) * size * LEAD
+                        landed := d >= FLY_IN + INSIDE + FLY_OUT
+                        colour := if landed: tk.color else: gray()
+                        tt := token_at(tk, x, y, size, colour)
+                        flash := if landed: 1.0 - clamp01((d - FLY_IN - INSIDE - FLY_OUT) / 350.0) else: 0.0
+                        if flash > 0.0:
+                            tt.look(glow(16.0, strength=1.2 * flash))
+            ui.sheen(S3_X, page_y, S3_W, page_height(n, size), ease_in_out(sweep), radius=18.0)
+        # the chip, the network inside it lit as tokens pass
+        if !handed_over(2, t):
+            g := group:
+                draw_chip(c, fuse=1.0, halo=0.5 + 0.5 * activity)
+                net(c.x, c.y, c.w, activity * head, t)
+            g.opacity(1.0 - tail)
+            sp := spec("gpu-lexer", "tiny neural net", 60.0, 1000.0, cue(2, "tiny"), 99999.0, t)
+            sp.opacity(1.0 - tail)
+        # tokens in flight: gray into the mouth, colored out of the sides
+        for (k, tk) in toks.enumerate():
+            d := t - launch(i64(k), first_line, base)
+            if d >= 0.0 && d < FLY_IN + INSIDE + FLY_OUT:
+                x := code_x(S3_X, size) + f64(tk.col) * size * ADVANCE
+                y := code_y(page_y) + f64(tk.line) * size * LEAD
+                tw := f64(tk.text.chars().count()) * size * ADVANCE
+                home := Point { x: x + tw / 2.0, y: y + size * 0.6 }
+                side := if k % 2 == 0: -1.0 else: 1.0
+                port := Point { x: ccx + side * (c.w * 0.5 + 10.0), y: ccy + c.w * 0.05 }
+                for ghost in 0..3:
+                    dg := d - f64(ghost) * 14.0
+                    alpha := if ghost == 0: 1.0 else: 0.28 / f64(ghost * ghost)
+                    if dg >= 0.0 && dg < FLY_IN:
+                        s := dg / FLY_IN
+                        e := s * s
+                        p := bez(home, Point { x: lerp(home.x, mouth.x, 0.25), y: home.y + 340.0 }, mouth, e)
+                        if ghost == 0:
+                            token_at(tk, p.x - tw / 2.0 + 5.0, p.y - size * 0.6 + 10.0 + 14.0 * (1.0 - e), size, Color::black(), s=lerp(1.0, 0.3, e), alpha=0.7)
+                        token_at(tk, p.x - tw / 2.0, p.y - size * 0.6, size, gray().mix(Color::white(), s), s=lerp(1.0, 0.3, e), alpha=alpha)
+                    if dg >= FLY_IN + INSIDE && dg < FLY_IN + INSIDE + FLY_OUT:
+                        s := (dg - FLY_IN - INSIDE) / FLY_OUT
+                        e := ease_out(s)
+                        p := bez(port, Point { x: port.x + side * 380.0, y: lerp(port.y, home.y, 0.35) - 120.0 }, home, e)
+                        if ghost == 0:
+                            token_at(tk, p.x - tw / 2.0 + 5.0, p.y - size * 0.6 + 10.0 + 14.0 * (1.0 - e), size, Color::black(), s=lerp(0.3, 1.0, back_out(s)), alpha=0.7)
+                        tt := token_at(tk, p.x - tw / 2.0, p.y - size * 0.6, size, tk.color, s=lerp(0.3, 1.0, back_out(s)), alpha=alpha)
+                        if ghost == 0:
+                            tt.look(glow(14.0, strength=0.9))
+    shown
+
+# ---------------------------------------------------------------- 04 hero: every creator's code
+
+pub let TILT: f64 = -0.17
+pub let TILE: f64 = 0.55
+
+## Where each creator's page hangs on the wall (its center, before the
+## wall's tilt), in `makers()` order; hd is in the middle.
+fn tile_centers() -> List[Point]:
+    [
+        Point { x: 250.0, y: 330.0 },
+        Point { x: 860.0, y: 470.0 },
+        Point { x: 170.0, y: 1050.0 },
+        Point { x: 930.0, y: 1120.0 },
+        Point { x: 300.0, y: 1620.0 },
+        Point { x: 860.0, y: 1680.0 },
+        Point { x: 540.0, y: 960.0 },
+    ]
+
+fn tile_h(m: &Maker) -> f64:
+    page_height(line_count(&m.pane), S3_SIZE)
+
+## A page as a node at (0, 0): gray above `wave` (flat y), colored below,
+## or all colored when `wave` is past it.
+fn wave_page(m: Maker, wave: f64) -> Node $ Drawing:
+    gray_n := node(fn(): _ := page(m, 0.0, 0.0, S3_W, S3_SIZE, 0.0))
+    lit_n := node(fn(): _ := page(m, 0.0, 0.0, S3_W, S3_SIZE, 1.0))
+    Node::shader(WAVE, [gray_n, lit_n], params=[wave, 60.0])
+
+pub fn s4() -> Child $ Drawing:
+    t := clock(4500)
+    head := span(0, 900)
+    wave := span(1000, 3400)
+    ms_ := makers()
+    centers := tile_centers()
+    mid := Point { x: W / 2.0, y: H / 2.0 }
+    wave_y := lerp(-300.0, 2300.0, wave)
+    shown := group:
+        r := room_bg(glow_at=0.5)
+        r.opacity(head)
+        wall := group:
+            for i in 0..6:
+                m := ms_[i]
+                ctr := centers[i]
+                h := tile_h(&m) * TILE
+                top := ctr.y - h / 2.0
+                # each page slides in from beyond its own edge of the frame
+                out_x := (ctr.x - mid.x) * 1.6
+                out_y := (ctr.y - mid.y) * 0.8
+                k := ease_out(clamp01((t - f64(i) * 70.0) / 900.0))
+                local := if wave > 0.0: (wave_y - top) / TILE else: -1000.0
+                add(wave_page(m, local)).scale(TILE, about=.Some(Point { x: 0.0, y: 0.0 }))
+                    .translate(ctr.x - S3_W * TILE / 2.0 + out_x * (1.0 - k), top + out_y * (1.0 - k))
+                    .opacity(k)
+            # each creator's badge: avatar and language logo, as the light reaches them
+            for i in 0..7:
+                m := ms_[i]
+                ctr := centers[i]
+                h := tile_h(&m) * TILE
+                bx := ctr.x - S3_W * TILE / 2.0 - 30.0
+                by := ctr.y - h / 2.0 - 56.0
+                pop := back_out(clamp01((wave_y - by) / 260.0))
+                if pop > 0.0:
+                    b := group:
+                        avatar(m, bx, by, 96.0)
+                        logo_tile(m, bx + 66.0, by + 52.0, 60.0)
+                    b.scale(pop, about=.Some(Point { x: bx + 48.0, y: by + 48.0 }))
+            # the line of light running down the wall
+            if wave > 0.0 && wave < 1.0:
+                beam(-700.0, wave_y, W + 700.0, wave_y, 26.0, Color::white(), 4.0 * wave * (1.0 - wave))
+        wall.rotate(TILT, about=.Some(mid))
+        # hd's page: comes from the highlighter and takes its place on the wall
+        hm := ms_[6]
+        hh := tile_h(&hm)
+        s := lerp(1.0, TILE, ease_in_out(head))
+        hx := lerp(S3_X, mid.x - S3_W * TILE / 2.0, ease_in_out(head))
+        hy := lerp(S3_Y, mid.y - hh * TILE / 2.0, ease_in_out(head))
+        hd_page := page(hm, 0.0, 0.0, S3_W, S3_SIZE, 1.0)
+        hd_page.scale(s, about=.Some(Point { x: 0.0, y: 0.0 })).translate(hx, hy).rotate(TILT * ease_in_out(head), about=.Some(mid))
+    shown
+
+# ---------------------------------------------------------------- 05 private
+
+
+## Where the laptop's page sits and how it is scaled.
+pub let LAP_S: f64 = 0.78
+
+fn lap_page_x() -> f64:
+    sw := LID_W - 44.0
+    LID_X + 22.0 + (sw - S3_W * LAP_S) / 2.0
+
+fn lap_page_y() -> f64:
+    LID_Y + 22.0 + 92.0
+
+## A token's place on the laptop's page: its top left on screen.
+fn lap_token(tk: &Tok) -> Point:
+    Point { x: lap_page_x() + (code_x(0.0, S3_SIZE) + f64(tk.col) * S3_SIZE * ADVANCE) * LAP_S, y: lap_page_y() + (code_y(0.0) + f64(tk.line) * S3_SIZE * LEAD) * LAP_S }
+
+## The laptop head on: an aluminium lid with its camera, a browser in its
+## screen (traffic lights, a URL bar with a lock, hd's colored page, the
+## extension's chip in the toolbar), a glass reflection, and the deck with
+## the GPU under a cut-away window, its cores lighting with `gpu`.
+fn laptop(gpu: f64, t: f64) -> Child $ Drawing:
+    sx := LID_X + 22.0
+    sy := LID_Y + 22.0
+    sw := LID_W - 44.0
+    sh := LID_H - 44.0
+    dy := LID_Y + LID_H
+    group:
+        rect(LID_X + 14.0, LID_Y + 40.0, LID_W, LID_H + 60.0, Color::black().fade(0.55), radius=30.0).look(blur(30.0))
+        path(rounded_rect(LID_X, LID_Y, LID_W, LID_H, radius=28.0), linear(LID_X, LID_Y, LID_X + LID_W, LID_Y + LID_H, [hex("#4a515c"), hex("#2a2f37"), hex("#1b1f26")]))
+        stroke(rounded_rect(LID_X + 1.5, LID_Y + 1.5, LID_W - 3.0, LID_H - 3.0, radius=26.5), StrokeStyle::new(2.0), linear(LID_X, LID_Y, LID_X + LID_W, LID_Y + LID_H, [Color::white().fade(0.4), Color::white().fade(0.05), Color::white().fade(0.15)]))
+        circle(LID_X + LID_W / 2.0, LID_Y + 11.0, 4.0, hex("#0d1a2c"))
+        rect(sx, sy, sw, sh, hex("#010409"), radius=10.0)
+        # the browser's toolbar
+        path(rounded_rect(sx, sy, sw, 76.0, radius=10.0), linear(0.0, sy, 0.0, sy + 76.0, [hex("#262b33"), hex("#1b1f26")]))
+        for (i, c) in [hex("#ff5f57"), hex("#febc2e"), hex("#28c840")].enumerate():
+            circle(sx + 28.0 + f64(i) * 24.0, sy + 38.0, 7.5, *c)
+        ux := sx + 108.0
+        uw := sw - 300.0
+        path(rounded_rect(ux, sy + 18.0, uw, 40.0, radius=20.0), linear(0.0, sy + 18.0, 0.0, sy + 58.0, [hex("#0b0f14"), hex("#121821")]))
+        stroke(rounded_rect(ux, sy + 18.0, uw, 40.0, radius=20.0), StrokeStyle::new(1.5), .Solid(Color::white().fade(0.08)))
+        # the lock
+        rect(ux + 18.0, sy + 38.0, 14.0, 11.0, hex("#9198a1"), radius=2.5)
+        stroke(rounded_rect(ux + 20.5, sy + 30.0, 9.0, 12.0, radius=4.5), StrokeStyle::new(2.0), .Solid(hex("#9198a1")))
+        ui.text_at("github.com/HerringtonDarkholme/hd-lang", ux + 42.0, sy + 38.0, 20.0, weight=500.0, font=MONO, color=hex("#9198a1"))
+        pg := page(common.hd(), 0.0, 0.0, S3_W, S3_SIZE, 1.0)
+        pg.scale(LAP_S, about=.Some(Point { x: 0.0, y: 0.0 })).translate(lap_page_x(), lap_page_y()).clip_path(rounded_rect(sx, sy + 76.0, sw, sh - 76.0, radius=0.0))
+        # the glass
+        path(Outline {}.move_to(sx + sw * 0.62, sy).line_to(sx + sw * 0.82, sy).line_to(sx + sw * 0.5, sy + sh).line_to(sx + sw * 0.3, sy + sh).close(), linear(sx + sw * 0.3, 0.0, sx + sw * 0.82, 0.0, [Color::white().fade(0.0), Color::white().fade(0.035), Color::white().fade(0.0)]))
+        # the deck: a lit front lip, the hinge shadow, the trackpad's notch
+        path(Outline {}.move_to(LID_X - 70.0, dy).line_to(LID_X + LID_W + 70.0, dy).line_to(LID_X + LID_W + 20.0, dy + 60.0).line_to(LID_X + 20.0, dy + 60.0).close(), linear(0.0, dy, 0.0, dy + 60.0, [hex("#4a515c"), hex("#2a2f37"), hex("#15181d")]))
+        rect(LID_X - 40.0, dy, LID_W + 80.0, 3.0, Color::white().fade(0.25))
+        rect(LID_X + LID_W / 2.0 - 90.0, dy + 54.0, 180.0, 6.0, hex("#0f1216"), radius=3.0)
+        # the GPU, seen through a window cut in the deck
+        gx := LID_X + 150.0
+        gw := LID_W - 300.0
+        rect(gx, dy + 10.0, gw, 38.0, hex("#07090c"), radius=8.0)
+        stroke(rounded_rect(gx, dy + 10.0, gw, 38.0, radius=8.0), StrokeStyle::new(1.5), .Solid(Color::black().fade(0.8)))
+        ui.text_at("GPU", gx + 14.0, dy + 29.0, 18.0, weight=700.0, font=MONO, color=hex("#7d8590"))
+        for i in 0..18:
+            for j in 0..2:
+                cx := gx + 66.0 + f64(i) * ((gw - 80.0) / 18.0)
+                cy := dy + 15.0 + f64(j) * 16.0
+                on := hash(f64(i * 3 + j) + (t / 110.0).floor())
+                lit := gpu * (0.2 + 0.8 * on)
+                path(rounded_rect(cx, cy, 26.0, 12.0, radius=3.0), linear(0.0, cy, 0.0, cy + 12.0, [token_green().mix(Color::white(), 0.3).fade(lit), token_green().fade(lit * 0.7)]))
+        if gpu > 0.0:
+            rect(gx, dy + 10.0, gw, 38.0, token_green().fade(0.12 * gpu), radius=8.0).look(glow(16.0, strength=0.6 * gpu))
+
+## The cloud: where code would go if it left the machine. Lit from above
+## like every prop: a pale top, a cool shade under it, a rim of light, a
+## soft shadow, and the servers it stands for, as rack lights inside.
+fn cloud(cx: f64, cy: f64, lit: f64) -> Child $ Drawing:
+    puffs := [(cx - 100.0, cy + 18.0, 64.0), (cx - 20.0, cy - 30.0, 88.0), (cx + 80.0, cy - 6.0, 72.0), (cx + 140.0, cy + 30.0, 48.0)]
+    body := rounded_rect(cx - 160.0, cy + 10.0, 340.0, 70.0, radius=35.0)
+    g := group:
+        # the shadow it casts down onto the dark
+        rect(cx - 150.0, cy + 96.0, 320.0, 22.0, Color::black().fade(0.45), radius=11.0).look(blur(14.0))
+        for (x, y, r) in &puffs:
+            path(rounded_rect(x - r, y - r, r * 2.0, r * 2.0, radius=r), linear(0.0, cy - 120.0, 0.0, cy + 90.0, [hex("#eef3f8"), hex("#9aa7b6")]))
+        path(body.clone(), linear(0.0, cy + 10.0, 0.0, cy + 80.0, [hex("#b8c3cf"), hex("#7d8a99")]))
+        # the rack inside: three rows of server lights
+        for row in 0..3:
+            ry := cy + 4.0 + f64(row) * 22.0
+            rect(cx - 70.0, ry, 160.0, 14.0, hex("#2a323c").fade(0.75), radius=7.0)
+            for j in 0..3:
+                circle(cx - 54.0 + f64(j) * 18.0, ry + 7.0, 4.0, token_green().fade(0.9))
+        # the rim of the key light, along the top of the puffs
+        for (x, y, r) in &puffs:
+            stroke(rounded_rect(x - r + 2.0, y - r + 2.0, r * 2.0 - 4.0, r * 2.0 - 4.0, radius=r - 2.0), StrokeStyle::new(3.0), .Solid(Color::white().fade(0.35))).clip_path(rounded_rect(x - r, y - r, r * 2.0, r * 0.9, radius=0.0))
+    g.opacity(lit).look(glow(24.0, strength=0.18 * lit))
+
+# The glass cap over the laptop: a spherical cap whose round foot (radius
+# CAP_A) rests on the deck at CAP_BASE, CAP_H tall, seen from a little
+# above (CAP_TILT radians). The laptop settles to LAP_Z about the foot's
+# middle so the cap covers it.
+
+fn cap_r() -> f64:
+    (CAP_A * CAP_A + CAP_H * CAP_H) / (2.0 * CAP_H)
+
+## The cap's crown line on screen (its section through the middle): the y
+## of its surface above x.
+fn dome_y(x: f64) -> f64:
+    r := cap_r()
+    dx := (x - CAP_CX).abs().min(CAP_A)
+    CAP_BASE - CAP_TILT.cos() * (CAP_H - r + (r * r - dx * dx).sqrt())
+
+## A point of the laptop as drawn at full size, where it is once settled.
+fn settled(p: Point) -> Point:
+    Point { x: CAP_CX + (p.x - CAP_CX) * LAP_Z, y: CAP_BASE + (p.y - CAP_BASE) * LAP_Z }
+
+## A thin glass cap, ray-traced: a spherical cap (foot radius param 2,
+## height param 3) standing on the plane through screen y param 1 at x
+## param 0, seen from param 4 radians above. Each pixel's ray meets the
+## sphere twice: the far (inner) surface is drawn faintly, the near one
+## refracts what is behind it a little, toward its edges, and both reflect
+## more as they turn away (Fresnel), with the key light's highlight. The
+## foot, where the glass is cut, shows its thickness as a lit ellipse.
+## Param 5 fades it in.
+pub let DOME_GLASS: string = """
+fn kernel(p: vec2<f32>) -> vec4<f32> {
+    let u = unit(p);
+    let cx = param(0);
+    let base_y = param(1);
+    let a = param(2);
+    let hh = param(3);
+    let th = param(4);
+    let amt = param(5);
+    let base = input(0, p);
+    if (amt <= 0.0) {
+        return base;
+    }
+    let rr = (a * a + hh * hh) / (2.0 * hh);
+    let ctr = vec3<f32>(0.0, hh - rr, 0.0);
+    let d = vec3<f32>(0.0, -sin(th), -cos(th));
+    let ups = vec3<f32>(0.0, cos(th), -sin(th));
+    let o = vec3<f32>(u.x - cx, 0.0, 0.0) + ups * (base_y - u.y) - d * 4000.0;
+    let sky = working(vec3<f32>(0.70, 0.84, 1.0));
+    // the highlight sits on the crown's upper left, where a key light
+    // high above and behind the viewer's left shoulder meets it
+    let hv = normalize(vec3<f32>(-0.35, 0.9, 0.25));
+    var col = base.rgb;
+    var cover = 0.0;
+    let oc = o - ctr;
+    let b = dot(oc, d);
+    let c = dot(oc, oc) - rr * rr;
+    let disc = b * b - c;
+    if (disc > 0.0) {
+        let sq = sqrt(disc);
+        // the near surface: bends what is behind it, a little, at its edges
+        let pn = o + d * (-b - sq);
+        let pf = o + d * (-b + sq);
+        if (pn.y >= 0.0) {
+            let n = normalize(pn - ctr);
+            let ndv = abs(dot(n, d));
+            let side = vec2<f32>(n.x, -dot(n, ups)) * pow(1.0 - ndv, 1.5) * 16.0;
+            let cr = input(0, p + side * 1.15 * SCALE);
+            let cg = input(0, p + side * SCALE);
+            let cb = input(0, p + side * 0.85 * SCALE);
+            col = vec3<f32>(cr.r, cg.g, cb.b);
+        }
+        // the far surface, seen through the near one: faint
+        if (pf.y >= 0.0) {
+            let n = normalize(ctr - pf);
+            let ndv = abs(dot(n, d));
+            let fres = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
+            col = col + sky * fres * 0.3;
+            cover = max(cover, fres);
+        }
+        if (pn.y >= 0.0) {
+            let n = normalize(pn - ctr);
+            let ndv = abs(dot(n, d));
+            let fres = 0.03 + 0.97 * pow(1.0 - ndv, 4.0);
+            let spec = pow(max(dot(n, hv), 0.0), 320.0) * 1.2 + pow(max(dot(n, hv), 0.0), 40.0) * 0.06;
+            col = col + sky * fres * 0.8 + vec3<f32>(spec);
+            cover = max(cover, fres);
+        }
+    }
+    // the foot: the glass's cut edge, an ellipse a few pixels thick
+    let tf = -o.y / d.y;
+    let pfoot = o + d * tf;
+    let rf = length(pfoot.xz);
+    let foot = exp(-pow((rf - (a - 3.0)) / 2.6, 2.0));
+    let front = select(0.55, 1.0, pfoot.z > 0.0);
+    col = col + sky * foot * 0.9 * front;
+    let out = vec4<f32>(col, max(base.a, max(cover, foot)));
+    return mix(base, out, amt);
+}
+"""
+
+## How far above its resting place the jar is: it drops from above the
+## frame, lands at `land` and settles with a small bounce.
+fn dome_drop(t: f64, land: f64) -> f64:
+    fall := 420.0
+    if t < land - fall:
+        return -1600.0
+    if t < land:
+        f := (t - land + fall) / fall
+        return -1600.0 * (1.0 - f * f)
+    d := (t - land) / 1000.0
+    -26.0 * (d * 22.0).sin() * (-d * 9.0).exp()
+
+## Tokens lifting off the laptop's page toward the glass and falling back
+## home: `arcs` draws instead the glass answering where each struck.
+fn dome_tokens(t: f64, at: f64, toks: List[Tok], arcs: bool) -> Child $ Drawing:
+    group:
+        for i in 0..14:
+            tk := &toks[(i * 5 + 2) % toks.len()]
+            home := settled(lap_token(tk))
+            sz := S3_SIZE * LAP_S * LAP_Z
+            tw := f64(tk.text.chars().count()) * sz * ADVANCE
+            # toward the cloud, up and to the right
+            hit_x := (home.x + tw / 2.0 + 110.0 + (hash(f64(i) + 9.0) - 0.5) * 220.0).max(260.0).min(860.0)
+            hit_y := dome_y(hit_x) + 14.0
+            d := t - (at + f64(i) * 55.0)
+            up_ms := 360.0
+            back_ms := 620.0
+            if d > 0.0 && d < up_ms + back_ms:
+                if !arcs:
+                    if d < up_ms:
+                        e := (d / up_ms) * (d / up_ms)
+                        px := lerp(home.x + tw / 2.0, hit_x, e)
+                        py := lerp(home.y, hit_y, e)
+                        token_at(tk, px - tw / 2.0, py, sz, tk.color, s=lerp(1.0, 1.25, e)).look(glow(12.0, strength=0.9))
+                    else:
+                        s := (d - up_ms) / back_ms
+                        e := ease_in_out(s)
+                        px := lerp(hit_x, home.x + tw / 2.0, e)
+                        py := lerp(hit_y, home.y, e) - 60.0 * (4.0 * e * (1.0 - e))
+                        token_at(tk, px - tw / 2.0, py, sz, tk.color, s=lerp(1.25, 1.0, e), alpha=1.0 - 0.3 * s)
+                else:
+                    if d >= up_ms:
+                        s := (d - up_ms) / back_ms
+                        flash := 1.0 - clamp01(s * 1.8)
+                        if flash > 0.0:
+                            # a ring of light spreading through the glass from the strike
+                            spread := 30.0 + 170.0 * ease_out(clamp01(s * 1.8))
+                            let mut arc = Outline {}
+                            for k in 0..17:
+                                ax := hit_x + (f64(k) / 16.0 - 0.5) * 2.0 * spread
+                                ay := dome_y(ax)
+                                arc = if k == 0: arc.move_to(ax, ay) else: arc.line_to(ax, ay)
+                            stroke(arc, StrokeStyle::new(5.0 * flash + 1.0), .Solid(Color::white().mix(token_sky(), 0.35).fade(flash))).look(glow(12.0, strength=1.1 * flash))
+                            circle(hit_x, dome_y(hit_x) + 2.0, 10.0 * flash, Color::white().fade(flash)).look(glow(18.0, strength=1.5 * flash))
+
+pub fn s5() -> Child $ Drawing:
+    t := clock(5400)
+    pull := span(0, 1700)
+    c_never := cue(4, "NEVER")
+    c_your := cue(4, "Your")
+    gpu := after(t, cue(4, "runs") - 100.0, 500.0)
+    land := c_your - 60.0
+    drop := dome_drop(t, land)
+    dome := if t > land - 420.0: 1.0 else: 0.0
+    settled := after(t, land, 300.0)
+    c := chip_s5()
+    # from the chip in the toolbar, out to the whole laptop, settling small
+    # on the deck's middle so the cap can cover it
+    zoom := lerp(1.7, LAP_Z, ease_in_out(pull))
+    focus := Point { x: lerp(c.x + c.w / 2.0, CAP_CX, ease_in_out(pull)), y: lerp(c.y + c.w / 2.0, CAP_BASE, ease_in_out(pull)) }
+    anchor_y := lerp(900.0, CAP_BASE, ease_in_out(pull))
+    toks := lex(common.hd().pane.source)
+    handed := handed_over(4, t)
+    flying := toks.clone()
+    inside := node(fn():
+        _ := room_bg()
+        _ := cloud(800.0, 560.0, 1.0 - 0.45 * settled)
+        body := group:
+            laptop(gpu, t)
+            if !handed:
+                draw_chip(c, halo=0.4)
+        _ := body.scale(zoom, about=.Some(focus)).translate(W / 2.0 - focus.x, anchor_y - focus.y)
+        _ := dome_tokens(t, c_your + 40.0, flying.clone(), false)
+    )
+    shown := group:
+        if dome > 0.0:
+            add(Node::shader(DOME_GLASS, [inside.clone()], params=[CAP_CX, CAP_BASE + drop, CAP_A, CAP_H, CAP_TILT, 1.0]))
+            # the jar's foot on the deck: a lit ring, flashing as it lands
+            ring := 1.0 - after(t, land, 500.0)
+            if t > land:
+                fy := CAP_A * CAP_TILT.sin()
+                stroke(ellipse(CAP_CX, CAP_BASE + drop, CAP_A * (1.0 + 0.06 * (1.0 - ring)), fy * (1.0 + 0.3 * (1.0 - ring))), StrokeStyle::new(4.0), .Solid(Color::white().fade(0.55 * ring))).look(glow(16.0, strength=ring))
+            dome_tokens(t, c_your + 40.0, toks.clone(), true)
+        else:
+            add(inside.clone())
+        spec("WebGPU", "runs on your GPU", 60.0, 170.0, cue(4, "WebGPU") - 150.0, c_never - 250.0, t)
+        punch("NEVER LEAVES", 60.0, 180.0, 80.0, hex("#79c0ff"), c_never, 99999.0, t, tilt=-0.03)
+    shown
+
+# ---------------------------------------------------------------- 06 one runtime
+
+pub let DOC_X: f64 = 700.0
+pub let DOC_Y: f64 = 640.0
+pub let DOC_W: f64 = 520.0
+pub let DOC_H: f64 = 600.0
+
+## A browser tab's page, small: the creator's avatar and repo, a few lines
+## going from gray to colored with `lit`.
+fn tab_card(m: Maker, x: f64, y: f64, lit: f64) -> Child $ Drawing:
+    w := 520.0
+    h := 250.0
+    toks := lex(m.pane.source)
+    group:
+        rect(x + 10.0, y + 22.0, w, h, Color::black().fade(0.5), radius=18.0)
+        rect(x, y, w, h, hex("#0d1117"), radius=16.0)
+        rect(x, y, w, 64.0, hex("#161b22"), radius=16.0)
+        avatar(m, x + 14.0, y + 12.0, 40.0)
+        text(m.pane.repo, size=24.0, weight=600.0, font=SANS, color=hex("#e6edf3"), max_width=w - 90.0, max_lines=1).translate(x + 66.0, y + 16.0)
+        g := group:
+            for tk in &toks:
+                if tk.line < 4:
+                    text(tk.text, size=24.0, font=MONO, color=gray().mix(tk.color, lit)).translate(x + 22.0 + f64(tk.col) * 24.0 * ADVANCE, y + 84.0 + f64(tk.line) * 36.0)
+        g.clip_path(rounded_rect(x, y, w - 10.0, h, radius=0.0))
+        stroke(rounded_rect(x, y, w, h, radius=16.0), StrokeStyle::new(2.0), .Solid(edge()))
+
+pub fn s6() -> Child $ Drawing:
+    t := clock(5400)
+    head := span(0, 800)
+    tail := tail_of(5)
+    doc := ease_out((t - cue(5, "offscreen") + 300.0) / 700.0)
+    c_every := cue(5, "every")
+    c_shares := cue(5, "shares")
+    fibers := between(t, c_shares - 450.0, 550.0)
+    pulse := between(t, c_shares - 50.0, 900.0)
+    c := spot_lerp(chip_s5_settled(), chip_s6(), ease_in_out(head))
+    ccx := c.x + c.w / 2.0
+    ccy := c.y + c.w / 2.0
+    who := [common.rattle(), common.vx(), common.hd()]
+    shown := group:
+        r := room_bg()
+        r.opacity(head)
+        g := group:
+            # the browser window, running off the left of the frame
+            rect(-200.0, 300.0, 820.0, 1180.0, hex("#0b0e13"), radius=26.0)
+            stroke(rounded_rect(-200.0, 300.0, 820.0, 1180.0, radius=26.0), StrokeStyle::new(4.0), .Solid(hex("#2a2f37")))
+            rect(-200.0, 300.0, 820.0, 70.0, hex("#1b1f26"), radius=26.0)
+            for (i, m) in who.enumerate():
+                tx := 20.0 + f64(i) * 190.0
+                rect(tx, 316.0, 176.0, 54.0, if i == 0: hex("#0b0e13") else: hex("#262b33"), radius=12.0)
+                avatar(*m, tx + 12.0, 327.0, 32.0)
+                ui.text_at(m.name, tx + 54.0, 343.0, 24.0, weight=600.0, color=hex("#e6edf3"))
+            # the offscreen document, sticking out past the frame's edge
+            d := group:
+                # a frosted sheet with a dashed, lit edge: there, but never on screen
+                path(rounded_rect(DOC_X, DOC_Y, DOC_W, DOC_H, radius=28.0), linear(0.0, DOC_Y, 0.0, DOC_Y + DOC_H, [Color::white().fade(0.09), Color::white().fade(0.03)]))
+                stroke(rounded_rect(DOC_X - 6.0, DOC_Y - 6.0, DOC_W + 12.0, DOC_H + 12.0, radius=34.0), dashed(10.0, 26.0, 16.0), .Solid(token_purple().fade(0.18))).look(blur(6.0))
+                stroke(rounded_rect(DOC_X, DOC_Y, DOC_W, DOC_H, radius=28.0), dashed(3.5, 26.0, 16.0), .Solid(Color::white().fade(0.7)))
+            d.opacity(doc).translate(lerp(300.0, 0.0, ease_out(doc)), 0.0)
+            # the tabs' pages, each wired to the one runtime
+            for (i, m) in who.enumerate():
+                tx := -60.0 + f64(i) * 50.0
+                ty := 420.0 + f64(i) * 330.0
+                lit := clamp01((pulse - 0.55) / 0.3)
+                # the tab in front is there from the start; the others open on "every"
+                tabs := if i == 0: head else: after(t, c_every - 250.0 + f64(i) * 160.0, 450.0)
+                tab_card(*m, tx, ty, lit).opacity(tabs).translate(lerp(-400.0, 0.0, tabs), 0.0)
+                px := c.x + 6.0
+                py := c.y + c.w * (0.3 + 0.2 * f64(i))
+                ex := tx + 520.0
+                ey := ty + 125.0
+                if fibers > 0.0:
+                    let mut o = Outline {}.move_to(px, py)
+                    for k in 1..25:
+                        q := fiber_at(px, py, ex, ey, f64(k) / 24.0 * fibers)
+                        o = o.line_to(q.x, q.y)
+                    stroke(o, StrokeStyle::new(5.0), .Solid(steel().fade(0.85)))
+                if pulse > 0.0 && pulse < 1.0:
+                    q := fiber_at(px, py, ex, ey, clamp01(pulse * 1.25))
+                    circle(q.x, q.y, 12.0, Color::white()).look(glow(26.0, strength=1.4))
+        g.opacity(1.0 - tail)
+        if !handed_over(5, t):
+            draw_chip(c, halo=0.4 + 0.6 * pulse)
+        sp := spec("Offscreen document", "one runtime, every tab", 600.0, 250.0, cue(5, "offscreen"), 99999.0, t)
+        sp.opacity(1.0 - tail)
+    shown
+
+# ---------------------------------------------------------------- 07 cache
+
+pub let VIEW_X: f64 = 60.0
+pub let VIEW_Y: f64 = 440.0
+pub let VIEW_W: f64 = 830.0
+pub let VIEW_H: f64 = 840.0
+pub let S7_SIZE: f64 = 30.0
+
+# How long the page scrolls, in ms from "Scroll".
+SCROLL_MS := 3000.0
+
+fn scroll_at(t: f64) -> f64:
+    1500.0 * ease_in_out(clamp01(t / SCROLL_MS))
+
+pub fn s7() -> Child $ Drawing:
+    t := clock(5300)
+    tail := tail_of(6)
+    m := common.hd()
+    toks := lex(HD_LONG)
+    lead := S7_SIZE * LEAD
+    s0 := cue(6, "Scroll") - 120.0
+    off := scroll_at(t - s0)
+    top := code_y(VIEW_Y)
+    bottom := VIEW_Y + VIEW_H
+    shown := group:
+        room_bg()
+        # the chip, idle in its corner, and the count of its runs
+        chip(70.0, 250.0, 130.0, fuse=0.25)
+        c_again := cue(6, "doesn't")
+        counter := ui.tag(230.0, 287.0, "model runs: 1", token_purple(), size=28.0)
+        counter.opacity(1.0 - clamp01((t - c_again) / 200.0))
+        punch("RUNS ONCE", 240.0, 262.0, 76.0, hex("#d2a8ff"), c_again, 99999.0, t)
+        # the cache: one strip of colors per line, the file's colors kept
+        g := group:
+            rect(910.0, VIEW_Y, 120.0, VIEW_H, hex("#11151c"), radius=14.0)
+            stroke(rounded_rect(910.0, VIEW_Y, 120.0, VIEW_H, radius=14.0), StrokeStyle::new(2.0), .Solid(edge()))
+            ui.text_c("cache", 970.0, VIEW_Y - 26.0, 26.0, weight=700.0, font=MONO, color=muted())
+            for tk in &toks:
+                sy := VIEW_Y + 16.0 + f64(tk.line) * 14.5
+                if sy < bottom - 14.0:
+                    rect(926.0 + f64(tk.col) * 2.4, sy, (f64(tk.text.chars().count()) * 2.4).max(3.0), 9.0, tk.color.fade(0.85), radius=2.0)
+        g.opacity(1.0 - tail)
+        # the page, scrolling; a line takes its colors from the cache as it
+        # comes into view
+        if !handed_over(6, t):
+            pg := group:
+                chrome(m, VIEW_X, VIEW_Y, VIEW_W, S7_SIZE, 0, 1)
+                code := group:
+                    for tk in &toks:
+                        y := top + f64(tk.line) * lead - off
+                        if y > VIEW_Y + HEADER - lead && y < bottom:
+                            # when this line came into view
+                            enter_off := top + f64(tk.line) * lead - bottom
+                            let mut came = -1000.0
+                            if enter_off > 0.0:
+                                # find the time its offset was reached
+                                let mut lo = 0.0
+                                let mut hi = SCROLL_MS
+                                for _ in 0..20:
+                                    mid := (lo + hi) / 2.0
+                                    if scroll_at(mid) < enter_off: lo = mid else: hi = mid
+                                came = hi + s0
+                            since := t - came
+                            lit := clamp01((since - 60.0) / 80.0)
+                            text(tk.text, size=S7_SIZE, font=MONO, color=gray().mix(tk.color, lit)).translate(code_x(VIEW_X, S7_SIZE) + f64(tk.col) * S7_SIZE * ADVANCE, y)
+                            if since > 0.0 && since < 220.0 && tk.col < 6:
+                                beam(910.0, VIEW_Y + 16.0 + f64(tk.line) * 14.5, code_x(VIEW_X, S7_SIZE) + 300.0, y + S7_SIZE * 0.6, 8.0, tk.color, 1.0 - since / 220.0)
+                code.clip_path(rounded_rect(VIEW_X, VIEW_Y + HEADER, VIEW_W, VIEW_H - HEADER, radius=0.0))
+                stroke(rounded_rect(VIEW_X, VIEW_Y, VIEW_W, VIEW_H, radius=18.0), StrokeStyle::new(2.0), .Solid(edge()))
+            pg
+    shown
+
+# ---------------------------------------------------------------- 08 untouched
+
+pub let DIFF: string = """@derive(Deserialize)
+struct Line:
+    sku: string
+    qty: i64
+    qty: u32
+    price: f64
+    note: string?"""
+
+## Each diff row's mark: 1 added, -1 removed, 0 context.
+fn diff_mark(i: i64) -> i64:
+    match i:
+        3 => -1
+        4 => 1
+        6 => 1
+        _ => 0
+
+pub let S8_X: f64 = 60.0
+pub let S8_Y: f64 = 560.0
+pub let S8_SIZE: f64 = 34.0
+
+fn diff_maker() -> Maker:
+    m := common.hd()
+    Maker { ...m, pane: Pane { ...m.pane, source: DIFF, file: "main.hd · diff", first: 10 } }
+
+## GitHub's page alone: its rows, the diff's red and green, plain text.
+## `ink` is how much of the highlights' color the page's own text carries:
+## 1 while the highlights lie on it, 0 once they have lifted off.
+fn page_layer(m: Maker, sel: f64, link: f64, flash: f64, ink: f64) -> Node $ Drawing:
+    toks := lex(m.pane.source)
+    n := line_count(&m.pane)
+    node(fn():
+        _ := chrome(m, 0.0, 0.0, S3_W, S8_SIZE, n, m.pane.first)
+        for i in 0..n:
+            mk := diff_mark(i)
+            if mk != 0:
+                _ := rect(2.0, code_y(0.0) + f64(i) * S8_SIZE * LEAD - 6.0, S3_W - 4.0, S8_SIZE * LEAD, (if mk > 0: hex("#2ea043") else: hex("#f85149")).fade(0.2 + 0.4 * flash))
+        if link > 0.0:
+            _ := rect(2.0, code_y(0.0) + 2.0 * S8_SIZE * LEAD - 6.0, S3_W - 4.0, S8_SIZE * LEAD, hex("#bb8009").fade(0.3 * link))
+        if sel > 0.0:
+            _ := rect(code_x(0.0, S8_SIZE), code_y(0.0) + 5.0 * S8_SIZE * LEAD - 6.0, 15.0 * S8_SIZE * ADVANCE * sel, S8_SIZE * LEAD, hex("#388bfd").fade(0.4))
+        for tk in &toks:
+            _ := text(tk.text, size=S8_SIZE, font=MONO, color=gray().mix(tk.color, ink)).translate(code_x(0.0, S8_SIZE) + f64(tk.col) * S8_SIZE * ADVANCE, code_y(0.0) + f64(tk.line) * S8_SIZE * LEAD)
+    )
+
+## The highlights alone: only the tokens' colors, painted over nothing.
+## `show` is how much of their color has moved onto this layer.
+fn film_layer(m: Maker, t: f64, apart: f64, show: f64) -> Node $ Drawing:
+    toks := lex(m.pane.source)
+    n := line_count(&m.pane)
+    node(fn():
+        g := group:
+            for tk in &toks:
+                text(tk.text, size=S8_SIZE, font=MONO, color=tk.color).translate(code_x(0.0, S8_SIZE) + f64(tk.col) * S8_SIZE * ADVANCE, code_y(0.0) + f64(tk.line) * S8_SIZE * LEAD)
+        _ := g.shade(FILM, params=[t * 0.0004, apart]).opacity(show)
+        if apart > 0.01:
+            _ := path(ui.ring(0.0, 0.0, S3_W, page_height(n, S8_SIZE), 18.0, 3.0), .Solid(Color::white().fade(0.5 * apart)))
+    )
+
+fn label(words: string, x: f64, y: f64, c: Color, amount: f64) -> Child $ Drawing:
+    ui.tag(x, y, words, c, size=26.0, amount=amount)
+
+pub fn s8() -> Child $ Drawing:
+    t := clock(7800)
+    head := span(0, 800)
+    c_css := cue(7, "CSS")
+    c_copy := cue(7, "copying")
+    c_diffs := cue(7, "diffs")
+    c_just := cue(7, "just")
+    # the page tilts back, then the highlights lift off it; at the end they
+    # settle back onto its lines first, and only then does the page flatten,
+    # so the colors never pass over the gray text out of line
+    c_rw := cue(7, "rewrites")
+    c_so := cue(7, "so")
+    apart := between(t, c_rw - 150.0, 650.0) * (1.0 - between(t, c_so + 100.0, 450.0))
+    gap := between(t, c_rw + 150.0, 650.0) * (1.0 - between(t, c_so - 300.0, 400.0))
+    # the colors cross between the layers while they are apart, never
+    # while a slid copy would sit over the page's own lines
+    show := ease_in_out(clamp01((gap - 0.25) / 0.45))
+    sel := between(t, c_copy - 250.0, 300.0)
+    lift := between(t, c_copy + 60.0, 550.0)
+    flash := after(t, c_diffs - 60.0, 180.0) * (1.0 - after(t, c_diffs + 450.0, 400.0))
+    link := after(t, cue(7, "line") - 100.0, 300.0)
+    done := after(t, c_just - 150.0, 300.0)
+    off_on := 0.0
+    m := diff_maker()
+    n := line_count(&m.pane)
+    h := page_height(n, S8_SIZE)
+    # the page grows out of the scrolled view it was
+    s := lerp(VIEW_W / S3_W, 1.0, ease_in_out(head))
+    px := lerp(VIEW_X, S8_X, ease_in_out(head))
+    py := lerp(VIEW_Y, S8_Y, ease_in_out(head))
+    cam := flat_cam()
+    base := Point { x: px + S3_W * s / 2.0, y: py + h * s / 2.0 }
+    pitch := 0.95 * apart
+    yaw := -0.32 * apart
+    let mut items = []
+    match card(&cam, Pose { at: v3(base.x, base.y + 120.0 * gap, 0.0), yaw, pitch, size: s }, S3_W, h, page_layer(m, sel * (1.0 - lift), link * (1.0 - done), flash, 1.0 - show), Lit { shade: 1.0 }, sharp=true):
+        .Some(p) => items.push(p)
+        .None => pass
+    match card(&cam, Pose { at: v3(base.x, base.y - 330.0 * gap, -1.0), yaw, pitch, size: s }, S3_W, h, film_layer(m, t, apart, show), Lit { shade: 1.0, alpha: (1.0 - off_on) * head }, bias=-10.0, sharp=true):
+        .Some(p) => items.push(p)
+        .None => pass
+    layers := compose(items)
+    shown := group:
+        r := room_bg()
+        r.opacity(head)
+        add(layers.clone())
+        # it gives way to the CSS Custom Highlight API note while that shows
+        spec_up := after(t, c_css - 250.0, 200.0) * (1.0 - after(t, cue(7, "copying") - 150.0, 250.0))
+        label("GitHub's page", 640.0, 1150.0, edge(), apart * (1.0 - spec_up))
+        label("CSS highlights", 620.0, 250.0, token_purple(), apart * (1.0 - after(t, c_css - 250.0, 200.0)))
+        punch("UNTOUCHED", 60.0, 1170.0, 90.0, hex("#7ee787"), cue(7, "rewrites") + 250.0, c_css - 400.0, t)
+        spec("CSS Custom Highlight API", "::highlight() paints the tokens", 60.0, 1160.0, c_css - 100.0, cue(7, "copying") - 350.0, t)
+        punch("JUST WORKS", 60.0, 250.0, 80.0, hex("#ffa657"), c_just, 99999.0, t)
+        # copy: the selected line lifts out as plain text
+        if lift > 0.0:
+            box_y := 1180.0
+            bh := 100.0
+            bcy := box_y + bh / 2.0
+            b := group:
+                rect(S8_X + 4.0, box_y + 14.0, 960.0, bh, Color::black().fade(0.55), radius=20.0).look(blur(16.0))
+                path(rounded_rect(S8_X, box_y, 960.0, bh, radius=20.0), linear(0.0, box_y, 0.0, box_y + bh, [hex("#1f2630"), hex("#141920")]))
+                stroke(rounded_rect(S8_X + 1.5, box_y + 1.5, 957.0, bh - 3.0, radius=18.5), StrokeStyle::new(1.5), linear(0.0, box_y, 0.0, box_y + bh, [Color::white().fade(0.16), Color::white().fade(0.0)]))
+                stroke(rounded_rect(S8_X, box_y, 960.0, bh, radius=20.0), StrokeStyle::new(2.0), .Solid(hex("#3d444d")))
+                ui.check(S8_X + 50.0, bcy, 20.0, hex("#2ea043"))
+                ui.text_at("Copied as plain text", S8_X + 940.0 - ui.sans_w("Copied as plain text", 24.0, weight=600.0), bcy, 24.0, weight=600.0, color=muted())
+            b.opacity(lift * (1.0 - done))
+            ly := code_y(S8_Y) + 5.0 * S8_SIZE * LEAD
+            text("price: f64", size=S8_SIZE, font=MONO, color=plain())
+                .translate(lerp(code_x(S8_X, S8_SIZE) + 4.0 * S8_SIZE * ADVANCE, S8_X + 92.0, lift), lerp(ly, bcy - ui.cap_mid(MONO) * S8_SIZE, lift))
+                .opacity(1.0 - done)
+        # the line link
+        if link > 0.0:
+            label("main.hd#L12", 80.0, 470.0, hex("#bb8009"), link * (1.0 - done))
+    shown
+
+# ---------------------------------------------------------------- 09 the stack
+
+fn slab_flat(kind: i64, t: f64) -> Node $ Drawing:
+    s := 640.0
+    node(fn():
+        match kind:
+            0 =>
+                _ := rect(0.0, 0.0, s, s, hex("#141024"), radius=60.0)
+                for i in 0..5:
+                    for j in 0..5:
+                        nx := 100.0 + f64(i) * 110.0
+                        ny := 100.0 + f64(j) * 110.0
+                        if i < 4:
+                            _ := stroke(Outline {}.move_to(nx, ny).line_to(nx + 110.0, 100.0 + f64((j + i * 2) % 5) * 110.0), StrokeStyle::new(5.0), .Solid(token_purple().fade(0.6)))
+                        _ := circle(nx, ny, 16.0, token_purple().mix(Color::white(), 0.4))
+            1 =>
+                _ := rect(0.0, 0.0, s, s, hex("#0c1d14"), radius=60.0)
+                for i in 0..8:
+                    for j in 0..8:
+                        on := hash(f64(i * 8 + j) + (t / 120.0).floor())
+                        _ := rect(60.0 + f64(i) * 66.0, 60.0 + f64(j) * 66.0, 52.0, 52.0, token_green().fade(0.2 + 0.6 * on), radius=8.0)
+            2 =>
+                _ := rect(0.0, 0.0, s, s, Color::white().fade(0.16), radius=60.0)
+                _ := rect(50.0, 50.0, s - 100.0, s - 100.0, Color::white().fade(0.08), radius=40.0)
+            _ =>
+                g := group:
+                    rect(0.0, 0.0, s, s, token_sky().fade(0.5), radius=60.0)
+                _ := g.shade(FILM, params=[t * 0.0003, 1.0])
+        _ := path(ui.ring(0.0, 0.0, s, s, 60.0, 6.0), .Solid(Color::white().fade(0.45)))
+    )
+
+pub fn s9() -> Child $ Drawing:
+    t := clock(5700)
+    tail := tail_of(8)
+    names := ["neural net", "WebGPU", "offscreen document", "CSS highlights"]
+    colors := [token_purple(), token_green(), Color::white(), token_sky()]
+    starts := [cue(8, "neural") - 250.0, cue(8, "WebGPU") - 250.0, cue(8, "offscreen") - 250.0, cue(8, "CSS") - 250.0]
+    c_one := cue(8, "One")
+    merge := ease_in_out((t - c_one + 300.0) / 800.0)
+    c := chip_s9()
+    cam := flat_cam()
+    let mut items = []
+    let mut ys: List[f64] = []
+    for k in 0..4:
+        a := back_out(clamp01((t - starts[k]) / 520.0))
+        land := 900.0 - f64(k) * 185.0
+        y := lerp(lerp(-500.0, land, a), c.y + c.w / 2.0, ease_in_out(merge))
+        ys.push(y)
+        if t > starts[k]:
+            sc := lerp(0.72, 0.15, ease_in_out(merge))
+            match card(&cam, Pose { at: v3(540.0, y, 0.0), pitch: 1.05, yaw: 0.0, roll: 0.62, size: sc }, 640.0, 640.0, slab_flat(i64(k), t), Lit { shade: 1.0, alpha: 1.0 - merge * 0.8 }, bias=f64(k) * -10.0, sharp=true):
+                .Some(p) => items.push(p)
+                .None => pass
+    slabs := compose(items)
+    shown := group:
+        room_bg(glow_at=0.6)
+        spot(540.0, 900.0, 800.0, token_purple(), 0.25)
+        if !handed_over(8, t):
+            draw_chip(c, halo=0.5 + 0.5 * merge)
+        add(slabs.clone())
+        for k in 0..4:
+            if t > starts[k] + 250.0:
+                a := after(t, starts[k] + 250.0, 300.0) * (1.0 - merge) * (1.0 - tail)
+                label(names[k], 60.0, ys[k] - 150.0, colors[k], a)
+        pu := punch("ONE SMALL EXTENSION", 110.0, 250.0, 70.0, hex("#a5d6ff"), c_one, 99999.0, t)
+        pu.opacity(1.0 - tail)
+    shown
+
+# ---------------------------------------------------------------- 10 end card
+
+pub fn s10() -> Child $ Drawing:
+    t := clock(6300)
+    head := span(0, 800)
+    c_uni := cue(9, "Universal")
+    ring := after(t, c_uni - 400.0, 900.0)
+    name := after(t, c_uni - 150.0, 700.0)
+    link := after(t, cue(9, "Highlighting") + 250.0, 500.0)
+    gone := span(5200, 6100)
+    c := spot_lerp(chip_s9(), chip_s10(), ease_in_out(head))
+    ccx := c.x + c.w / 2.0
+    ccy := c.y + c.w / 2.0
+    shown := group:
+        r := room_bg(glow_at=0.3)
+        r.opacity(head)
+        spot(ccx, ccy, 700.0, token_purple(), 0.3)
+        logo_ring(ccx, ccy + 60.0, 460.0, 120.0, t, ease_out(ring), false, ring, d=92.0)
+        draw_chip(c, halo=0.8, sweep=span(1500, 2700))
+        logo_ring(ccx, ccy + 60.0, 460.0, 120.0, t, ease_out(ring), true, ring, d=92.0)
+        g := group:
+            text("Universal GitHub", size=88.0, weight=800.0, font=SANS, color=Color::white())
+            text("Highlighting", size=88.0, weight=800.0, font=SANS, color=Color::white()).translate(0.0, 100.0)
+        g.translate(110.0, 830.0).opacity(name)
+        l := group:
+            text("github.com/HerringtonDarkholme/", size=32.0, font=MONO, color=token_sky())
+            text("github-gpu-highlighting", size=32.0, font=MONO, color=token_sky()).translate(0.0, 42.0)
+            text("Powered by gpu-lexer, by Shu Ding", size=26.0, font=SANS, color=muted()).translate(0.0, 100.0)
+            text("Every frame drawn on the GPU with nippo", size=26.0, font=SANS, color=muted()).translate(0.0, 136.0)
+        l.translate(110.0, 1050.0).opacity(link)
+        punch("FREE & OPEN SOURCE", 110.0, 1222.0, 62.0, hex("#7ee787"), cue(9, "Free"), 99999.0, t, tilt=-0.02)
+        rect(0.0, 0.0, W, H, Color { r: 0.0235, g: 0.0275, b: 0.039, a: gone })
+        if gone > 0.6:
+            rect(W / 2.0 - 3.0, H / 2.0 - 30.0, 6.0, 60.0, Color::white().fade(0.9))
+    shown

@@ -1,0 +1,37 @@
+## Written by `hd run voice` (tasks/voice.hd): do not edit. The voice's
+## units at the trailer's speed: their files, lengths and word starts, in
+## seconds from the start of each file.
+
+pub let TEMPO: f64 = 1.1
+
+pub fn ids() -> List[string]:
+    ["gh-001", "gh-002", "gh-003", "gh-004", "gh-005", "gh-006", "gh-007", "gh-008", "gh-009"]
+
+pub fn lengths() -> List[f64]:
+    [9.418, 4.636, 6.673, 4.782, 4.273, 3.691, 8.273, 6.527, 3.218]
+
+pub fn word_starts() -> List[List[f64]]:
+    [
+        [0.0, 0.655, 0.945, 1.382, 1.455, 1.891, 2.764, 2.836, 3.2, 3.491, 3.855, 3.927, 4.073, 4.364, 4.436, 4.8, 4.873, 5.309, 5.964, 6.255, 6.618, 6.982, 8.364, 8.727],
+        [0.091, 0.745, 1.109, 1.909, 2.273, 2.491, 3.218, 3.364, 3.436, 3.582, 3.8, 3.873],
+        [0.091, 0.164, 0.745, 1.182, 1.764, 3.073, 3.436, 3.509, 3.873, 4.309, 4.382, 4.818, 4.891, 5.473, 5.691, 6.055],
+        [0.091, 0.164, 0.455, 0.818, 0.964, 1.036, 1.618, 1.764, 2.055, 2.345, 3.364, 3.509, 3.945, 4.164],
+        [0.091, 0.236, 0.455, 0.6, 0.818, 1.327, 1.909, 2.2, 2.418, 2.782, 3.145, 3.364, 3.727],
+        [0.091, 0.745, 0.818, 0.891, 1.182, 1.4, 1.764, 1.909, 2.418, 2.491, 2.709, 3.073, 3.291],
+        [0.091, 0.236, 0.382, 0.818, 1.473, 1.909, 2.636, 3.509, 3.655, 4.309, 4.6, 4.673, 5.4, 5.691, 6.273, 6.709, 6.855, 7.073, 7.509, 7.727],
+        [0.091, 0.164, 0.6, 1.109, 2.2, 2.418, 2.927, 3.436, 3.582, 4.164, 4.964, 5.4, 5.836],
+        [0.091, 0.745, 1.182, 2.055, 2.564, 2.636, 2.855],
+    ]
+
+pub fn words() -> List[List[string]]:
+    [
+        ["Anthropic", "just", "released", "a", "new", "language.", "You", "build", "something", "cool", "in", "it,", "send", "your", "friends", "the", "GitHub", "link…", "and", "it's", "all", "gray.", "Total", "BUMMER."],
+        ["Universal", "GitHub", "Highlighting", "colors", "it", "anyway.", "You", "don't", "even", "pick", "the", "language."],
+        ["A", "tiny", "neural", "network,", "gpu-lexer,", "reads", "the", "raw", "text", "and", "predicts", "a", "color", "for", "every", "token."],
+        ["The", "model", "ships", "in", "the", "extension", "and", "runs", "on", "WebGPU.", "Your", "code", "NEVER", "leaves."],
+        ["It", "lives", "in", "an", "offscreen", "document,", "so", "every", "GitHub", "tab", "shares", "one", "runtime."],
+        ["Scroll,", "and", "the", "colors", "come", "straight", "from", "cache.", "The", "model", "doesn't", "run", "again."],
+        ["And", "it", "never", "rewrites", "GitHub's", "page.", "CSS", "Custom", "Highlights", "paint", "the", "tokens,", "so", "copying,", "diffs", "and", "line", "links", "just", "work."],
+        ["A", "neural", "net,", "WebGPU,", "an", "offscreen", "document", "and", "CSS", "highlights.", "One", "small", "extension."],
+        ["Universal", "GitHub", "Highlighting.", "Free", "and", "open", "source."],
+    ]

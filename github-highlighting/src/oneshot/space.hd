@@ -1,0 +1,287 @@
+## A small 3D space for the one-take trailer: points, a camera, and cards.
+##
+## A card is any flat drawing (a GitHub pane, the logo) placed on a plane
+## in 3D. It is drawn flat once, then the WARP kernel maps every screen
+## pixel back through the plane's homography to the flat drawing, so the
+## card is seen in true perspective. Cards, glows and lines are collected
+## with their depth and drawn far to near.
+##
+## World units: x right, y down, z away from the camera's start. At the
+## camera's focal distance one unit is one pixel.
+
+use dep.nippo.{Color, Node, Outline, Paint, StrokeStyle, blur, glow}
+
+## The perspective kernel. params: 0–8 the screen→square matrix, 9–10 the
+## flat size, 11 brightness, 12 sheen position, 13 opacity, 14 flat pixels
+## per screen pixel.
+pub let WARP: string = """
+fn kernel(p: vec2<f32>) -> vec4<f32> {
+    let u = unit(p);
+    let X = param(0) * u.x + param(1) * u.y + param(2);
+    let Y = param(3) * u.x + param(4) * u.y + param(5);
+    let Z = param(6) * u.x + param(7) * u.y + param(8);
+    if Z <= 1e-12 {
+        return vec4<f32>(0.0);
+    }
+    let uv = vec2<f32>(X / Z, Y / Z);
+    if uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0 {
+        return vec4<f32>(0.0);
+    }
+    let size = vec2<f32>(param(9), param(10));
+    let s = uv * size;
+    let q = (s - REGION.xy) * SCALE;
+    var c = input(0, q);
+    let edge = min(min(s.x, size.x - s.x), min(s.y, size.y - s.y));
+    let aa = clamp(edge / max(param(14), 0.5), 0.0, 1.0);
+    var rgb = c.rgb * param(11);
+    let band = exp(-pow((uv.x * 0.65 + uv.y * 0.35 - param(12)) / 0.07, 2.0)) * 0.22;
+    rgb = rgb + vec3<f32>(band) * c.a;
+    return vec4<f32>(rgb, c.a) * aa * param(13);
+}
+"""
+
+pub let W: f64 = 1080.0
+pub let H: f64 = 1920.0
+
+# ---------------------------------------------------------------- vectors
+
+@derive(Debug)
+pub struct V3:
+    pub x: f64
+    pub y: f64
+    pub z: f64
+
+pub fn v3(x: f64, y: f64, z: f64) -> V3:
+    V3 { x, y, z }
+
+impl V3:
+    pub fn plus(self, o: V3) -> V3:
+        V3 { x: self.x + o.x, y: self.y + o.y, z: self.z + o.z }
+
+    pub fn minus(self, o: V3) -> V3:
+        V3 { x: self.x - o.x, y: self.y - o.y, z: self.z - o.z }
+
+    pub fn times(self, k: f64) -> V3:
+        V3 { x: self.x * k, y: self.y * k, z: self.z * k }
+
+    pub fn dot(self, o: V3) -> f64:
+        self.x * o.x + self.y * o.y + self.z * o.z
+
+    pub fn cross(self, o: V3) -> V3:
+        V3 { x: self.y * o.z - self.z * o.y, y: self.z * o.x - self.x * o.z, z: self.x * o.y - self.y * o.x }
+
+    pub fn length(self) -> f64:
+        self.dot(self).sqrt()
+
+    pub fn unit(self) -> V3:
+        l := self.length()
+        if l < 0.000001: self else: self.times(1.0 / l)
+
+    pub fn lerp(self, o: V3, t: f64) -> V3:
+        self.plus(o.minus(self).times(t))
+
+## Turned by `roll` about z, then `pitch` about x, then `yaw` about y.
+pub fn turn(p: V3, yaw: f64, pitch: f64, roll: f64) -> V3:
+    a := V3 { x: p.x * roll.cos() - p.y * roll.sin(), y: p.x * roll.sin() + p.y * roll.cos(), z: p.z }
+    b := V3 { x: a.x, y: a.y * pitch.cos() - a.z * pitch.sin(), z: a.y * pitch.sin() + a.z * pitch.cos() }
+    V3 { x: b.x * yaw.cos() + b.z * yaw.sin(), y: b.y, z: -b.x * yaw.sin() + b.z * yaw.cos() }
+
+# ---------------------------------------------------------------- camera
+
+## A pinhole camera at `eye` looking at `target`, `fov` radians tall.
+@derive(Debug)
+pub struct Cam:
+    pub eye: V3
+    pub target: V3
+    pub fov: f64 = 0.9
+    pub roll: f64 = 0.0
+    ## Depth in focus, and how fast blur grows away from it (0: no blur).
+    pub focus: f64 = 2000.0
+    pub aperture: f64 = 0.0
+
+## A point on screen: x, y in pixels, `depth` along the view, `k` pixels
+## per world unit there.
+@derive(Debug)
+pub struct Seen:
+    pub x: f64
+    pub y: f64
+    pub depth: f64
+    pub k: f64
+
+impl Cam:
+    pub fn focal(&self) -> f64:
+        (H / 2.0) / (self.fov / 2.0).tan()
+
+    ## Forward, right and up, as unit vectors (up is screen up: world -y).
+    pub fn basis(&self) -> (V3, V3, V3):
+        f := self.target.minus(self.eye).unit()
+        world_up := turn(v3(0.0, -1.0, 0.0), 0.0, 0.0, 0.0)
+        r0 := f.cross(world_up).unit()
+        u0 := r0.cross(f)
+        r := r0.times(self.roll.cos()).plus(u0.times(self.roll.sin()))
+        u := u0.times(self.roll.cos()).minus(r0.times(self.roll.sin()))
+        (f, r, u)
+
+    pub fn see(&self, p: V3) -> Seen:
+        let (f, r, u) = self.basis()
+        d := p.minus(self.eye)
+        z := d.dot(f)
+        k := self.focal() / (if z > 1.0: z else: 1.0)
+        Seen { x: W / 2.0 + d.dot(r) * k, y: H / 2.0 - d.dot(u) * k, depth: z, k }
+
+    ## Blur radius in pixels for something at `depth`.
+    pub fn blur_at(&self, depth: f64) -> f64:
+        (depth - self.focus).abs() / self.focus * self.aperture
+
+# ---------------------------------------------------------------- drawing in depth
+
+## Something to draw, and how far away it is.
+pub struct Placed:
+    pub depth: f64
+    pub node: Node
+
+## Everything collected for a frame, drawn far to near.
+pub fn compose(items: List[Placed]) -> Node:
+    let mut sorted = items
+    sorted.sort_by(fn(a, b): b.depth.total_cmp(a.depth))
+    Node::group([for p in sorted => p.node])
+
+# ---------------------------------------------------------------- cards
+
+## Where a card sits: its center, its turn, and world units per pixel of
+## its flat drawing.
+@derive(Debug)
+pub struct Pose:
+    pub at: V3
+    pub yaw: f64 = 0.0
+    pub pitch: f64 = 0.0
+    pub roll: f64 = 0.0
+    pub size: f64 = 1.0
+
+## How a card is lit and shown.
+@derive(Debug)
+pub struct Lit:
+    ## brightness multiplier; 0 → computed from the card's facing
+    pub shade: f64 = 0.0
+    ## where a diagonal sheen crosses the card, 0..1 (outside: none)
+    pub sheen: f64 = -1.0
+    pub alpha: f64 = 1.0
+    ## extra blur on top of depth of field
+    pub blur: f64 = 0.0
+
+## The card's corners in world space: top left, top right, bottom right,
+## bottom left, for a flat drawing `w` by `h`.
+pub fn corners(pose: &Pose, w: f64, h: f64) -> List[V3]:
+    ax := turn(v3(1.0, 0.0, 0.0), pose.yaw, pose.pitch, pose.roll).times(w / 2.0 * pose.size)
+    ay := turn(v3(0.0, 1.0, 0.0), pose.yaw, pose.pitch, pose.roll).times(h / 2.0 * pose.size)
+    c := pose.at
+    [c.minus(ax).minus(ay), c.plus(ax).minus(ay), c.plus(ax).plus(ay), c.minus(ax).plus(ay)]
+
+## The card's facing normal (toward the camera's start: -z).
+pub fn normal(pose: &Pose) -> V3:
+    turn(v3(0.0, 0.0, -1.0), pose.yaw, pose.pitch, pose.roll)
+
+## The inverse of a 3×3 matrix (row major), or none when singular.
+fn inverse3(m: List[f64]) -> List[f64]?:
+    a := m[0]
+    b := m[1]
+    c := m[2]
+    d := m[3]
+    e := m[4]
+    f := m[5]
+    g := m[6]
+    h := m[7]
+    i := m[8]
+    A := e * i - f * h
+    B := -(d * i - f * g)
+    C := d * h - e * g
+    det := a * A + b * B + c * C
+    if det.abs() < 0.000000000001:
+        return .None
+    k := 1.0 / det
+    .Some([A * k, -(b * i - c * h) * k, (b * f - c * e) * k, B * k, (a * i - c * g) * k, -(a * f - c * d) * k, C * k, -(a * h - b * g) * k, (a * e - b * d) * k])
+
+## A flat drawing `w` by `h` (drawn from (0, 0)) placed at `pose`, seen by
+## `cam`. The kernel gets the matrix from screen pixels to the card's
+## (u, v) built from the camera itself, so a card may pass behind the
+## camera (a floor under it) and stay right. `bias` moves it in the draw
+## order (positive: drawn earlier, as if farther).
+pub fn card(cam: &Cam, pose: Pose, w: f64, h: f64, flat: Node, lit: Lit = Lit {}, bias: f64 = 0.0, sharp: bool = false) -> Placed?:
+    world := corners(&pose, w, h)
+    let (f, r, u) = cam.basis()
+    fl := cam.focal()
+    U := world[1].minus(world[0])
+    V := world[3].minus(world[0])
+    O := world[0].minus(cam.eye)
+    row := fn(v: V3) -> (f64, f64, f64): (fl * v.dot(r) + W / 2.0 * v.dot(f), -fl * v.dot(u) + H / 2.0 * v.dot(f), v.dot(f))
+    let (ux, uy, uz) = row(U)
+    let (vx, vy, vz) = row(V)
+    let (ox, oy, oz) = row(O)
+    let .Some(m) = inverse3([ux, vx, ox, uy, vy, oy, uz, vz, oz]) else: return .None
+    # the screen box it may cover: its corners in front, or the whole frame
+    let mut front = 0
+    let mut lo_x = W
+    let mut hi_x = 0.0
+    let mut lo_y = H
+    let mut hi_y = 0.0
+    for p in &world:
+        s := cam.see(*p)
+        if s.depth > 1.0:
+            front += 1
+            lo_x = lo_x.min(s.x)
+            hi_x = hi_x.max(s.x)
+            lo_y = lo_y.min(s.y)
+            hi_y = hi_y.max(s.y)
+    if front == 0:
+        return .None
+    if front < 4:
+        lo_x = 0.0
+        hi_x = W
+        lo_y = 0.0
+        hi_y = H
+    lo_x = lo_x.max(-100.0)
+    lo_y = lo_y.max(-100.0)
+    hi_x = hi_x.min(W + 100.0)
+    hi_y = hi_y.min(H + 100.0)
+    if hi_x <= lo_x || hi_y <= lo_y:
+        return .None
+    reach := Node::rect(lo_x, lo_y, hi_x - lo_x, hi_y - lo_y, Color { r: 0.0, g: 0.0, b: 0.0, a: 0.002 })
+    # brightness from facing a key light up and to the left
+    n := normal(&pose)
+    key := v3(-0.45, -0.6, -0.65).unit()
+    facing := n.dot(key)
+    shade := if lit.shade > 0.0: lit.shade else: 0.62 + 0.38 * (if facing > 0.0: facing else: -facing * 0.4)
+    center := cam.see(pose.at)
+    texel := 1.0 / (center.k * pose.size).max(0.05)
+    warped := Node::shader(WARP, [flat, reach], params=[m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], w, h, shade, lit.sheen, lit.alpha, texel])
+    rad := (if sharp: 0.0 else: cam.blur_at(center.depth)) + lit.blur
+    node := if rad > 0.6: warped.look(blur(rad)) else: warped
+    .Some(Placed { depth: center.depth + bias, node })
+
+## A point of light: a soft dot `r` world units wide at `p`.
+pub fn glint(cam: &Cam, p: V3, r: f64, c: Color, strength: f64 = 1.0) -> Placed?:
+    s := cam.see(p)
+    if s.depth < 40.0:
+        return .None
+    rr := (r * s.k).max(0.6)
+    node := Node::circle(s.x, s.y, rr, c).look(glow(rr * 2.5, strength=strength))
+    .Some(Placed { depth: s.depth, node })
+
+## A line through world points, `width` world units wide, as one stroke.
+pub fn line(cam: &Cam, pts: List[V3], width: f64, paint: Paint, bloom: f64 = 0.0) -> Placed?:
+    let mut o = Outline {}
+    let mut depth = 0.0
+    let mut k = 0.0
+    for (i, p) in pts.enumerate():
+        s := cam.see(*p)
+        if s.depth < 40.0:
+            return .None
+        o = if i == 0: o.move_to(s.x, s.y) else: o.line_to(s.x, s.y)
+        depth += s.depth
+        k += s.k
+    n := f64(pts.len())
+    wpx := (width * k / n).max(0.8)
+    base := Node::stroke(o, StrokeStyle::new(wpx), paint)
+    node := if bloom > 0.0: base.look(glow(wpx * 3.0, strength=bloom)) else: base
+    .Some(Placed { depth: depth / n, node })
+
