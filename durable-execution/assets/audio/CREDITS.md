@@ -4,7 +4,7 @@ Music runs under the whole film from chapter 1 on (`tasks/music_mix.hd`).
 
 ## Sound effects
 
-`scripts/sound_design.py` builds the film's sound vocabulary into
+`hd run sound_design` (`tasks/sound_design.hd`) builds the film's sound vocabulary into
 `assets/audio/se/` (WAV, not committed) from short recorded hits in
 `assets/audio/se-src/`: one motif per idea, at most 0.6 s, each at the same
 loudness. Sources, all CC0 1.0:
@@ -19,8 +19,8 @@ loudness. Sources, all CC0 1.0:
 | scatter | Kenney Interface Sounds: pluck_001, pluck_002, tick_004 |
 | freeze | "iPhone Camera Capture.wav" by pooky1, https://freesound.org/people/pooky1/sounds/431588/ |
 | key | "Door_Unlocking.wav" by IPaddeh, https://freesound.org/people/IPaddeh/sounds/422852/ |
-| transition | synthesized in `scripts/sound_design.py` (`trans_reverse`): soft air swelling into the cut, then falling away, 1 s |
-| dissolve | synthesized in `scripts/sound_design.py` (`dust_sigh`): a slow, dark swell and fall of soft noise, 2 s |
+| transition | synthesized in `tasks/sound_design.hd` (`trans_reverse`): soft air swelling into the cut, then falling away, 1 s |
+| dissolve | synthesized in `tasks/sound_design.hd` (`dust_sigh`): a slow, dark swell and fall of soft noise, 2 s |
 
 Kenney: https://kenney.nl (license in `se-src/kenney-interface-License.txt`).
 The two Freesound files are the public HQ previews. Each source is trimmed

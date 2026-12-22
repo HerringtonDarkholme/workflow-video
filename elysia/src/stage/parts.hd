@@ -1,5 +1,5 @@
 ## The generated parts (assets/parts, from scripts/gen_part.sh and
-## scripts/cutout_parts.py): each object alone, cut out, drawn and moved in
+## tasks/cutout_parts.hd): each object alone, cut out, drawn and moved in
 ## code. Text on them is drawn in code too.
 
 use dep.nippo.{Child, Drawing, Point, PrepareError, Preparing, Still, prepare_image}

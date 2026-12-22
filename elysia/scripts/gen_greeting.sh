@@ -2,7 +2,7 @@
 # gen_greeting.sh: generate Miku waving hello for the closing greeting through
 # Codex's image tool, in the style of the owner's sample (assets/art/raw/
 # miku-sample.png), on flat #00FF00. Writes assets/art/raw/miku-greet.png.
-# Cut out with scripts/cutout_green.py. Run from the video's folder.
+# Cut out with `hd run cutout_green -- NAME`. Run from the video's folder.
 set -e
 mkdir -p tmp/parts
 A=$PWD/assets/art

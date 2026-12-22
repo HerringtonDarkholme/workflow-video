@@ -28,15 +28,17 @@ Teach Tech channel, written in hd.
 | `material` | the shader that lights props: a `Sketch` of color and relief per part, lit with material grain, bevels, ink lines and a rim light |
 | `sheet` | `metaphor_sheet` (every prop and motion primitive, moving) and `prop_bench` (the props at working size beside the host, for judging polish) |
 | `intro` | the channel ident a film plays after its cold open; `seam` tests the cut into it |
-| `tools` | the production pipeline for a video's tasks: manuscript, recordings, timeline, placeholders, subtitles and chapters (`release`), Freesound search (`freesound`) |
+| `tools` | the production pipeline for a video's tasks: manuscript, recordings, timeline, placeholders, subtitles and chapters (`release`), Freesound search (`freesound`), images through ffmpeg (`image`), keying art off blue or green (`chroma`) and host art off yellow (`cutout`), 16-bit WAV files (`wav`), the memory watchdog for model runs (`watchdog`, `hd run watchdog -- CMD`) |
 
 Its files are `channel/fonts/`, `channel/assets/` (host art, badge, intro plate, sting and tag)
 and `channel/voice/` (the series voice's reference). Its code reaches them through
 `HOME = "../channel"`, so a video folder must sit beside `channel/`. The Python voice scripts are
 in `channel/scripts/`. Run them from a video's folder, for example
 `../../papers/projects/hd-intro/scripts/py.sh ../channel/scripts/tts.py synth`.
-Narration uses the `fish-voice` skill (`channel/scripts/fish_voice.py`, Fish Audio S2 Pro);
-`tts.py` (Qwen3-TTS) stays as the fallback.
+Narration uses `tts.py` (Qwen3-TTS 1.7B Base cloning the series reference; CAPITALS for
+emphasis). Fish Audio S2 Pro was removed on 2026-12-21, but the Elysia film's takes are Fish's,
+so its descriptions keep "Built with Fish Audio". Ask the owner before loading any voice model
+(TTS, Whisper, the aligner), and run it under `hd run watchdog --`.
 
 Move something into `channel/` when a second video needs it, not before. Something that names
 one episode's subject (worker cards, its sound cues, its chapter titles) stays in that video.
@@ -52,8 +54,12 @@ one episode's subject (worker cards, its sound cues, its chapter titles) stays i
   re-exports `dep.channel.tools`.
 - A video's folders: `src/`, `tasks/`, `scripts/`, `assets/`, `voiceover/`, `speech/`
   (recordings), `docs/`, `release/`, `review/`, `tmp/`.
-- Python is only for the voice models (in `channel/scripts/`) and the numpy/scipy sound and image
-  scripts. A video's own sound design (`scripts/sound_design.py`) stays with the video.
+- Python is only for the voice models (in `channel/scripts/`). Sound and image scripts are hd
+  tasks in a video's `tasks/`, with [num-hd](https://github.com/HerringtonDarkholme/num-hd) for
+  the NumPy and SciPy parts: `hd run sfx` (elysia) and `hd run sound_design`
+  (durable-execution) for sound effects, `hd run cutout` for host art. A video's own sound
+  design stays with the video. Shared pieces (WAV files, images through ffmpeg, keying, the
+  memory watchdog) are in `channel/src/tools/`.
 
 ## Add a video
 

@@ -1,0 +1,28 @@
+## Writes the film's and the shorts' sound effects into assets/sfx (48 kHz
+## stereo), all at one loudness:
+##
+##     hd run sfx                          # from elysia/
+##     hd run sfx -- --out tmp/sfx-test    # somewhere else, to compare
+##
+## Most are synthesized (src/synth/). A few are CC0 recordings from
+## Freesound, read from their previews in tmp/se-candidates/freesound/
+## (hd run se_candidates); assets/sfx/README.md lists them.
+
+use std.cli.args
+use pkg.synth
+
+let out = "assets/sfx"
+let previews = "tmp/se-candidates/freesound"
+rest := args()
+let i = 0
+while i < rest.len():
+    if rest[i] == "--out" && i + 1 < rest.len():
+        out = rest[i + 1].clone()
+        i += 2
+    else if rest[i] == "--previews" && i + 1 < rest.len():
+        previews = rest[i + 1].clone()
+        i += 2
+    else:
+        panic("unknown argument: ${rest[i]} (use --out DIR, --previews DIR)")
+synth.make_all!(&out, &previews)
+println("ok")

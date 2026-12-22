@@ -1,0 +1,20 @@
+## The film's synthesized sound effects (assets/sfx), written by `hd run sfx`:
+## ported from NumPy scripts, whose bytes they write.
+use std.fs.{FsRead, FsWrite, create_dir_all}
+use std.path.Path
+use std.process.Process
+use self.dsp
+use self.hook
+use self.level
+use self.semantic
+use self.story
+
+## Writes every sound effect into `out` and levels them: the cold open's,
+## then the story's (whose semantic set rewrites the cold open's pop,
+## whoosh and sparkle), then one loudness for all.
+pub fn make_all!(out: &string, previews: &string) -> void $ FsRead + FsWrite + Process + Console:
+    create_dir_all!(Path(out.clone())).expect(out.clone())
+    hook.make_all!(out)
+    story.make_all!(out, previews)
+    semantic.make_all!(out)
+    level.level_all!(out)

@@ -5,3 +5,5 @@ name = "channel"
 
 [dependencies]
 nippo = "github.com/HerringtonDarkholme/nippo@0.2.5"
+ndarray = "github.com/HerringtonDarkholme/num-hd/ndarray@0.0.3"
+ndimage = "github.com/HerringtonDarkholme/num-hd/ndimage@0.0.3"

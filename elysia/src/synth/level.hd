@@ -1,0 +1,128 @@
+## Every file in assets/sfx to one loudness, and none that can startle, so
+## the mix needs one gain for all of them (src/sfx.hd, LEVEL): the owner's
+## note of 2026-12-18, "keep SE loudness consistent".
+##
+## Loudness: the loudest 200 ms, K-weighted (BS.1770's filters), at LEVEL
+## dB; a sound that rings on (over 1 s) 2 dB under it, because it reads
+## louder for longer. Startle: a short click averages quiet over 200 ms, so
+## leveling alone would push its peak far above everything else. No sample
+## peak may stand more than CREST dB over LEVEL: a limiter takes up to 4 dB
+## off the spikes, and what is still over lowers the whole sound (owner,
+## 2026-12-18: "SE should not surprise or scare users").
+
+use std.fs.{FsRead, FsWrite, list_dir}
+use std.path.Path
+use dep.ndarray.{Array, frombuffer}
+use dep.ndimage.minimum_filter1d
+use dep.signal.lfilter
+use dep.channel.tools.wav.{Wav, pcm16, read, write}
+use super.dsp.{RATE, Sig, count}
+
+LEVEL := -16.0
+CREST := 10.0
+# the 200 ms window
+WINDOW := 9600
+
+## The loudest 200 ms window's loudness (LUFS) of a stereo sound, and
+## whether it rings on for over a second within 20 dB of that.
+pub fn loudness(l: &Sig, r: &Sig) -> (f64, bool):
+    kl := k_weight(l)
+    kr := k_weight(r)
+    ms := [for i in 0..l.len() => kl[i] * kl[i] + kr[i] * kr[i]]
+    # running sums: window j holds samples j - WINDOW + 1 ..= j
+    let mut sums: Sig = [0.0]
+    for v in &ms:
+        sums.push(sums[sums.len() - 1] + v)
+    m := ms.len()
+    n := WINDOW
+    window := fn(j: usize) -> f64:
+        lo := if j + 1 > n: j + 1 - n else: 0
+        hi := if j + 1 < m: j + 1 else: m
+        (sums[hi] - sums[lo]) / f64(n)
+    let mut top = 0.0
+    for j in 0..(m + n - 1):
+        top = top.max(window(j))
+    # the same windows, centred ("same" mode), for how long it rings
+    let mut rings = false
+    if m >= n:
+        db := [for i in 0..m => 10.0 * (window(i + (n - 1) / 2) + 1e-12).log10()]
+        let mut most = -1e300
+        for v in &db:
+            most = most.max(*v)
+        loud := [for v in &db if *v > most - 20.0 => 1]
+        rings = f64(loud.len()) / RATE > 1.0
+    (-0.691 + 10.0 * (top + 1e-12).log10(), rings)
+
+## BS.1770's K-weighting at 48 kHz: a high shelf, then a high pass.
+fn k_weight(x: &Sig) -> Sig:
+    b1 := [1.53512485958697, -2.69169618940638, 1.19839281085285]
+    a1 := [1.0, -1.69065929318241, 0.73248077421585]
+    b2 := [1.0, -2.0, 1.0]
+    a2 := [1.0, -1.99004745483398, 0.99007225036621]
+    lfilter(&b2, &a2, &lfilter(&b1, &a1, x).to_list()).to_list()
+
+fn db(x: f64) -> f64:
+    20.0 * (x + 1e-12).log10()
+
+fn peak2(l: &Sig, r: &Sig) -> f64:
+    let mut m = 0.0
+    for i in 0..l.len():
+        m = m.max(l[i].abs()).max(r[i].abs())
+    m
+
+## A look-ahead limiter: the sound's peaks held under `ceiling`, the gain
+## eased down over 2 ms before each spike and back up over 60 ms, so it
+## rounds a spike off instead of clipping it.
+pub fn limit(l: &Sig, r: &Sig, ceiling: f64) -> (Sig, Sig):
+    need := [for i in 0..l.len() => (ceiling / (l[i].abs().max(r[i].abs()) + 1e-12)).min(1.0)]
+    held := minimum_filter1d(&need, 2 * count(0.004) + 1).to_list()
+    down := (-1.0 / (0.002 * RATE)).exp()
+    up := (-1.0 / (0.06 * RATE)).exp()
+    let mut acc = 1.0
+    let mut g: Sig = []
+    for v in &held:
+        k := if *v < acc: down else: up
+        acc = k * acc + (1.0 - k) * v
+        g.push(acc.min(*v))
+    ([for i in 0..l.len() => l[i] * g[i]], [for i in 0..l.len() => r[i] * g[i]])
+
+## Levels every .wav in `out`, in name order, printing each one's loudness
+## before and after and its peak.
+pub fn level_all!(out: &string) -> void $ FsRead + FsWrite + Console:
+    entries := list_dir!(Path(out.clone())).expect("the sound effects folder")
+    let mut names = [for e in entries if e.name.ends_with(".wav") => e.name.clone()]
+    names.sort()
+    for name in names:
+        path := "$out/$name"
+        file := read!(path.clone()).expect("a sound effect")
+        raw := frombuffer::[i16](&file.data).to_list()
+        let mut l = [for i in 0..raw.len() / 2 => f64(raw[2 * i]) / 32767.0]
+        let mut r = [for i in 0..raw.len() / 2 => f64(raw[2 * i + 1]) / 32767.0]
+        let (first, rings) = loudness(&l, &r)
+        let mut loud = first
+        target := LEVEL - (if rings: 2.0 else: 0.0)
+        # where the peak would land at the target loudness, and how far over
+        over := db(peak2(&l, &r)) + (target - loud) - (LEVEL + CREST)
+        if over > 0.0:
+            let (ll, lr) = limit(&l, &r, 10.0.powf((db(peak2(&l, &r)) - over.min(4.0)) / 20.0))
+            l = ll
+            r = lr
+            let (again, _) = loudness(&l, &r)
+            loud = again
+        g_db := (target - loud).min(LEVEL + CREST - db(peak2(&l, &r)))
+        g := 10.0.powf(g_db / 20.0)
+        let mut s: Sig = []
+        for i in 0..l.len():
+            s.push(l[i] * g)
+            s.push(r[i] * g)
+        write!(path, &Wav { rate: 48000, channels: 2, data: pcm16(&Array::from_list(s.clone(), [s.len()])) }).expect("a leveled sound effect")
+        let (final, _) = loudness(&[for i in 0..l.len() => s[2 * i]], &[for i in 0..l.len() => s[2 * i + 1]])
+        stem := name.slice(0, name.len() - 4)
+        println("${stem:<11} ${loud:>6.1} -> ${final:>5.1}  peak ${db(peak2(&[for i in 0..l.len() => s[2 * i]], &[for i in 0..l.len() => s[2 * i + 1]])):>5.1}")
+
+tests:
+    it("measures BS.1770's reference: a full-scale 997 Hz sine in both ears is 0 LUFS"):
+        tone := [for i in 0..48000 => (2.0 * f64::pi() * 997.0 * f64(i) / RATE).sin()]
+        let (lufs, rings) = loudness(&tone, &tone)
+        assert_equal(lufs.abs() < 0.05, true)
+        assert_equal(rings, false)

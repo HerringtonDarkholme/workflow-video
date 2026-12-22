@@ -15,7 +15,7 @@ use std.text.r
 use pkg.film
 use pkg.intro
 
-pub use self.{freesound, mix, release, shorts}
+pub use self.{chroma, cutout, freesound, image, mix, release, shorts, watchdog, wav}
 
 ## The recordings: `<key>.wav` and `<key>.json`.
 pub let SPEECH: string = "speech"

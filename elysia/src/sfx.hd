@@ -30,7 +30,7 @@ pub struct Cue:
     ## For things that happen in order (a request's stops, cards filed one
     ## after another): the scale step of each offset, played as `sound`
     ## with its step, `dot0` .. `dot8`, `paper0` .. `paper7`, rising up C
-    ## major pentatonic (scripts/semantic_sfx.py). Empty: `sound` as is.
+    ## major pentatonic (src/synth/semantic.hd). Empty: `sound` as is.
     pub steps: List[i64] = []
 
 # Every sound a cue may name, each assets/sfx/NAME.wav.
@@ -60,7 +60,7 @@ fn clip(sounds: &Sounds, name: string) -> AudioClip:
     panic("no sound called $name: add it to NAMES and assets/sfx/")
 
 ## Every sound's gain in the mix, in dB: the files are all at one loudness
-## (scripts/story_sfx.py), so this sets them all: their loudest 200 ms
+## (src/synth/level.hd), so this sets them all: their loudest 200 ms
 ## about 14 dB under the voice's (-16.3 LUFS typical), above the music bed
 ## (owner, 2026-12-18: "between bgm and voice", "SE quieter"; then, with a
 ## sound on every motion, "SE is too loud now": down 4 dB from -10).
@@ -120,7 +120,7 @@ pub fn soft(scene: string, beat: i64, sound: string, at: List[i64], what: string
 ## The film's hits, after the cold open's own four (hook.hits): only big
 ## motions and moments that matter (the owner's notes of 2026-12-18), about
 ## one every 10 s, never under MIN apart. Every file is at one loudness
-## (scripts/story_sfx.py), so `gain` is 0 unless a hit must differ.
+## (src/synth/level.hd), so `gain` is 0 unless a hit must differ.
 ## The film's sounds, scene by scene, from an inventory of every motion
 ## in src/stage (its beat and the ms its motion takes to land).
 pub fn film() -> List[Cue]:

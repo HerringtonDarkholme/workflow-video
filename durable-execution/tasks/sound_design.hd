@@ -1,0 +1,258 @@
+## The film's sound vocabulary: one short, snappy hit per idea.
+##
+##     hd run sound_design                       # from durable-execution/
+##     hd run sound_design -- --root tmp/se-test # another folder, to compare
+##
+## The owner asked for short, snappy effects (2026-12-09), so every motif is
+## a recorded UI hit: loud within ~15 ms, gone within ~0.3 s, cut at 0.6 s.
+## Sources are in assets/audio/se-src/ (Kenney Interface Sounds and Digital
+## Audio, CC0; two Freesound CC0 recordings). Two motifs are built from
+## several hits: `twice` is the remote commit happening two times, `scatter`
+## is plucks thrown around. Two are synthesized here (soft noise, nothing
+## metallic): `dissolve`, under a worker card burning into stardust, and
+## `transition`, under each chapter's shatter.
+##
+## Writes assets/audio/se/<name>.wav (48 kHz mono, each at the same
+## loudness, soft-limited) and review/se/audition.wav (every motif, 1 s of
+## silence between).
+
+use std.cli.args
+use std.fs.{FsWrite, create_dir_all, write_text}
+use std.path.Path
+use std.process.{Command, Process}
+use dep.ndarray.{Array, frombuffer}
+use dep.random.{Generator, Pcg64, default_rng}
+use dep.signal.{Band, butter, fftconvolve, sosfilt}
+use dep.channel.tools.wav
+use dep.channel.tools.wav.{Wav, pcm16}
+
+SR := 48000.0
+# momentary-peak loudness of every file
+TARGET := -27.0
+# no effect is longer than this, but for `transition` (1 s) and `dissolve`
+# (2 s): the owner's cap for any effect is 2 s
+MAX := 0.6
+
+# motif: [(source file, start in s, gain in dB), ...], or a synthesized one
+# (empty, with the length it may run)
+MOTIFS := [
+    # a crisp tick: written down
+    ("record", [("kenney-glass_005.ogg", 0.0, 0.0)], MAX),
+    # the same glass, longer: read back
+    ("recall", [("kenney-glass_001.ogg", 0.0, 0.0)], MAX),
+    # a low, far thud: the outside world
+    ("remote", [("kenney-bong_001.ogg", 0.0, 0.0)], MAX),
+    # powers down
+    ("die", [("kenney-phaserDown2.ogg", 0.0, 0.0)], MAX),
+    # powers back up
+    ("resume", [("kenney-phaserUp5.ogg", 0.0, 0.0)], MAX),
+    # tucked away
+    ("wait", [("kenney-minimize_008.ogg", 0.0, 0.0)], MAX),
+    # two rising ticks
+    ("wake", [("kenney-glass_006.ogg", 0.0, 0.0), ("kenney-glass_005.ogg", 0.09, 0.0)], MAX),
+    # a question
+    ("gap", [("kenney-question_002.ogg", 0.0, 0.0)], MAX),
+    # remote, two times
+    ("twice", [("kenney-bong_001.ogg", 0.0, 0.0), ("kenney-bong_001.ogg", 0.16, 0.0)], MAX),
+    # a snapshot
+    ("freeze", [("freesound-431588-camera-capture.mp3", 0.0, 0.0)], MAX),
+    # tape pulled back
+    ("rewind", [("kenney-scratch_001.ogg", 0.0, 0.0)], MAX),
+    # a lock opens
+    ("key", [("freesound-422852-door-unlocking.mp3", 0.0, 0.0)], MAX),
+    # a refusal, not a crash
+    ("reject", [("kenney-error_008.ogg", 0.0, 0.0)], MAX),
+    ("scatter", [("kenney-pluck_001.ogg", 0.0, 0.0), ("kenney-pluck_002.ogg", 0.07, -3.0), ("kenney-tick_004.ogg", 0.15, -2.0), ("kenney-pluck_001.ogg", 0.24, -6.0)], MAX),
+    # this is the point
+    ("idea", [("kenney-confirmation_001.ogg", 0.0, 0.0)], MAX),
+    # a short sweep up
+    ("chapter", [("kenney-maximize_008.ogg", 0.0, 0.0)], MAX),
+    # synthesized: under the chapter shatter (the owner's pick of four takes)
+    ("transition", [], 1.0),
+    # synthesized: under a card burning into stardust (the owner's pick of ten takes)
+    ("dissolve", [], 2.0),
+]
+
+fn count(seconds: f64) -> usize:
+    usize((seconds * SR).trunc())
+
+fn peak(x: &List[f64]) -> f64:
+    let mut m = 0.0
+    for v in x:
+        m = m.max(v.abs())
+    m
+
+fn noise(r: &mut Generator[Pcg64], n: usize) -> List[f64]:
+    [for _ in 0..n => r.standard_normal()]
+
+fn lowpass(x: &List[f64], f: f64) -> List[f64]:
+    sosfilt(&butter(2, .Lowpass(f), SR).to_sos(), x).to_list()
+
+## NumPy's `linspace(1, 0, n) ** 2`: a fade out.
+fn fade_out(n: usize) -> List[f64]:
+    step := -1.0 / f64(n - 1)
+    [for i in 0..n => if i == n - 1: 0.0 else: (f64(i) * step + 1.0) * (f64(i) * step + 1.0)]
+
+fn fade_end(x: &mut List[f64], n: usize) -> void:
+    f := fade_out(n)
+    m := x.len()
+    for k in 0..n:
+        x[m - n + k] *= f[k]
+
+## A state-variable filter with a cutoff that can move every sample: its low
+## pass, or with `band` its band pass.
+fn svf(x: &List[f64], cutoff: &List[f64], q: f64, band: bool) -> List[f64]:
+    damp := 1.0 / q
+    let mut low = 0.0
+    let mut bp = 0.0
+    let mut out: List[f64] = []
+    for i in 0..x.len():
+        f := 2.0 * (f64::pi() * cutoff[i].min(SR / 6.0) / SR).sin()
+        high := x[i] - low - damp * bp
+        bp += f * high
+        low += f * bp
+        out.push(if band: bp else: low)
+    out
+
+# ---- synthesized sounds. Soft noise only, with a smooth wash for space: no
+# hard clicks and no comb-filter rooms, which the owner hears as metal
+# (2026-12-09: bell-like and metallic dissolve takes were rejected).
+
+## Space without metal: a decaying, darkened noise impulse.
+fn wash(r: &mut Generator[Pcg64], x: &List[f64], tail: f64, dark: f64, mix: f64) -> List[f64]:
+    k := [for i in 0..count(tail) => f64(i) / SR]
+    nz := lowpass(&noise(r, k.len()), dark)
+    ir := [for i in 0..k.len() => nz[i] * (-k[i] / (tail / 5.0)).exp()]
+    full := fftconvolve(&Array::from_list(x.clone(), [x.len()]), &Array::from_list(ir.clone(), [ir.len()])).to_list()
+    let mut wet = full.slice(0, x.len())
+    g := peak(x) / (peak(&wet) + 1e-12)
+    for i in 0..wet.len():
+        wet[i] *= g
+    [for i in 0..x.len() => (1.0 - mix) * x[i] + mix * wet[i]]
+
+fn unit(v: &List[f64]) -> List[f64]:
+    top := peak(v) + 1e-12
+    [for x in v => x / top]
+
+## dissolve, 2 s: a slow, dark swell and fall of soft noise (2.5 → 0.4 kHz)
+## with a slow swirl.
+fn dust_sigh() -> List[f64]:
+    let mut r = default_rng(34)
+    n := count(2.0)
+    t := [for i in 0..n => f64(i) / SR]
+    # noise through a gentle band that falls from 2.5 kHz to 0.4
+    cut := [for v in &t => 400.0 + (2500.0 - 400.0) * (-v / 0.8).exp()]
+    breath := lowpass(&svf(&noise(&mut r, n), &cut, 0.6, true), 6000.0)
+    slow := [for v in &t => (v / 0.25).min(1.0) * (v / 0.25).min(1.0) * (-(v - 0.35).max(0.0) / 0.5).exp()]
+    air := [for i in 0..n => breath[i] * (1.0 + 0.3 * (2.0 * f64::pi() * 2.2 * t[i]).sin()) * slow[i]]
+    wash(&mut r, &[for v in unit(&air) => v * 0.7], 1.2, 2500.0, 0.35)
+
+## transition, 1 s: soft air rising into the moment the new chapter shows
+## (0.45 s), then a quick fall away.
+fn trans_reverse() -> List[f64]:
+    let mut r = default_rng(45)
+    n := count(2.0)
+    t := [for i in 0..n => f64(i) / SR]
+    rise := [for v in &t => if v < 0.45: (v / 0.45).powf(2.5) else: (-(v - 0.45) / 0.12).exp()]
+    # it opens as it rises
+    cut := [for v in &t => 900.0 + 2600.0 * (v / 0.45).max(0.0).min(1.0)]
+    let mut own = default_rng(46)
+    lp := svf(&noise(&mut own, n), &cut, 0.7, false)
+    air := [for i in 0..n => lp[i] * rise[i]]
+    washed := wash(&mut r, &[for v in unit(&air) => v * 0.7], 0.5, 3500.0, 0.3)
+    let mut x = washed.slice(0, count(1.0))
+    fade_end(&mut x, count(0.12))
+    x
+
+## A source file, mono 48 kHz, from its first sound on.
+fn decode!(src: &string, name: &string) -> List[f64] $ Process:
+    o := Command::new("ffmpeg").args(["-v", "error", "-i", "$src/$name", "-ac", "1", "-ar", "48000", "-f", "f32le", "-"]).output_bytes!().expect("ffmpeg")
+    if o.status != 0:
+        panic("ffmpeg could not decode $name")
+    x := frombuffer::[f32](&o.stdout).to_list().map(fn(v: &f32) -> f64: f64(*v))
+    top := peak(&x) * 0.05
+    let mut first = 0
+    for i in 0..x.len():
+        if x[i].abs() > top:
+            first = i
+            break
+    lead := count(0.003)
+    x.slice(if first > lead: first - lead else: 0, x.len())
+
+fn build!(src: &string, name: &string, parts: &List[(string, f64, f64)], cap: f64) -> List[f64] $ Process:
+    if parts.is_empty():
+        made := if name == "dissolve": dust_sigh() else: trans_reverse()
+        let mut x = made.slice(0, if count(cap) < made.len(): count(cap) else: made.len())
+        fade_end(&mut x, count(0.15))
+        return x
+    let mut pieces: List[(List[f64], usize, f64)] = []
+    for (file, at, gain) in parts:
+        pieces.push((decode!(src, &file), count(at), 10.0.powf(gain / 20.0)))
+    let mut n = 0
+    for (p, at, _) in &pieces:
+        if p.len() + at > n:
+            n = p.len() + at
+    let mut x = [for _ in 0..n => 0.0]
+    for (p, at, g) in &pieces:
+        for k in 0..p.len():
+            x[at + k] += p[k] * g
+    let mut cut = x.slice(0, if count(cap) < n: count(cap) else: n)
+    # end on silence
+    fade_end(&mut cut, count(0.06))
+    cut
+
+fn write!(path: string, x: &List[f64]) -> void $ FsWrite:
+    w := Wav { rate: 48000, channels: 1, data: pcm16(&Array::from_list(x.clone(), [x.len()])) }
+    wav.write!(path, &w).expect("a sound written")
+
+## The loudest momentary (400 ms) loudness of a file, by ffmpeg's ebur128,
+## padded with silence so the window sees the whole hit.
+fn momentary_peak!(path: &string) -> f64 $ Process:
+    o := Command::new("ffmpeg").args(["-nostats", "-i", path.clone(), "-af", "apad=pad_dur=1,ebur128", "-f", "null", "-"]).run!().expect("ffmpeg")
+    let mut best: f64? = .None
+    pieces := o.stderr.split("M:").collect::[List[string]]()
+    for i in 1..pieces.len():
+        rest := pieces[i].trim_start()
+        let mut token = ""
+        for c in rest.chars():
+            if c.is_ascii_digit() || c == '.' || (c == '-' && token.is_empty()):
+                token = "$token$c"
+            else:
+                break
+        if token.len() > 0 && token != "-":
+            v := token.parse::[f64]().expect("a loudness")
+            best = .Some(match best:
+                .Some(b) => b.max(v)
+                .None => v)
+    best.unwrap_or(-70.0)
+
+let root = "."
+rest := args()
+if rest.len() == 2 && rest[0] == "--root":
+    root = rest[1].clone()
+else if rest.len() != 0:
+    panic("usage: hd run sound_design [-- --root DIR]")
+src := "$root/assets/audio/se-src"
+out := "$root/assets/audio/se"
+review := "$root/review/se"
+create_dir_all!(Path(out)).expect(out)
+create_dir_all!(Path(review)).expect(review)
+let mut reel: List[f64] = []
+let mut names: List[string] = []
+for (name, parts, cap) in &MOTIFS:
+    names.push(name.clone())
+    x := build!(&src, &name, parts, cap)
+    path := "$out/$name.wav"
+    top := peak(&x)
+    write!(path.clone(), &[for v in &x => v / top * 0.5])
+    g := 10.0.powf((TARGET - momentary_peak!(&path)) / 20.0)
+    # soft ceiling: the film is raised ~8 dB at the loudness pass
+    c := 10.0.powf(-12.0 / 20.0)
+    y := [for v in &x => c * (v / top * 0.5 * g / c).tanh()]
+    write!(path.clone(), &y)
+    secs := f64(y.len()) / SR
+    println("${name:<8} ${secs:>4.2} s  peak ${20.0 * peak(&y).log10():>5.1} dBFS  M ${momentary_peak!(&path):>6.1}")
+    reel.extend(y)
+    reel.extend([for _ in 0..48000 => 0.0])
+write!("$review/audition.wav", &[for v in &reel => v * 2.0])
+write_text!(Path("$review/audition.txt"), "review/se/audition.wav: each motif, 1 s of silence between, in this order:\n${names.join(" ")}\n").expect("audition.txt")

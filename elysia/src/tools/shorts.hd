@@ -1,8 +1,8 @@
 ## The Elysia shorts: three pillars (ergonomic, type-safe, fast) and two
 ## hooks (weeb or web, beats Rust?). Each opens on a question and pays it
 ## off at the end. Most words are cut from the long video's takes; the new
-## lines are recorded by the series voice (Fish, ../channel/scripts/
-## fish_voice.py --units tmp/shorts-new-lines.json). The machinery is
+## lines are recorded by the series voice (Qwen3-TTS, ../channel/scripts/
+## tts.py --units tmp/shorts-new-lines.json). The machinery is
 ## dep.channel.tools.shorts.
 
 pub use dep.channel.tools.shorts.{

@@ -1,0 +1,41 @@
+## Check every shot's cue word against the recordings in speech/
+## (src/film/shots.hd, src/film/cues/).
+##
+##     hd run shots
+##
+## A cue word must be said at least nth + 1 times in its unit (as
+## dep.channel.kit.norm reads words: letters and digits, lowercase), and a
+## unit's cues must come in the order they are said. The film doesn't stop on
+## a missing cue: it starts that beat 1.5 s after the last one. So this
+## check is what catches a cue word a re-recording moved or dropped.
+
+use dep.channel.kit.norm
+use pkg.film.shots
+use pkg.tools
+
+texts := tools.texts(&tools.read_manuscript!().expect("the manuscript"))
+let last = -1.0
+let unit = ""
+let mut words: List[tools.Word] = []
+let bad = 0
+let count = 0
+for (uid, cue, nth, _, _) in shots.all():
+    count += 1
+    if uid != unit:
+        unit = uid.clone()
+        last = -1.0
+        text := texts.get(&uid).expect("every shot's unit is in the manuscript")
+        words = tools.read_recording!(text.clone()).expect("the unit's recording").words
+    if cue == "":
+        continue
+    hits := [for w in &words if norm(w.text.clone()).starts_with(cue.clone()) => w.start]
+    if hits.len() <= nth:
+        println("MISSING $uid '$cue' nth $nth")
+        bad += 1
+    else:
+        t := hits[nth]
+        if t <= last:
+            println("OUT OF ORDER $uid '$cue' at $t")
+            bad += 1
+        last = t
+println("$count shots, $bad problems")

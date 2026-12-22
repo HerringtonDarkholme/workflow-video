@@ -81,7 +81,7 @@ Never target: <viewer groups or protected editorial boundaries>
 
 Keep voice identity, performance intent, implemented synthesis controls, and post-processing controls separate. A voice-design prompt defines a candidate; it does not prove identity consistency across clips. Before broad generation, compare a short audition containing neutral explanation, curiosity, restrained excitement, and a serious passage. Freeze the approved reference audio, matching transcript, provenance, and SHA-256 when reference cloning will be used for the episode.
 
-In this workspace, narration uses the `fish-voice` skill (Fish Audio S2 Pro cloning the series reference, directed by `voiceover/delivery.json`). Qwen3-TTS (`channel/scripts/tts.py`) stays as the fallback.
+In this workspace, narration uses Qwen3-TTS (`channel/scripts/tts.py`) cloning the series reference.
 
 ## Revision audit
 

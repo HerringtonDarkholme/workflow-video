@@ -1,0 +1,72 @@
+## The Elysia fox logo as a guess-who silhouette, for the "beats Rust?" thumbnail.
+##
+##     hd run silhouette
+##
+## assets/logos/src/elysia.svg (the fox in a circle) is rasterized with ImageMagick at
+## 1400 px, and its shape becomes one navy fill with a white edge (RING px),
+## antialiased from the distance to the shape. Two cuts:
+##
+## - assets/logos/elysia-silhouette.png: the whole logo, as the docs show it. A disc
+##   with two ears over its rim and a notch where the tail sweeps out: hard to guess,
+##   which is the point (the owner's pick, 2026-12-18).
+## - assets/logos/elysia-silhouette-fox.png: without the dark disc (the one #333333
+##   path), the curled fox alone. Easier to guess.
+
+use std.fs.{FsRead, FsWrite, create_dir_all, read_text, remove_dir_all, write_text}
+use std.path.Path
+use std.process.Process
+use dep.ndarray.Array
+use dep.ndimage.distance_transform_edt
+use dep.channel.tools
+use dep.channel.tools.image
+
+SRC := "assets/logos/src/elysia.svg"
+SIZE := 1400
+PAD := 60
+RING := 22.0
+NAVY := [f64(0x1E), f64(0x18), f64(0x38)]
+# ImageMagick's scratch files
+TMP := "tmp/silhouette"
+
+fn cut!(out: string, keep_disc: bool) -> void $ FsRead + FsWrite + Process + Console:
+    text := read_text!(Path(SRC)).expect(SRC)
+    disc := [for line in text.lines() if line.contains("fill=\"#333333\"") => line]
+    if disc.len() != 1:
+        panic("expected one dark disc path in $SRC")
+    create_dir_all!(Path(TMP)).expect(TMP)
+    svg := "$TMP/fox.svg"
+    write_text!(Path(svg), if keep_disc: text else: text.replace(disc[0], "")).expect(svg)
+    png := "$TMP/fox.png"
+    tools.run!(
+        "magick",
+        ["-background", "none", "-density", "300", svg, "-resize", "${SIZE}x$SIZE", "PNG32:$png"],
+    )
+        .expect("magick")
+    raster := image.read!(png).expect("the rasterized logo")
+    remove_dir_all!(Path(TMP)).expect(TMP)
+    dims := raster.shape()
+    pixels := raster.to_standard().into_list()
+    a := Array::from_list(
+        [for i in 0..dims[0] * dims[1] => f64(pixels[i * 4 + 3]) / 255.0],
+        [dims[0], dims[1]],
+    )
+        .pad_all(PAD, 0.0)
+    h := a.shape()[0]
+    w := a.shape()[1]
+    fill := a.into_list()
+    # the distance to the shape: from the fill out to the ring's edge
+    out_d := distance_transform_edt(&Array::from_list([for v in &fill => *v <= 0.5], [h, w]))
+        .into_list()
+    let mut rgba: List[u8] = List::with_capacity(h * w * 4)
+    for i in 0..fill.len():
+        f := fill[i]
+        ring := (RING + 0.5 - out_d[i]).max(0.0).min(1.0)
+        # navy inside, white in the ring, blended across the antialiased edge
+        for c in 0..3:
+            rgba.push(image.rounded_byte(NAVY[c] * f + 255.0 * (1.0 - f)))
+        rgba.push(image.rounded_byte(f.max(ring) * 255.0))
+    image.write!(out, &Array::from_list(rgba, [h, w, 4])).expect(out)
+    println("$out: ${w}x$h")
+
+cut!("assets/logos/elysia-silhouette.png", true)
+cut!("assets/logos/elysia-silhouette-fox.png", false)

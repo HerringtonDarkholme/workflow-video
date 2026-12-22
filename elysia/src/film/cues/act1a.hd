@@ -1,0 +1,12 @@
+## Cue words of act1a: unit → [(cue word, nth, scene, beat)], read by
+## `pkg.film.shots`. A scene of `.None` is the unit's own sketch scene.
+
+pub fn cues() -> List[(string, List[(string, usize, usize?, i64)])]:
+    [
+        ("el-008", [("", 0, .Some(39), 0), ("here", 0, .Some(7), 0), ("listen", 0, .Some(7), 1), ("request", 0, .Some(7), 2), ("method", 0, .Some(7), 3), ("path", 0, .Some(7), 4), ("function", 0, .Some(7), 5), ("route", 0, .Some(7), 6), ("whatever", 0, .Some(7), 7)]),
+        ("el-009", [("", 0, .Some(8), 0), ("setting", 0, .Some(8), 1), ("string", 0, .Some(8), 2), ("object", 0, .Some(8), 3), ("values", 0, .Some(8), 4), ("figures", 0, .Some(8), 5)]),
+        ("el-010", [("", 0, .Some(9), 0), ("object", 0, .Some(9), 1), ("params", 0, .Some(9), 2), ("query", 0, .Some(9), 3), ("headers", 0, .Some(9), 4), ("cookies", 0, .Some(9), 5), ("body", 0, .Some(9), 6), ("helpers", 0, .Some(9), 7), ("set", 0, .Some(9), 8), ("status", 0, .Some(9), 9), ("destructure", 0, .Some(9), 10), ("params", 1, .Some(9), 11), ("grabs", 0, .Some(9), 12)]),
+        ("el-011", [("", 0, .Some(10), 0), ("body", 0, .Some(10), 1), ("stock", 0, .Some(10), 2), ("throw", 0, .Some(10), 3), ("return", 0, .Some(10), 4), ("status", 0, .Some(10), 5), ("four", 0, .Some(10), 6), ("returned", 0, .Some(10), 7), ("back", 0, .Some(10), 8), ("returning", 0, .Some(10), 9)]),
+        ("el-012", [("", 0, .Some(11), 0), ("lifecycle", 0, .Some(11), 1), ("parsed", 0, .Some(11), 2), ("validated", 0, .Some(11), 3), ("handler", 0, .Some(11), 4), ("response", 0, .Some(11), 5), ("passes", 0, .Some(11), 6), ("nine", 0, .Some(11), 7), ("order", 0, .Some(11), 8), ("blows", 0, .Some(11), 9), ("drops", 0, .Some(11), 10), ("error", 0, .Some(11), 11)]),
+        ("el-013", [("", 0, .Some(33), 0), ("function", 0, .Some(33), 1), ("every", 0, .Some(33), 2), ("bother", 0, .Some(33), 3), ("jobs", 0, .Some(33), 4), ("logging", 0, .Some(33), 5), ("headers", 0, .Some(33), 6), ("checking", 0, .Some(33), 7), ("paste", 0, .Some(33), 8), ("forget", 0, .Some(33), 9), ("here", 0, .Some(12), 0), ("handle", 1, .Some(12), 1), ("runs", 1, .Some(12), 2), ("slaps", 0, .Some(12), 3), ("one", 3, .Some(12), 4), ("every", 3, .Some(12), 5), ("gets", 0, .Some(12), 6)]),
+    ]

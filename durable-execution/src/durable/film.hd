@@ -163,7 +163,7 @@ fn chapter(index: usize, voice: VoiceTrack, ids: List[string], art: *Art) -> Cli
     )
     parallel(placed)
 
-## The sound vocabulary (scripts/sound_design.py): one short hit per idea,
+## The sound vocabulary (tasks/sound_design.hd): one short hit per idea,
 ## back whenever that idea happens, so the ear learns it. 0.6 s at most,
 ## each at the same loudness.
 ##

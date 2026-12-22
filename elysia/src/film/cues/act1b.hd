@@ -1,0 +1,10 @@
+## Cue words of act1b: unit → [(cue word, nth, scene, beat)], read by
+## `pkg.film.shots`. A scene of `.None` is the unit's own sketch scene.
+
+pub fn cues() -> List[(string, List[(string, usize, usize?, i64)])]:
+    [
+        ("el-014", [("", 0, .Some(13), 0), ("context", 0, .Some(13), 1), ("derive", 0, .Some(13), 2), ("runs", 0, .Some(13), 3), ("validation", 0, .Some(13), 4), ("say", 0, .Some(31), 0), ("lobs", 0, .Some(31), 1), ("route", 0, .Some(31), 2), ("junk", 0, .Some(31), 3), ("never", 0, .Some(31), 4), ("nice", 0, .Some(31), 5), ("back", 0, .Some(13), 5), ("reads", 0, .Some(13), 6), ("looks", 0, .Some(13), 7), ("now", 0, .Some(13), 8), ("typed", 0, .Some(13), 9), ("every", 0, .Some(13), 10)]),
+        ("el-015", [("", 0, .Some(34), 0), ("next", 0, .Some(34), 1), ("plugin", 0, .Some(34), 2), ("reuse", 0, .Some(34), 3), ("elysia", 0, .Some(34), 4), ("routes", 0, .Some(34), 5), ("plug", 2, .Some(34), 6), ("rip", 0, .Some(14), 0), ("use", 1, .Some(14), 1), ("local", 0, .Some(14), 2), ("never", 0, .Some(14), 3), ("quietly", 0, .Some(14), 4), ("scope", 0, .Some(14), 5), ("global", 0, .Some(14), 6), ("name", 0, .Some(14), 7), ("register", 0, .Some(14), 8), ("once", 0, .Some(14), 9)]),
+        ("el-016", [("", 0, .Some(35), 0), ("only", 0, .Some(35), 1), ("copy", 0, .Some(35), 2), ("forgets", 0, .Some(35), 3), ("macro", 0, .Some(15), 0), ("define", 0, .Some(15), 1), ("turn", 0, .Some(15), 2), ("adds", 0, .Some(15), 3), ("nowhere", 0, .Some(15), 4), ("pass", 0, .Some(15), 5), ("before", 0, .Some(15), 6), ("puts", 0, .Some(15), 7), ("shopper", 0, .Some(15), 8), ("instant", 0, .Some(15), 9), ("meanwhile", 0, .Some(15), 10)]),
+        ("el-017", [("", 0, .Some(16), 0), ("small", 0, .Some(16), 1), ("rule", 0, .Some(36), 0), ("every", 0, .Some(36), 1), ("hook", 0, .Some(36), 2), ("only", 0, .Some(36), 3), ("macro", 0, .Some(36), 4), ("bundle", 0, .Some(36), 5), ("controller", 0, .Some(16), 2), ("decorators", 0, .Some(16), 3), ("pile", 0, .Some(16), 4), ("promise", 0, .Some(16), 5), ("kept", 0, .Some(16), 6)]),
+    ]

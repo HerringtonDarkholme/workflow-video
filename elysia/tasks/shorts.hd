@@ -6,7 +6,7 @@
 ## Cuts each reused segment out of its recording into speech/, writes
 ## src/shorts/script.hd and each short's manuscript in voiceover/shorts/.
 ## A new line with no recording yet is written to tmp/shorts-new-lines.json,
-## for the Fish voice to record and align; the task then stops and prints
+## for the series voice (tts.py) to record and align; the task then stops and prints
 ## the commands.
 
 use std.cli.args
@@ -31,10 +31,10 @@ if !missing.is_empty():
     create_dir_all!(Path("tmp")).expect("tmp/")
     write_text!(Path("tmp/shorts-new-lines.json"), encode_pretty(missing.clone()).expect("lines encode"))
         .expect("new lines written")
-    println("${missing.len()} new lines have no recording. With the owner's OK, record them (fish-voice skill), then rerun:")
-    println("  P=../../papers/projects/hd-intro/scripts/py.sh; W=\"\$P -P ../channel/scripts/watchdog.py --\"")
-    println("  \$W \$P -P ../channel/scripts/fish_voice.py --units tmp/shorts-new-lines.json --delivery voiceover/shorts-delivery.json synth")
-    println("  \$W \$P -P ../channel/scripts/fish_voice.py --units tmp/shorts-new-lines.json --delivery voiceover/shorts-delivery.json align")
+    println("${missing.len()} new lines have no recording. With the owner's OK, record them under the watchdog, then rerun:")
+    println("  P=../../papers/projects/hd-intro/scripts/py.sh; W=\"hd run watchdog --\"")
+    println("  \$W \$P -P ../channel/scripts/tts.py synth --units tmp/shorts-new-lines.json")
+    println("  \$W \$P -P ../channel/scripts/tts.py align --units tmp/shorts-new-lines.json")
     panic("new lines need recording")
 
 if args() == ["times"]:

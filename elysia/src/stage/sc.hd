@@ -1,7 +1,7 @@
 ## A scene and the context it is drawn in.
 ##
 ## Timing. A scene doesn't run on a fixed clock that the film stretches.
-## Its beats are the narration's cue words (scripts/shots.py): beat `n`
+## Its beats are the narration's cue words (src/film/cues/): beat `n`
 ## starts at `sc.at(n)` ms after the scene appears, and a move plays at its
 ## own speed from there: `sc.b(n)` eases 0 → 1 over 700 ms. So a scene can
 ## open with almost nothing on it and add each element as it is said, and

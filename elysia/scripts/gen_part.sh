@@ -1,7 +1,7 @@
 #!/bin/bash
 # gen_part.sh NAME: generate one part from scripts/parts.tsv through Codex's image tool.
 # Writes assets/parts/raw/NAME.png (on flat #0000FF) and the log to tmp/parts/NAME.log.
-# Run from the video's folder. Cut out with scripts/cutout_parts.py.
+# Run from the video's folder. Cut out with `hd run cutout_parts -- NAME`.
 set -e
 name="$1"
 row=$(awk -F'|' -v n="$name" '$1==n' scripts/parts.tsv)

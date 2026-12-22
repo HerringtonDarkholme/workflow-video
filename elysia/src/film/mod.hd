@@ -49,7 +49,7 @@ use pkg.stage.scenes
 use pkg.stage.sc.Scene
 use self.narration
 use self.shots
-pub use self.{narration}
+pub use self.{narration, shots}
 
 ## Silence before the hook's first word, and before every other chapter's,
 ## in ms. Shorter than the channel's: Elysia moves on quicker.

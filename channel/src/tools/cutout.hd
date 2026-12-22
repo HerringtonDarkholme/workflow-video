@@ -1,0 +1,148 @@
+## Cut a presenter image out of its flat yellow background. A video's
+## `tasks/cutout.hd` calls `cut!` for each name it is given:
+##
+##     hd run cutout -- NAME...
+##
+## Input: ../channel/assets/character/source/<name>.yellow.png (generated on
+## #FFFF00, per durable-execution/docs/character-prompts.md). Output:
+## ../channel/assets/character/<name>.png, 1024×1536 RGBA, laid out like the
+## existing cutouts:
+##   - full body ("host-*"): 1475 px tall, feet at y = 1495;
+##   - chibi ("chibi-*"): 1186 px tall, feet at y = 1356; seated ones are
+##     shorter (SEATED), so the head matches.
+## The figure is centred horizontally.
+##
+## Keying, on yellowness Y = min(R, G) − B (the backdrop is ~250, skin ≤ 40):
+##   - transparency rises from Y = 60 to Y = 200, so blended edges fade out;
+##   - pale, bright yellow (a glow behind the figure) is removed outright;
+##   - the yellow spill left in edge pixels is subtracted from R and G;
+##   - an enclosed yellowish region whose red is well above its green is gold
+##     (the name badge) and stays; any other is backdrop.
+
+use std.process.Process
+use dep.ndarray.Array
+use dep.ndimage.{Regions, label, mean}
+use pkg.HOME
+use pkg.tools.image
+
+pub let W: usize = 1024
+pub let H: usize = 1536
+pub let FEET: usize = 1495
+
+## Seated chibis: the height that gives the same head size as a standing one.
+pub fn seated(name: string) -> usize?:
+    if name == "chibi-sleepy": .Some(888) else: .None
+
+## How opaque a pixel of yellowness `y` is, before the glow and the enclosed
+## regions are settled.
+pub fn opacity(y: f64) -> f64:
+    1.0 - ((y - 60.0) / 140.0).max(0.0).min(1.0)
+
+## `rgb` (height × width × 3 bytes) keyed: height × width × 4 floats, the
+## colour with the spill taken out and alpha in 0..255. The arithmetic is
+## NumPy's in the same order, so the result is the Python script's.
+pub fn key(rgb: &Array[u8]) -> Array[f64]:
+    dims := rgb.shape()
+    h := dims[0]
+    w := dims[1]
+    n := h * w
+    px := rgb.to_standard().into_list()
+    r := [for i in 0..n => f64(px[i * 3])]
+    g := [for i in 0..n => f64(px[i * 3 + 1])]
+    b := [for i in 0..n => f64(px[i * 3 + 2])]
+    y := [for i in 0..n => r[i].min(g[i]) - b[i]]
+    let mut alpha = [for i in 0..n => opacity(y[i])]
+    for i in 0..n:
+        if r[i].min(g[i]) > 225.0 && y[i] > 50.0:
+            alpha[i] = 0.0
+    # an enclosed yellowish region is gold (the name badge: red well above
+    # green) or backdrop (a gap behind an arm or braid, or glow: red ≈ green)
+    let (labelled, count) = label(&Array::from_list([for a in &alpha => *a < 0.98], [h, w]))
+    labels := labelled.to_list()
+    let mut edge = [for _ in 0..count + 1 => false]
+    for i in 0..n:
+        if i < w || i >= n - w || i % w == 0 || i % w == w - 1:
+            edge[usize(labels[i])] = true
+    wanted := Array::vector([for k in 1..count + 1 => i32(k)])
+    warm := mean(
+        &Array::from_list([for i in 0..n => r[i] - g[i]], [h, w]),
+        &labelled,
+        &Regions.Labels(wanted),
+    )
+        .to_list()
+    # label 0, the opaque pixels, is never backdrop
+    backdrop := [false, [for k in 1..count + 1 => edge[k] || warm[k - 1] < 18.0]...]
+    let mut out: List[f64] = List::with_capacity(n * 4)
+    for i in 0..n:
+        inside := !backdrop[usize(labels[i])]
+        spill := if inside: 0.0 else: (y[i] - 40.0).max(0.0)
+        out.push((r[i] - spill).max(0.0).min(255.0))
+        out.push((g[i] - spill).max(0.0).min(255.0))
+        out.push(b[i].max(0.0).min(255.0))
+        out.push((if inside: 1.0 else: alpha[i]) * 255.0)
+    Array::from_list(out, [h, w, 4])
+
+## Where a figure `w` × `h` (its opaque box) goes in the W × H frame: its
+## size scaled, and its top-left corner.
+@derive(Eq, Debug)
+pub struct Place:
+    pub width: usize
+    pub height: usize
+    pub x: usize
+    pub y: usize
+
+pub fn place(name: string, w: usize, h: usize) -> Place:
+    chibi := name.starts_with("chibi-")
+    let tall = if chibi: seated(name).unwrap_or(1186) else: 1475
+    feet := if chibi: 1356 else: FEET
+    # wide poses shrink to fit the frame
+    if f64(w * tall) / f64(h) > f64(W - 24):
+        tall = usize(f64((W - 24) * h) / f64(w))
+    nw := usize((f64(w * tall) / f64(h) / 2.0).round_ties_even()) * 2
+    Place { width: nw, height: tall, x: (W - nw) / 2, y: feet - tall }
+
+## Cuts `name` out of `root`/assets/character/source/<name>.yellow.png into
+## `root`/assets/character/<name>.png, and says where it went.
+pub fn cut!(name: string, root: string = HOME) -> Result[string, string] $ Process:
+    rgba := key(&image.read!("$root/assets/character/source/$name.yellow.png", pix_fmt="rgb24")?)
+    dims := rgba.shape()
+    values := rgba.as_list()
+    opaque := [for i in 0..dims[0] * dims[1] => values[i * 4 + 3] > 128.0]
+    let .Some((y0, y1, x0, x1)) = image.bounds(&opaque, dims[1]) else:
+        return .Err("$name: nothing left after keying")
+    h := y1 - y0
+    w := x1 - x0
+    at := place(name, w, h)
+    # premultiply so scaling doesn't drag dark or yellow colour into the edges
+    let mut pre: List[u8] = List::with_capacity(h * w * 4)
+    for yy in y0..y1:
+        for xx in x0..x1:
+            i := (yy * dims[1] + xx) * 4
+            a := values[i + 3]
+            for c in 0..3:
+                pre.push(image.rounded_byte(values[i + c] * (a / 255.0)))
+            pre.push(image.rounded_byte(a))
+    out := "assets/character/$name.png"
+    filter := "scale=${at.width}:${at.height}:flags=lanczos,unpremultiply=inplace=1,pad=$W:$H:${at.x}:${at.y}:color=0x00000000"
+    image.write!("$root/$out", &Array::from_list(pre, [h, w, 4]), filter=filter)?
+    .Ok("$name: ${at.width}x${at.height} at (${at.x}, ${at.y}) -> $out")
+
+tests:
+    it("fades yellow out between 60 and 200"):
+        assert_equal([opacity(40.0), opacity(130.0), opacity(250.0)], [1.0, 0.5, 0.0])
+
+    it("places figures as the Python script did"):
+        assert_equal(
+            place("host-explain", 700, 1430),
+            Place { width: 722, height: 1475, x: 151, y: 20 },
+        )
+        assert_equal(
+            place("chibi-sleepy", 1200, 1000),
+            Place { width: 1000, height: 833, x: 12, y: 523 },
+        )
+        assert_equal(
+            place("chibi-oops", 500, 1000),
+            Place { width: 592, height: 1186, x: 216, y: 170 },
+        )
+        # 2.5 rounds to 2, as Python's round does
+        assert_equal(place("host-thin", 5, 1475), Place { width: 4, height: 1475, x: 510, y: 20 })

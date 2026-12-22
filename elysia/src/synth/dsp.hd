@@ -1,0 +1,275 @@
+## The building blocks of the synthesized sound effects: noise, envelopes,
+## filters, a struck object, a bell, panning and the shared room.
+##
+## Each is written in the order NumPy computes it (left to right, a square
+## as `x * x`, `**` as `powf`): they were ported from NumPy scripts, and
+## `hd run sfx` writes the same bytes those did (checked 2026-12-21).
+
+use std.fs.FsWrite
+use dep.ndarray.Array
+use dep.random.{Generator, Pcg64, default_rng}
+use dep.signal.{Band, butter, fftconvolve, sosfilt}
+use dep.channel.tools.wav.{Wav, pcm16, write}
+
+## Samples a second.
+pub let RATE: f64 = 48000.0
+
+## A mono signal.
+pub type Sig = List[f64]
+
+## A random source, NumPy's `default_rng`.
+pub type Rng = Generator[Pcg64]
+
+## How many samples `seconds` is: `int(seconds * RATE)`.
+pub fn count(seconds: f64) -> usize:
+    usize((seconds * RATE).trunc())
+
+## The time of each sample: `np.arange(int(seconds * RATE)) / RATE`.
+pub fn t(seconds: f64) -> Sig:
+    [for i in 0..count(seconds) => f64(i) / RATE]
+
+## `n` samples of `rng.standard_normal(n)`.
+pub fn noise(r: &mut Rng, n: usize) -> Sig:
+    [for _ in 0..n => r.standard_normal()]
+
+## A rise over `attack` seconds and an exponential fall with time constant
+## `tau`.
+pub fn env(n: usize, attack: f64, tau: f64) -> Sig:
+    a := attack.max(1e-4)
+    [for i in 0..n => (f64(i) / RATE / a).min(1.0) * (-(f64(i) / RATE) / tau).exp()]
+
+## `n` copies of `v`.
+pub fn full(n: usize, v: f64) -> Sig:
+    [for _ in 0..n => v]
+
+## NumPy's `linspace(start, stop, n)`.
+pub fn linspace(start: f64, stop: f64, n: usize) -> Sig:
+    if n == 1:
+        return [start]
+    step := (stop - start) / f64(n - 1)
+    [for i in 0..n => if i == n - 1: stop else: f64(i) * step + start]
+
+## NumPy's `sign`: 0 at 0.
+pub fn sign(x: f64) -> f64:
+    if x > 0.0: 1.0 else if x < 0.0: -1.0 else: x
+
+## `x` times `k`.
+pub fn scale(x: &Sig, k: f64) -> Sig:
+    [for v in x => v * k]
+
+## `x` times `y`, sample by sample.
+pub fn mul(x: &Sig, y: &Sig) -> Sig:
+    [for i in 0..x.len() => x[i] * y[i]]
+
+## `x` plus `y`, sample by sample.
+pub fn plus(x: &Sig, y: &Sig) -> Sig:
+    [for i in 0..x.len() => x[i] + y[i]]
+
+## Adds `y` into `x` from its start.
+pub fn add_into(x: &mut Sig, y: &Sig) -> void:
+    for i in 0..y.len():
+        x[i] += y[i]
+
+## The phase of a tone gliding through `f` (Hz a sample):
+## `2 * np.pi * np.cumsum(f) / RATE`.
+pub fn phase(f: &Sig) -> Sig:
+    let mut acc = 0.0
+    let mut out: Sig = []
+    out.reserve(f.len())
+    for v in f:
+        acc += v
+        out.push(2.0 * f64::pi() * acc / RATE)
+    out
+
+## The largest magnitude.
+pub fn peak(x: &Sig) -> f64:
+    let mut m = 0.0
+    for v in x:
+        if v.abs() > m:
+            m = v.abs()
+    m
+
+## A one-pole low pass whose cutoff (Hz) can move: one per sample.
+pub fn lowpass_sweep(x: &Sig, cutoff: &Sig) -> Sig:
+    let mut acc = 0.0
+    let mut y: Sig = []
+    y.reserve(x.len())
+    for i in 0..x.len():
+        a := 1.0 - (-2.0 * f64::pi() * cutoff[i] / RATE).exp()
+        acc += a * (x[i] - acc)
+        y.push(acc)
+    y
+
+## A one-pole low pass at `cutoff` Hz.
+pub fn lowpass(x: &Sig, cutoff: f64) -> Sig:
+    lowpass_sweep(x, &full(x.len(), cutoff))
+
+## The band between two one-pole low passes.
+pub fn bandsweep(x: &Sig, lo: &Sig, hi: &Sig) -> Sig:
+    hp := lowpass_sweep(x, hi)
+    lp := lowpass_sweep(x, lo)
+    [for i in 0..x.len() => hp[i] - lp[i]]
+
+## `bandsweep` with fixed edges.
+pub fn bandpass1(x: &Sig, lo: f64, hi: f64) -> Sig:
+    bandsweep(x, &full(x.len(), lo), &full(x.len(), hi))
+
+fn butterworth(x: &Sig, order: usize, band: Band) -> Sig:
+    sosfilt(&butter(order, band, RATE).to_sos(), x).to_list()
+
+## A Butterworth band pass, as SciPy's `butter(..., output="sos")` and
+## `sosfilt`.
+pub fn band(x: &Sig, lo: f64, hi: f64) -> Sig:
+    butterworth(x, 2, .Bandpass(lo, hi))
+
+## A Butterworth low pass.
+pub fn low(x: &Sig, cutoff: f64, order: usize = 2) -> Sig:
+    butterworth(x, order, .Lowpass(cutoff))
+
+## A Butterworth high pass.
+pub fn high(x: &Sig, cutoff: f64) -> Sig:
+    butterworth(x, 2, .Highpass(cutoff))
+
+## A band pass whose centre moves: `cutoff` is Hz, one per sample.
+pub fn svf(x: &Sig, cutoff: &Sig, q: f64) -> Sig:
+    damp := 1.0 / q
+    let mut lo = 0.0
+    let mut bp = 0.0
+    let mut out: Sig = []
+    out.reserve(x.len())
+    for i in 0..x.len():
+        f := 2.0 * (f64::pi() * cutoff[i].min(RATE / 6.0) / RATE).sin()
+        hp := x[i] - lo - damp * bp
+        bp += f * hp
+        lo += f * bp
+        out.push(bp)
+    out
+
+## A struck object: decaying sines at `f0` times each mode's ratio, each
+## (ratio, amplitude, decay seconds).
+pub fn modal(r: &mut Rng, f0: f64, seconds: f64, modes: List[(f64, f64, f64)]) -> Sig:
+    x := t(seconds)
+    let mut out = full(x.len(), 0.0)
+    for (ratio, amp, tau) in modes:
+        if f0 * ratio < RATE / 2.2:
+            w := 2.0 * f64::pi() * f0 * ratio
+            ph := r.uniform(0.0, 0.3)
+            for i in 0..x.len():
+                out[i] += amp * (w * x[i] + ph).sin() * (-x[i] / tau).exp()
+    [for i in 0..x.len() => out[i] * (x[i] / 0.0008).min(1.0)]
+
+## A bell: frequency modulation whose brightness fades as it rings.
+pub fn fm_bell(f: f64, seconds: f64, tau: f64, ratio: f64 = 3.5, index: f64 = 1.6) -> Sig:
+    x := t(seconds)
+    d := env(x.len(), 0.002, tau)
+    w := 2.0 * f64::pi() * f
+    wm := 2.0 * f64::pi() * f * ratio
+    [for i in 0..x.len() => (w * x[i] + index * (-x[i] / (tau * 0.5)).exp() * (wm * x[i]).sin()).sin() * d[i]]
+
+## A soft mallet's hit: a short burst of filtered noise.
+pub fn mallet(r: &mut Rng, seconds: f64 = 0.012, cutoff: f64 = 3000.0) -> Sig:
+    n := count(seconds)
+    mul(&low(&noise(r, n), cutoff), &env(n, 0.0003, seconds / 4.0))
+
+## Sounds of different lengths, summed from their starts.
+pub fn add(xs: List[Sig]) -> Sig:
+    let mut n = 0
+    for x in &xs:
+        if x.len() > n:
+            n = x.len()
+    let mut out = full(n, 0.0)
+    for x in &xs:
+        add_into(&mut out, x)
+    out
+
+## A rough, papery or felt texture: noise, its loudness flickering.
+pub fn grains(r: &mut Rng, n: usize, rate_hz: f64, depth: f64) -> Sig:
+    flicker := low(&noise(r, n), rate_hz, order=1)
+    top := peak(&flicker) + 1e-9
+    grain := noise(r, n)
+    [for i in 0..n => grain[i] * (1.0 - depth + depth * (flicker[i] / top).abs())]
+
+## Constant-power pan, one position a sample, from -1 (left) to 1 (right).
+pub fn pan_sweep(x: &Sig, p: &Sig) -> (Sig, Sig):
+    a := [for v in p => (v + 1.0) * f64::pi() / 4.0]
+    ([for i in 0..x.len() => x[i] * a[i].cos()], [for i in 0..x.len() => x[i] * a[i].sin()])
+
+## Constant-power pan to `p`.
+pub fn pan(x: &Sig, p: f64) -> (Sig, Sig):
+    pan_sweep(x, &full(x.len(), p))
+
+## The shared space: a few early reflections and a diffuse tail that darkens
+## as it decays, different in each ear. `tau` is the tail's decay in
+## seconds; `wet` its level against the dry sound.
+pub fn room(left: &Sig, right: &Sig, tau: f64, wet: f64, tail: f64 = 0.0) -> (Sig, Sig):
+    length := count(tau * 5.0 + 0.05)
+    total := left.len() + length + count(tail)
+    (wet_channel(left, 1, tau, wet, length, total), wet_channel(right, 2, tau, wet, length, total))
+
+fn wet_channel(dry: &Sig, seed: u64, tau: f64, wet: f64, length: usize, total: usize) -> Sig:
+    w := fftconvolve(&Array::from_list(dry.clone(), [dry.len()]), &Array::from_list(ir(tau, length, seed), [length])).to_list()
+    let mut d = full(total, 0.0)
+    for i in 0..dry.len():
+        d[i] = dry[i]
+    for i in 0..umin(total, w.len()):
+        d[i] += wet * w[i]
+    # fade the very end so nothing clicks
+    fade := linspace(1.0, 0.0, count(0.03))
+    for i in 0..fade.len():
+        d[total - fade.len() + i] *= fade[i]
+    d
+
+fn ir(tau: f64, length: usize, seed: u64) -> Sig:
+    let mut r = default_rng(seed)
+    x := [for i in 0..length => f64(i) / RATE]
+    bright := high(&noise(&mut r, length), 300.0)
+    dark := low(&noise(&mut r, length), 2500.0)
+    let mut out = [for i in 0..length => 0.5 * (bright[i] * (-x[i] / (tau * 0.55)).exp()) + dark[i] * (-x[i] / tau).exp()]
+    for i in 0..count(0.012):
+        out[i] = 0.0
+    for (ms, g) in [(7 + seed % 3, 0.5), (13 + seed % 5, 0.35), (21 + seed % 4, 0.25), (31u64, 0.18)]:
+        out[usize((f64(ms) / 1000.0 * RATE).trunc())] += g * 6.0
+    let squares: Array[f64] = Array::from_list([for v in &out => v * v], [length])
+    norm := squares.sum().sqrt()
+    [for v in out => v / norm]
+
+## The smaller of two counts.
+pub fn umin(a: usize, b: usize) -> usize:
+    if a < b: a else: b
+
+## Parts placed at their times (seconds) on `total` seconds of silence.
+pub fn put(total: f64, parts: List[(f64, Sig)]) -> Sig:
+    let mut out = full(count(total), 0.0)
+    for (at, x) in &parts:
+        i := count(at)
+        if i < out.len():
+            n := umin(x.len(), out.len() - i)
+            for k in 0..n:
+                out[i + k] += x[k]
+    out
+
+## Writes `out/name.wav`, 48 kHz 16-bit stereo, its peak at `peak`.
+pub fn save!(out: &string, name: string, left: &Sig, right: &Sig, peak: f64) -> void $ FsWrite:
+    k := peak / (dsp_peak(left).max(dsp_peak(right)) + 1e-9)
+    let mut s: Sig = []
+    s.reserve(left.len() * 2)
+    for i in 0..left.len():
+        s.push(left[i] * k)
+        s.push(right[i] * k)
+    w := Wav { rate: 48000, channels: 2, data: pcm16(&Array::from_list(s.clone(), [s.len()])) }
+    write!("$out/$name.wav", &w).expect("a sound effect written")
+
+fn dsp_peak(x: &Sig) -> f64:
+    peak(x)
+
+tests:
+    it("counts samples as Python's int() does"):
+        assert_equal(count(0.008), 384)
+        assert_equal(t(0.0001).len(), 4)
+    it("spaces linspace as NumPy does"):
+        assert_equal(linspace(1.0, 0.0, 3), [1.0, 0.5, 0.0])
+        assert_equal(linspace(0.0, 1.0, 1), [0.0])
+    it("signs zero as zero"):
+        assert_equal([sign(-2.0), sign(0.0), sign(3.0)], [-1.0, 0.0, 1.0])
+    it("places parts and cuts what runs past the end"):
+        assert_equal(put(4.0 / RATE, [(0.0, [1.0, 1.0]), (3.0 / RATE, [2.0, 2.0])]), [1.0, 1.0, 0.0, 2.0])

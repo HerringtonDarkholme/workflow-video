@@ -3,7 +3,7 @@
 
     ../../papers/projects/hd-intro/scripts/py.sh scripts/hook_voice.py synth   # takes
     ../../papers/projects/hd-intro/scripts/py.sh scripts/hook_voice.py build   # pick, shape, align
-    python3 scripts/censor.py                                                   # then the bleep
+    hd run censor                                                               # then the bleep
 
 The owner's note of 2026-12-17: the opening voice was too uniform to hook.
 A whole unit read as one chunk comes out in one even register, so here each
@@ -244,7 +244,7 @@ def build() -> None:
         said = " ".join(tts.tts_text(d[2]) for d in DELIVERY if d[0] == uid)
         record = align_record(model, u["text"], said, wav, len(x) / RATE)
         (tts.SPEECH / f"{u['key']}.json").write_text(json.dumps(record, indent=1))
-        # censor.py bleeps from the clean copy, so refresh it.
+        # `hd run censor` bleeps from the clean copy, so refresh it.
         clean = tts.CACHE / f"{uid}-uncensored.wav"
         if clean.exists():
             clean.unlink()

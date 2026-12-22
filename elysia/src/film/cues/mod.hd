@@ -1,0 +1,28 @@
+## The film's cue lists, one module per part of the film, so each part can
+## be edited on its own: hook, open, act1a, act1b, act2, act3 and close.
+## `pkg.film.shots` turns them into shots.
+
+use self.hook
+use self.open
+use self.act1a
+use self.act1b
+use self.act2
+use self.act3
+use self.close
+
+## One cue: (cue word, nth, scene or `.None` for the unit's own, beat).
+pub type Cue = (string, usize, usize?, i64)
+## A unit's cues.
+pub type Unit = (string, List[Cue])
+
+## Every unit's cue list, from all the parts, sorted by unit.
+pub fn units() -> List[Unit]:
+    let mut all = hook.cues()
+    all.extend(open.cues())
+    all.extend(act1a.cues())
+    all.extend(act1b.cues())
+    all.extend(act2.cues())
+    all.extend(act3.cues())
+    all.extend(close.cues())
+    all.sort_by_key(fn(u: &Unit) -> string: u._0.clone())
+    all

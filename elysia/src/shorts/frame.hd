@@ -70,7 +70,7 @@ pub struct CapPage:
     pub end: f64
     pub words: List[CapWord]
 
-## Words the film bleeps (scripts/censor.py), as `norm` gives them.
+## Words the film bleeps (tasks/censor.hd), as `norm` gives them.
 fn bleeped(word: string) -> bool:
     n := norm(word)
     n.starts_with("mihoyo") || n == "impact"

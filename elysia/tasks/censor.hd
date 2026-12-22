@@ -1,0 +1,74 @@
+## Bleep words in the recorded narration, anime-meme style.
+##
+##     hd run censor        # after a narration unit is re-recorded and aligned
+##
+## The owner's note on el-002 (2026-12-17): the Honkai name is semi-censored
+## with a beep, "Mi-[beep]'s Honkai [beep]", for the meme's tension. The words
+## stay in the manuscript (and the recording's key), and only the audio is
+## bleeped: each listed word's span, from a share of its length to its end,
+## is replaced by a 1 kHz tone with 6 ms fades.
+##
+## The first run keeps the untouched take in tmp/voice-cache/<id>-uncensored.wav
+## and every run bleeps from that copy, so running it twice changes nothing.
+
+
+use std.fs.{copy, create_dir_all, stat}
+use std.path.Path
+use dep.ndarray.Array
+use dep.channel.tools.wav
+use pkg.tools
+
+# (unit, word as written, start share of the word, end share)
+BLEEPS := [
+    ("el-002", "miHoYo's", 0.32, 1.0),
+    ("el-002", "Impact.", 0.0, 1.0),
+]
+TONE_HZ := 1000.0
+# about -19 dBFS: the owner's reviewer found -13 too loud (2026-12-17)
+LEVEL := 0.11
+FADE := 0.006
+CACHE := "tmp/voice-cache"
+
+texts := tools.texts(&tools.read_manuscript!().expect("the manuscript"))
+let mut units: List[string] = []
+for (uid, _, _, _) in &BLEEPS:
+    if !units.contains(&uid):
+        units.push(uid.clone())
+units.sort()
+
+for uid in units.clone():
+    text := texts.get(&uid).expect("a bleeped unit is in the manuscript").clone()
+    key := tools.key(text.clone())
+    wav_path := "${tools.SPEECH}/$key.wav"
+    record := tools.read_recording!(text).expect("the unit's recording")
+    clean := "$CACHE/$uid-uncensored.wav"
+    if stat!(Path(clean)).expect("stat").is_none():
+        create_dir_all!(Path(CACHE)).expect(CACHE)
+        copy!(Path(wav_path), Path(clean)).expect("the untouched take kept")
+    take := wav.read!(clean).expect("the untouched take")
+    rate := f64(take.rate)
+    let mut samples = take.samples().to_list()
+    for (b_uid, word, a, b) in &BLEEPS:
+        if b_uid != uid:
+            continue
+        found := [for x in &record.words if x.text == word => (x.start, x.end)]
+        if found.len() != 1:
+            panic("$uid: '$word' is said ${found.len()} times, not once")
+        let (start, end) = found[0]
+        s := usize(((start + a * (end - start)) * rate).trunc())
+        e := usize(((start + b * (end - start)) * rate).trunc())
+        n := e - s
+        f0 := usize((FADE * rate).trunc())
+        f := if f0 < n / 2: f0 else: n / 2
+        # numpy's linspace(0, 1, f): i times the step, the last exactly 1
+        step := 1.0 / f64(f - 1)
+        ramp := [for i in 0..f => if i == f - 1: 1.0 else: f64(i) * step]
+        cycle := 2.0 * f64::pi() * TONE_HZ
+        for i in 0..n:
+            tone := LEVEL * (cycle * (f64(i) / rate)).sin()
+            env := if i < f: ramp[i] else if i >= n - f: ramp[n - 1 - i] else: 1.0
+            # fade the voice out and the tone in, so neither edge clicks
+            samples[s + i] = samples[s + i] * (1.0 - env) + tone * env
+        println("bleep $uid '$word' ${start + a * (end - start):.2}-${end:.2}s")
+    out := take.with_samples(&Array::from_list(samples.clone(), [samples.len()]))
+    wav.write!(wav_path, &out).expect("the bleeped take")

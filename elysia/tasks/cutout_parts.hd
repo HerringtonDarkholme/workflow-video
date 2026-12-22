@@ -1,0 +1,62 @@
+## Cut the generated parts out of their flat blue background.
+##
+##     hd run cutout_parts -- [NAME...]
+##
+## With no names it cuts every raw part.
+##
+## Input: assets/parts/raw/<name>.png, generated on #0000FF by scripts/gen_part.sh.
+## Output: assets/parts/<name>.png, RGBA, trimmed to the object plus PAD pixels,
+## and assets/parts/manifest.json with each part's size.
+##
+## Keying (dep.channel.tools.chroma), on blueness K = B - max(R, G) (the
+## backdrop is about 255; lilac-white marble is under 40; gold, cream and
+## pink are under 0):
+##   - alpha falls from 1 at K = LO to 0 at K = HI, so blended edges fade out;
+##   - each edge pixel is unmixed from the key, C = (C' - (1 - a) * blue) / a,
+##     which removes the blue spill instead of darkening it.
+
+use std.cli.args
+use std.encoding.json.decode
+use std.encoding.{Deserialize}
+use std.fs.{list_dir, read_text, stat, write_text}
+use std.path.Path
+use dep.channel.tools.chroma
+use dep.channel.tools.image
+
+RAW := "assets/parts/raw"
+OUT := "assets/parts"
+
+@derive(Deserialize)
+struct Size:
+    width: usize
+    height: usize
+
+let mut names = args()
+if names.is_empty():
+    for entry in list_dir!(Path(RAW)).expect(RAW):
+        if entry.name.ends_with(".png"):
+            names.push(entry.name.slice(0, entry.name.len() - 4))
+    names.sort()
+
+manifest_path := "$OUT/manifest.json"
+let mut manifest: Map[string, (usize, usize)] = {}
+if stat!(Path(manifest_path)).expect(manifest_path).is_some():
+    text := read_text!(Path(manifest_path)).expect(manifest_path)
+    for (name, size) in decode::[Map[string, Size]](text).expect("the manifest's sizes"):
+        manifest[name] = (size.width, size.height)
+
+for name in &names:
+    rgb := image.read!("$RAW/$name.png", pix_fmt="rgb24").expect("the raw part")
+    cut := chroma.key(&rgb, .Blue).expect("$name: nothing left after keying")
+    image.write!("$OUT/$name.png", &cut.rgba).expect("the cut part")
+    dims := cut.rgba.shape()
+    manifest[name.clone()] = (dims[1], dims[0])
+    warning := if cut.touches: "  WARNING: the object touches the image edge" else: ""
+    println("$name: ${dims[1]}x${dims[0]}$warning")
+
+# as Python's json.dump(..., indent=2) of the sorted map
+let mut keys: List[string] = [for (name, _) in &manifest => name.clone()]
+keys.sort()
+entries := [for name in &keys => "  \"$name\": {\n    \"width\": ${manifest[name]._0},\n    \"height\": ${manifest[name]._1}\n  }"]
+json := if entries.is_empty(): "{}" else: "{\n${entries.join(",\n")}\n}"
+write_text!(Path(manifest_path), json).expect(manifest_path)

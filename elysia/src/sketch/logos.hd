@@ -31,7 +31,7 @@ impl Logos:
         [(*self.elysia).clone(), (*self.wordmark).clone(), [for p in &self.parts => (*(*p)).clone()]..., (*self.e_solo).clone(), (*self.go).clone(), (*self.java).clone(), (*self.rust).clone(), (*self.express).clone(), (*self.fastify).clone(), (*self.hono).clone(), (*self.bun).clone(), (*self.node).clone(), [for r in &self.ring => (*(*r)).clone()]...]
 
 ## The wordmark's pieces (assets/logos/wordmark, cut by
-## scripts/wordmark_parts.py, which prints this table): each one's name and
+## tasks/wordmark_parts.hd, which prints this table): each one's name and
 ## box in the wordmark's 1600 × 891 pixels. Drawn in place they are the
 ## wordmark. The letters first, E to a, then the ornaments left to right.
 pub fn wordmark_parts() -> List[(string, f64, f64, f64, f64)]:

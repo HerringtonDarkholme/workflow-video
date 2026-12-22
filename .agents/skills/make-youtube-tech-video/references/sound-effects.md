@@ -113,9 +113,9 @@ Elysia's implementation is the reference. Copy it into a new video and change th
     cue's beat never plays.
 
   The film has one table (`film()`), and each short has its own (`Def.sfx`).
-- `elysia/scripts/semantic_sfx.py`: the designed synths (modal mallets, FM bells,
-  Karplus-Strong plucks, filtered noise, stereo room). `elysia/scripts/story_sfx.py`
-  trims the CC0 recordings, then levels and limits every file (`level`, `limit`).
+- `elysia/src/synth/` (`hd run sfx`): the designed synths in `semantic.hd` and `dsp.hd`
+  (modal mallets, FM bells, Karplus-Strong plucks, filtered noise, stereo room). `story.hd`
+  trims the CC0 recordings, and `level.hd` levels and limits every file (`level_all`, `limit`).
 - `elysia/assets/sfx/README.md`: every file, where it came from, and its license.
 - Sound-only changes (the cue table, the files, the gains) re-render quickly: a `job` reuses
   its cached picture segments and only rejoins the audio. A picture change made in scene

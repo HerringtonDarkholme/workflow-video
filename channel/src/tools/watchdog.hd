@@ -1,0 +1,175 @@
+## The memory watchdog for model runs. It runs a command in its own process
+## group and kills the whole group when:
+## - memory pressure turns critical,
+## - reclaimable memory falls under `--min-gb`, or
+## - the run passes `--timeout`.
+##
+##     hd run watchdog -- [--min-gb 4] [--timeout 600] [--ignore-pressure] -- COMMAND …
+##
+## Every voice model (Qwen3-TTS, Whisper, the aligner) runs under it.
+## This Mac has 36 GB and often a nearly full swap, and a model run left
+## alone can push it to a crash. `--ignore-pressure` is only for a run the
+## owner allowed. A video's `tasks/watchdog.hd` calls `main!`.
+
+use std.cli.{Args, args}
+use std.process.{Command, Process}
+use std.regex.Regex
+use std.time.{Clock, ms, monotonic, sleep}
+
+## What to watch for.
+@derive(Eq, Debug)
+pub struct Options:
+    pub min_gb: f64 = 4.0
+    pub timeout: f64 = 600.0
+    pub ignore_pressure: bool = false
+    pub command: List[string] = []
+
+## The options and command from `arguments`. The options come first, and the
+## command starts after a `--` or at the first argument that isn't an option.
+pub fn parse(arguments: List[string]) -> Result[Options, string]:
+    let mut o = Options {}
+    let i = 0
+    while i < arguments.len():
+        a := arguments[i].clone()
+        if a == "--":
+            i += 1
+            break
+        else if a == "--ignore-pressure":
+            o.ignore_pressure = true
+        else if a == "--min-gb" || a == "--timeout":
+            if i + 1 >= arguments.len():
+                return .Err("$a needs a number")
+            v := arguments[i + 1].parse::[f64]().map_err(fn(e): "$a needs a number, not ${arguments[i + 1]}")?
+            if a == "--min-gb":
+                o.min_gb = v
+            else:
+                o.timeout = v
+            i += 1
+        else:
+            break
+        i += 1
+    while i < arguments.len():
+        o.command.push(arguments[i].clone())
+        i += 1
+    if o.command.is_empty():
+        return .Err("no command to run")
+    .Ok(o)
+
+## Gigabytes the system could hand out now (free, inactive and speculative
+## pages, 16 KiB each), from `vm_stat`'s output.
+pub fn reclaimable_gb(vm_stat: string) -> f64:
+    let pages = 0
+    for name in ["Pages free", "Pages inactive", "Pages speculative"]:
+        re := Regex::new("$name:\\s+(\\d+)").expect("a vm_stat pattern")
+        match re.captures(vm_stat.clone()):
+            .Some(c) => pages += c.get(1).expect("group 1").text.parse::[i64]().unwrap_or(0)
+            .None => pass
+    f64(pages) * 16384.0 / 1e9
+
+## Why to kill the run now, or `.None` to let it go on. `pressure` is the
+## kernel's level (4 is critical), `reclaimable` in GB, `seconds` since start.
+pub fn verdict(o: &Options, pressure: i64, reclaimable: f64, seconds: f64) -> string?:
+    if pressure >= 4 && !o.ignore_pressure:
+        .Some("pressure critical")
+    else if reclaimable < o.min_gb:
+        .Some("reclaimable ${reclaimable:.1} GB")
+    else if seconds > o.timeout:
+        .Some("timeout")
+    else:
+        .None
+
+## The kernel's memory pressure level: 1 normal, 2 warning, 4 critical.
+fn pressure!() -> i64 $ Process:
+    out := Command::new("sysctl").args(["-n", "kern.memorystatus_vm_pressure_level"]).run!()
+    match out:
+        .Ok(o) => o.stdout.trim().parse::[i64]().unwrap_or(0)
+        .Err(_) => 0
+
+fn reclaimable!() -> f64 $ Process:
+    match Command::new("vm_stat").run!():
+        .Ok(o) => reclaimable_gb(o.stdout)
+        .Err(_) => 0.0
+
+## Runs `o.command`, watching memory every half second, and returns its exit
+## status (128 plus the signal when it was killed).
+pub fn watch!(o: Options) -> i32 $ Process + Clock + Console:
+    start := monotonic()
+    let lo = reclaimable!()
+    let hi = pressure!()
+    println("[watchdog] start: reclaimable ${lo:.1} GB, pressure $hi")
+    let mut child = match Command::new(o.command[0].clone()).args(o.command.slice(1, o.command.len())).spawn!():
+        .Ok(c) => c
+        .Err(e) =>
+            println("[watchdog] could not start ${o.command[0]}: $e")
+            return 127
+    let mut why: string? = .None
+    let status = 0
+    while true:
+        match child.try_wait!():
+            .Ok(.Some(code)) =>
+                status = code
+                break
+            .Ok(.None) => pass
+            .Err(e) =>
+                println("[watchdog] lost the child: $e")
+                status = 1
+                break
+        r := reclaimable!()
+        p := pressure!()
+        if r < lo:
+            lo = r
+        if p > hi:
+            hi = p
+        why = verdict(&o, p, r, monotonic().since(start).as_secs_f64())
+        if why.is_some():
+            child.kill()
+            status = match child.wait!():
+                .Ok(out) => out.status
+                .Err(_) => 137
+            break
+        sleep!(500ms)
+    seconds := monotonic().since(start).as_secs_f64()
+    killed := why.unwrap_or("no")
+    println("[watchdog] end: exit $status, killed: $killed, ${seconds:.1}s, min reclaimable ${lo:.1} GB, max pressure $hi")
+    status
+
+## `hd run watchdog -- …` from a video's folder.
+pub fn main!() -> i32 $ Args + Process + Clock + Console:
+    match parse(args()):
+        .Ok(o) => watch!(o)
+        .Err(e) =>
+            println("[watchdog] $e")
+            println("usage: hd run watchdog -- [--min-gb N] [--timeout SECONDS] [--ignore-pressure] -- COMMAND …")
+            2
+
+tests:
+    it("reads the options, then the command after --"):
+        o := parse(["--min-gb", "1", "--ignore-pressure", "--", "python3", "-P", "x.py", "--timeout", "5"]).expect("parses")
+        assert_equal(o.min_gb, 1.0)
+        assert_equal(o.ignore_pressure, true)
+        assert_equal(o.timeout, 600.0)
+        assert_equal(o.command, ["python3", "-P", "x.py", "--timeout", "5"])
+
+    it("starts the command at the first argument that isn't an option"):
+        o := parse(["--timeout", "30", "sleep", "60"]).expect("parses")
+        assert_equal(o.timeout, 30.0)
+        assert_equal(o.command, ["sleep", "60"])
+
+    it("refuses no command, and an option without its number"):
+        assert_equal(parse(["--min-gb", "2"]).is_err(), true)
+        assert_equal(parse(["--min-gb"]).is_err(), true)
+        assert_equal(parse(["--timeout", "soon", "sleep"]).is_err(), true)
+
+    it("adds up the free, inactive and speculative pages"):
+        out := "Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:                               10000.\nPages active:                            999999.\nPages inactive:                          20000.\nPages speculative:                        5000.\n"
+        assert_equal(reclaimable_gb(out), 35000.0 * 16384.0 / 1e9)
+
+    it("kills on critical pressure unless told to ignore it, then on memory, then on time"):
+        o := Options { command: ["x"] }
+        assert_equal(verdict(&o, 4, 10.0, 1.0), .Some("pressure critical"))
+        assert_equal(verdict(&o, 2, 10.0, 1.0), .None)
+        assert_equal(verdict(&o, 2, 3.5, 1.0), .Some("reclaimable 3.5 GB"))
+        assert_equal(verdict(&o, 2, 10.0, 601.0), .Some("timeout"))
+        relaxed := Options { ignore_pressure: true, min_gb: 1.0, command: ["x"] }
+        assert_equal(verdict(&relaxed, 4, 2.0, 1.0), .None)
+        assert_equal(verdict(&relaxed, 4, 0.5, 1.0), .Some("reclaimable 0.5 GB"))

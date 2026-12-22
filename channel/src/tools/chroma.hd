@@ -1,0 +1,100 @@
+## Generated art cut out of a flat backdrop of one primary: pure blue
+## (#0000FF) or pure green (#00FF00). The tasks that cut parts and art
+## (a video's `cutout_parts` and `cutout_green`) call `key`.
+##
+## Keying is on how much of the backdrop's primary a pixel has over its
+## other two channels, K = P − max(other two). For blue, the backdrop is
+## about 255, lilac-white marble under 40, gold, cream and pink under 0.
+## - alpha falls from 1 at K = LO to 0 at K = HI, so blended edges fade out;
+## - each edge pixel is unmixed from the key, C = (C' − (1 − a) · key) / a,
+##   which removes the spill instead of darkening it.
+
+use dep.ndarray.{Array}
+use pkg.tools.image.{bounds, byte}
+
+pub let LO: f64 = 70.0
+pub let HI: f64 = 190.0
+## Pixels of backdrop kept round the object.
+pub let PAD: usize = 8
+
+## The backdrop's primary: the channel the key measures.
+@derive(Eq, Debug)
+pub enum Backdrop:
+    Blue
+    Green
+
+impl Backdrop:
+    fn channel(&self) -> usize:
+        match self:
+            .Blue => 2
+            .Green => 1
+
+## An object keyed out of its backdrop.
+pub struct Cut:
+    ## RGBA, height × width × 4, trimmed to the object plus PAD pixels.
+    pub rgba: Array[u8]
+    ## Whether the object reaches the image's edge, so it may be cut off.
+    pub touches: bool
+
+## How opaque a pixel with this much of the key is.
+pub fn alpha(k: f64) -> f64:
+    ((HI - k) / (HI - LO)).max(0.0).min(1.0)
+
+## The object in `rgb` (height × width × 3 bytes) keyed off `backdrop`, or
+## `.None` when nothing is left after keying. The arithmetic is NumPy's in
+## the same order, so the bytes are the Python script's.
+pub fn key(rgb: &Array[u8], backdrop: Backdrop) -> Cut?:
+    dims := rgb.shape()
+    h := dims[0]
+    w := dims[1]
+    data := rgb.to_standard().into_list()
+    p := backdrop.channel()
+    let mut out: List[u8] = List::with_capacity(h * w * 4)
+    let mut kept: List[bool] = List::with_capacity(h * w)
+    let touches = false
+    for i in 0..h * w:
+        c := [f64(data[i * 3]), f64(data[i * 3 + 1]), f64(data[i * 3 + 2])]
+        let other = -1.0
+        for j in 0..3:
+            if j != p && c[j] > other:
+                other = c[j]
+        a := alpha(c[p] - other)
+        divisor := a.max(0.001)
+        for j in 0..3:
+            primary := if j == p: 255.0 else: 0.0
+            v := ((c[j] - (1.0 - a) * primary) / divisor).max(0.0).min(255.0)
+            out.push(if a <= 0.0: 0u8 else: byte(v))
+        out.push(byte(a * 255.0))
+        kept.push(a > 0.02)
+        y := i / w
+        x := i % w
+        if a > 0.5 && (y == 0 || y == h - 1 || x == 0 || x == w - 1):
+            touches = true
+    let (y0, y1, x0, x1) = bounds(&kept, w)?
+    top := if y0 > PAD: y0 - PAD else: 0
+    left := if x0 > PAD: x0 - PAD else: 0
+    bottom := if y1 + PAD < h: y1 + PAD else: h
+    right := if x1 + PAD < w: x1 + PAD else: w
+    full := Array::from_list(out, [h, w, 4])
+    .Some(Cut { rgba: full.crop(&[top..bottom, left..right, 0..4]).to_standard(), touches })
+
+tests:
+    it("fades alpha across the key"):
+        assert_equal(
+            [alpha(70.0), alpha(130.0), alpha(190.0), alpha(255.0), alpha(-40.0)],
+            [1.0, 0.5, 0.0, 0.0, 1.0],
+        )
+
+    it("cuts a dot out of blue, padded and unmixed"):
+        # 20 × 20 of pure blue with one half-blue pixel at (10, 10)
+        let mut px: List[u8] = []
+        for i in 0..400:
+            px.extend(if i == 210: [100u8, 100u8, 230u8] else: [0u8, 0u8, 255u8])
+        cut := key(&Array::from_list(px, [20, 20, 3]), .Blue).expect("a dot")
+        assert_equal(cut.rgba.shape(), &[17usize, 17usize, 4usize])
+        assert_equal(cut.touches, false)
+        # K = 130: alpha 0.5; blue unmixed to (230 - 127.5) / 0.5
+        assert_equal([for j in 0..4 => cut.rgba.get(&[8, 8, j])], [200u8, 200u8, 205u8, 127u8])
+
+    it("finds nothing in a bare backdrop"):
+        assert(key(&Array::from_list([0u8, 255u8, 0u8], [1, 1, 3]), .Green).is_none())

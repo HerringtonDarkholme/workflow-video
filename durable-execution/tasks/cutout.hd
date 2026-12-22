@@ -1,0 +1,13 @@
+## Cut presenter images out of their flat yellow background, into the
+## channel's host art (dep.channel.tools.cutout):
+##
+##     hd run cutout -- NAME...
+##
+## reads ../channel/assets/character/source/<name>.yellow.png and writes
+## ../channel/assets/character/<name>.png.
+
+use std.cli.args
+use dep.channel.tools.cutout
+
+for name in args():
+    println(cutout.cut!(name).expect(name))

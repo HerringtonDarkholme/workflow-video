@@ -678,7 +678,7 @@ pub fn load_art!(l: *logos.Logos) -> Result[*Art, PrepareError] $ Preparing:
         },
     ))
 
-## The hook's sound effects (assets/sfx/, made by scripts/hook_sfx.py).
+## The hook's sound effects (assets/sfx/, made by `hd run sfx`).
 pub fn load_sfx!() -> Result[Sfx, PrepareError] $ Preparing:
     .Ok(Sfx {
         whoosh: audio_file!("assets/sfx/whoosh.wav")?,

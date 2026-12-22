@@ -11,4 +11,4 @@
 Rights: fan-made commentary use, approved by the owner for the review cut; check before public release.
 
 
-| miku-greet.png | Generated 2026-12-18 with Codex's image tool (`scripts/gen_greeting.sh`) from the owner's sample of the channel's Miku (`raw/miku-sample.png`), on #00FF00, cut out with `scripts/cutout_green.py`. Waving hello, for the closing greeting | none (the channel's host) |
+| miku-greet.png | Generated 2026-12-18 with Codex's image tool (`scripts/gen_greeting.sh`) from the owner's sample of the channel's Miku (`raw/miku-sample.png`), on #00FF00, cut out with `tasks/cutout_green.hd`. Waving hello, for the closing greeting | none (the channel's host) |

@@ -1,12 +1,12 @@
 #!/bin/sh
-# Build the sound vocabulary (scripts/sound_design.py), render the film,
+# Build the sound vocabulary (hd run sound_design), render the film,
 # bring its sound to −14 LUFS (nippo doesn't export Loudness, so ffmpeg's
 # two-pass loudnorm does it) into tmp/durable_execution.voice.mp4, lay the
 # music under it into durable_execution.mp4 (the one master), then make the
 # upload files.
 set -e
 cd "$(dirname "$0")/.."
-../../papers/projects/hd-intro/scripts/py.sh scripts/sound_design.py
+hd run sound_design
 # the channel intro's plate, which the film plays as footage
 hd run --release -- render channel_intro --variant 6 --out ../channel/assets/intro-plate.mp4
 hd run --release -- render durable_execution --out tmp/durable_execution.raw.mp4

@@ -1,7 +1,0 @@
-"""Cue words of act1b: unit -> [(cue word, nth, scene, beat)]; see scripts/shots.py."""
-S = {
-    "el-014": [('', 0, 13, 0), ('context', 0, 13, 1), ('derive', 0, 13, 2), ('runs', 0, 13, 3), ('validation', 0, 13, 4), ('say', 0, 31, 0), ('lobs', 0, 31, 1), ('route', 0, 31, 2), ('junk', 0, 31, 3), ('never', 0, 31, 4), ('nice', 0, 31, 5), ('back', 0, 13, 5), ('reads', 0, 13, 6), ('looks', 0, 13, 7), ('now', 0, 13, 8), ('typed', 0, 13, 9), ('every', 0, 13, 10)],
-    "el-015": [('', 0, 34, 0), ('next', 0, 34, 1), ('plugin', 0, 34, 2), ('reuse', 0, 34, 3), ('elysia', 0, 34, 4), ('routes', 0, 34, 5), ('plug', 2, 34, 6), ('rip', 0, 14, 0), ('use', 1, 14, 1), ('local', 0, 14, 2), ('never', 0, 14, 3), ('quietly', 0, 14, 4), ('scope', 0, 14, 5), ('global', 0, 14, 6), ('name', 0, 14, 7), ('register', 0, 14, 8), ('once', 0, 14, 9)],
-    "el-016": [('', 0, 35, 0), ('only', 0, 35, 1), ('copy', 0, 35, 2), ('forgets', 0, 35, 3), ('macro', 0, 15, 0), ('define', 0, 15, 1), ('turn', 0, 15, 2), ('adds', 0, 15, 3), ('nowhere', 0, 15, 4), ('pass', 0, 15, 5), ('before', 0, 15, 6), ('puts', 0, 15, 7), ('shopper', 0, 15, 8), ('instant', 0, 15, 9), ('meanwhile', 0, 15, 10)],
-    "el-017": [('', 0, 16, 0), ('small', 0, 16, 1), ('rule', 0, 36, 0), ('every', 0, 36, 1), ('hook', 0, 36, 2), ('only', 0, 36, 3), ('macro', 0, 36, 4), ('bundle', 0, 36, 5), ('controller', 0, 16, 2), ('decorators', 0, 16, 3), ('pile', 0, 16, 4), ('promise', 0, 16, 5), ('kept', 0, 16, 6)],
-}

@@ -26,3 +26,6 @@ Http = ["freesound.org", "*.freesound.org"]
 [dependencies]
 nippo = "github.com/HerringtonDarkholme/nippo@0.2.5"
 channel = { path = "../channel" }
+ndarray = "github.com/HerringtonDarkholme/num-hd/ndarray@0.0.3"
+signal = "github.com/HerringtonDarkholme/num-hd/signal@0.0.3"
+random = "github.com/HerringtonDarkholme/num-hd/random@0.0.3"

@@ -1,0 +1,18 @@
+## Cut generated art out of a flat green (#00FF00) background: the same
+## keying as tasks/cutout_parts.hd (dep.channel.tools.chroma), on greenness
+## K = G - max(R, B), for art whose blues (Miku's eyes) a blue key would eat.
+## Teal hair and tie stay under LO. Input assets/art/raw/<name>.png, output
+## assets/art/<name>.png.
+##
+##     hd run cutout_green -- NAME...
+
+use std.cli.args
+use dep.channel.tools.chroma
+use dep.channel.tools.image
+
+for name in args():
+    rgb := image.read!("assets/art/raw/$name.png", pix_fmt="rgb24").expect("the raw art")
+    cut := chroma.key(&rgb, .Green).expect("$name: nothing left after keying")
+    image.write!("assets/art/$name.png", &cut.rgba).expect("the cut art")
+    dims := cut.rgba.shape()
+    println("$name: ${dims[1]}x${dims[0]}")

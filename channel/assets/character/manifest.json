@@ -18,7 +18,7 @@
   "new": {
     "generatedBy": "the owner, from durable-execution/docs/character-prompts.md (style reference soft-anime-presenter-reference.png, identity host-warm.png / chibi-teacher.png); model not recorded",
     "generatedOn": "2026-12-09",
-    "processing": "scripts/cutout.py: yellow key with spill removal, glow and enclosed-gap removal, scaled to the existing cutouts' layout",
+    "processing": "channel/src/tools/cutout.hd (hd run cutout): yellow key with spill removal, glow and enclosed-gap removal, scaled to the existing cutouts' layout",
     "note": "chibi-sleepy is the second take: the first showed underwear in the sitting pose and was not used.",
     "assets": [
       {

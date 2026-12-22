@@ -9,7 +9,7 @@
 ## with the recordings. Each is named after the viewer's question there.
 ## YouTube wants the first at 0:00 and none shorter than 10 s.
 ##
-## The captions bleep what the audio bleeps (scripts/censor.py): the
+## The captions bleep what the audio bleeps (tasks/censor.hd): the
 ## Honkai line reads "Mi-[bleep] Honkai [bleep]", as it sounds.
 
 use std.fs.write_text
@@ -53,7 +53,7 @@ timeline := tools.read_timeline!().expect("the manuscript and its recordings")
 let srt = release.srt(&release.subtitles(&timeline))
 for (said, shown) in BLEEPS.clone():
     if !srt.contains(said.clone()):
-        panic("the captions don't say ${said}: check BLEEPS against scripts/censor.py")
+        panic("the captions don't say ${said}: check BLEEPS against tasks/censor.hd")
     srt = srt.replace(said, shown)
 write_text!(Path("release/elysia.srt"), srt).expect("subtitles written")
 

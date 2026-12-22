@@ -1,0 +1,115 @@
+## The cold open's sound effects, synthesized: no samples, no licences. Each
+## is one short, dry hit; src/hook/ places them on cue words, so a retimed
+## voice moves them with it. `semantic` later rewrites pop, whoosh and
+## sparkle, and `level` levels them all.
+
+use std.fs.FsWrite
+use dep.random.default_rng
+use super.dsp.{Rng, Sig, add_into, bandpass1, bandsweep, count, env, full, lowpass, mul, noise, phase, save, scale, sign, t}
+
+## Writes the cold open's eight sounds into `out`. The order sets the random
+## draws.
+pub fn make_all!(out: &string) -> void $ FsWrite:
+    let mut r = default_rng(7)
+    whoosh!(out, &mut r)
+    pop!(out)
+    impact!(out, &mut r)
+    sparkle!(out)
+    tick!(out, &mut r)
+    scratch!(out, &mut r)
+    gacha!(out, &mut r)
+    hum!(out)
+
+fn mono!(out: &string, name: string, x: &Sig, peak: f64) -> void $ FsWrite:
+    save!(out, name, x, x, peak)
+
+fn whoosh!(out: &string, r: &mut Rng) -> void $ FsWrite:
+    n := count(0.55)
+    x := [for i in 0..n => f64(i) / f64(n)]
+    nz := noise(r, n)
+    shape := [for v in &x => (f64::pi() * v).sin().powf(1.6)]
+    lo := [for v in &x => 300.0 + 1500.0 * v]
+    hi := [for v in &x => 900.0 + 7000.0 * (f64::pi() * v).sin()]
+    a := mul(&bandsweep(&nz, &lo, &hi), &shape)
+    # it moves left to right
+    save!(out, "whoosh", &[for i in 0..n => a[i] * (1.0 - 0.6 * x[i])], &[for i in 0..n => a[i] * (0.4 + 0.6 * x[i])], 0.6)
+
+fn pop!(out: &string) -> void $ FsWrite:
+    x := t(0.14)
+    ph := phase(&[for v in &x => 520.0 * (-v * 9.0).exp() + 380.0])
+    e := env(x.len(), 0.002, 0.045)
+    mono!(out, "pop", &[for i in 0..x.len() => ph[i].sin() * e[i]], 0.55)
+
+fn impact!(out: &string, r: &mut Rng) -> void $ FsWrite:
+    x := t(1.1)
+    n := x.len()
+    ph := phase(&[for v in &x => 40.0 + 110.0 * (-v * 22.0).exp()])
+    body := mul(&[for p in ph => p.sin()], &env(n, 0.001, 0.32))
+    crack := mul(&lowpass(&noise(r, n), 3500.0), &env(n, 0.0005, 0.05))
+    tail := scale(&mul(&lowpass(&noise(r, n), 900.0), &env(n, 0.01, 0.35)), 0.35)
+    mono!(out, "impact", &[for i in 0..n => (1.6 * (body[i] + 0.8 * crack[i] + tail[i])).tanh()], 0.9)
+
+fn sparkle!(out: &string) -> void $ FsWrite:
+    total := t(1.2).len()
+    let mut left = full(total, 0.0)
+    let mut right = full(total, 0.0)
+    notes := [2093.0, 2637.0, 3136.0, 3951.0, 4186.0, 5274.0]
+    for i in 0..notes.len():
+        start := count(f64(i) * 0.055)
+        n := total - start
+        w := 2.0 * f64::pi() * notes[i]
+        e := env(n, 0.002, 0.25)
+        p := f64(i) / f64(notes.len() - 1)
+        for k in 0..n:
+            tone := (w * f64(k) / 48000.0).sin() * e[k]
+            left[start + k] += tone * (1.0 - p * 0.7)
+            right[start + k] += tone * (0.3 + p * 0.7)
+    save!(out, "sparkle", &left, &right, 0.4)
+
+fn tick!(out: &string, r: &mut Rng) -> void $ FsWrite:
+    n := t(0.04).len()
+    mono!(out, "tick", &mul(&bandpass1(&noise(r, n), 1800.0, 6000.0), &env(n, 0.0005, 0.006)), 0.35)
+
+## A record stop: a tone dropping fast, with grit.
+fn scratch!(out: &string, r: &mut Rng) -> void $ FsWrite:
+    x := t(0.45)
+    n := x.len()
+    ph := phase(&[for v in &x => 900.0 * (-v * 7.0).exp()])
+    tone := [for p in &ph => sign(p.sin()) * 0.3 + p.sin()]
+    grit := scale(&bandpass1(&noise(r, n), 800.0, 4000.0), 0.4)
+    mono!(out, "scratch", &mul(&lowpass(&[for i in 0..n => tone[i] + grit[i]], 3000.0), &env(n, 0.002, 0.18)), 0.55)
+
+## A rising arpeggio and a shimmer: the summon.
+fn gacha!(out: &string, r: &mut Rng) -> void $ FsWrite:
+    x := t(2.0)
+    total := x.len()
+    let mut left = full(total, 0.0)
+    let mut right = full(total, 0.0)
+    notes := [523.0, 659.0, 784.0, 1047.0, 1319.0, 1568.0, 2093.0]
+    for i in 0..notes.len():
+        start := count(f64(i) * 0.09)
+        n := total - start
+        w1 := 2.0 * f64::pi() * notes[i]
+        w2 := 4.0 * f64::pi() * notes[i]
+        e := env(n, 0.003, 0.5)
+        let (gl, gr) = if i % 2 == 1: (1.0, 0.6) else: (0.6, 1.0)
+        for k in 0..n:
+            at := f64(k) / 48000.0
+            tone := ((w1 * at).sin() + 0.3 * (w2 * at).sin()) * e[k]
+            left[start + k] += tone * gl
+            right[start + k] += tone * gr
+    air := bandpass1(&noise(r, total), 5000.0, 12000.0)
+    shimmer := [for i in 0..total => air[i] * ((x[i] - 0.5) / 0.3).max(0.0).min(1.0) * (-(x[i] - 0.8).max(0.0) / 0.5).exp() * 0.25]
+    save!(out, "gacha", &[for i in 0..total => left[i] + shimmer[i]], &[for i in 0..total => right[i] + shimmer[i]], 0.5)
+
+## A low dramatic swell for the question.
+fn hum!(out: &string) -> void $ FsWrite:
+    x := t(2.4)
+    n := x.len()
+    let mut s = full(n, 0.0)
+    for k in 1..6:
+        w := 2.0 * f64::pi() * 55.0 * f64(k)
+        for i in 0..n:
+            s[i] += (w * x[i]).sin() / f64(k)
+    swell := [for v in &x => (v / 1.6).max(0.0).min(1.0) * (v / 1.6).max(0.0).min(1.0) * (-(v - 1.8).max(0.0) / 0.25).exp()]
+    mono!(out, "swell", &mul(&lowpass(&s, 600.0), &swell), 0.45)

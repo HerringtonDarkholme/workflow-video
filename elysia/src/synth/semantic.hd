@@ -1,0 +1,321 @@
+## The film's and the shorts' frequent sounds, synthesized with a body and a
+## room, and made to mean something (owner, 2026-12-18: the first synths were
+## "too synth and no depth"; "write some more interesting, more semantic
+## synth").
+##
+## What each sound means decides how it is built:
+## - Musical sounds sit in C major pentatonic (C D E G A), the key of the
+##   music bed (assets/music/dreams.mp3 measures C major / A minor), so they
+##   never clash with it.
+## - A request moving along the lifecycle climbs a scale: `dot0` .. `dot8`
+##   are its nine stops, low to high. Things filed one after another climb
+##   too: `paper0` .. `paper7`.
+## - `ok` and `buzz` are a pair: a marimba rising a major third (yes), and a
+##   soft buzzy tone falling a minor third (no).
+## - Physical things have a physical build: a stamp is a low thud, a rubbery
+##   squish and a table knock; paper is grain and a soft tuck; a strike-out
+##   is a felt-tip stroke that pans left to right as its line draws; a gate
+##   or a pan is a modal wood block; a switch is two clicks and a little
+##   power-on blip.
+## - Every sound is stereo and has a small room, short for small things and
+##   longer for blooms and bells, so the sounds sit in one space.
+
+use std.fs.FsWrite
+use dep.random.default_rng
+use super.dsp.{
+    Rng, Sig, add, add_into, band, count, env, fm_bell, full, grains, high, low, mallet, modal, mul, noise, pan,
+    pan_sweep, phase, plus, put, room, save, scale, svf, t,
+}
+
+# C major pentatonic, from C5 up: the notes the climbing sounds step through
+PENTA := [0, 2, 4, 7, 9]
+
+## The pitch of a MIDI note, in Hz.
+pub fn hz(midi: i64) -> f64:
+    440.0 * 2.0.powf(f64(midi - 69) / 12.0)
+
+## The `step`th note of C major pentatonic at or above `base` (a C).
+pub fn step_note(base: i64, step: i64) -> i64:
+    base + 12 * (step / 5) + i64(PENTA[usize(step % 5)])
+
+## Writes every sound here into `out`. The order sets the random draws.
+pub fn make_all!(out: &string) -> void $ FsWrite:
+    let mut r = default_rng(23)
+    dots!(out, &mut r)
+    papers!(out, &mut r)
+    strike!(out, &mut r)
+    stamp!(out, &mut r)
+    pop!(out, &mut r)
+    clack!(out, &mut r)
+    ok!(out, &mut r)
+    buzz!(out)
+    whoosh!(out, &mut r, "whoosh", 0.55, 350.0, 2600.0)
+    whoosh!(out, &mut r, "swish", 0.32, 900.0, 4200.0)
+    sparkle!(out, &mut r)
+    chime!(out, false)
+    chime!(out, true)
+    ding!(out, &mut r)
+    switch!(out, &mut r)
+    poof!(out, &mut r)
+    rise!(out)
+    shimmer!(out, &mut r)
+
+fn roomed!(out: &string, name: string, x: (Sig, Sig), tau: f64, wet: f64, peak: f64) -> void $ FsWrite:
+    let (l, r) = room(&x._0, &x._1, tau, wet)
+    save!(out, name, &l, &r, peak)
+
+# ---- the lifecycle's stops: a kalimba tine, one pentatonic step per stop
+
+fn dot(r: &mut Rng, step: i64) -> Sig:
+    f := hz(step_note(72, step))
+    tine := modal(r, f, 0.5, [(1.0, 1.0, 0.22), (5.4, 0.18, 0.03), (2.0, 0.08, 0.08)])
+    body := modal(r, f / 2.0, 0.5, [(1.0, 0.12, 0.06)])
+    add([tine, body, scale(&mallet(r, 0.006, 6000.0), 0.15)])
+
+fn dots!(out: &string, r: &mut Rng) -> void $ FsWrite:
+    for s in 0..9:
+        x := dot(r, s)
+        # later stops sit a little to the right, like the track on screen
+        roomed!(out, "dot$s", pan(&x, -0.35 + 0.7 * f64(s) / 8.0), 0.22, 0.28, 0.6)
+    roomed!(out, "dot", pan(&dot(r, 4), 0.0), 0.22, 0.28, 0.6)
+
+# ---- a card or a slip filed into a slot: a papery flutter and a soft tuck,
+# with a faint wooden note that climbs when several are filed in a row
+
+fn paper(r: &mut Rng, step: i64?) -> Sig:
+    n := count(0.09)
+    flutter := mul(&band(&grains(r, n, 60.0, 0.9), 1800.0, 7000.0), &env(n, 0.02, 0.03))
+    k := t(0.12)
+    tuck := mul(&[for p in phase(&[for v in &k => 170.0 - 80.0 * v / 0.12]) => p.sin()], &env(k.len(), 0.001, 0.03))
+    thud := mul(&band(&noise(r, k.len()), 250.0, 1100.0), &env(k.len(), 0.001, 0.015))
+    let mut parts = [(0.0, scale(&flutter, 0.55)), (0.06, scale(&tuck, 0.9)), (0.06, scale(&thud, 0.35))]
+    let .Some(s) = step else:
+        return put(0.5, parts)
+    note := modal(r, hz(step_note(72, s)), 0.35, [(1.0, 1.0, 0.12), (3.9, 0.25, 0.03)])
+    parts.push((0.06, scale(&note, 0.22)))
+    put(0.5, parts)
+
+fn papers!(out: &string, r: &mut Rng) -> void $ FsWrite:
+    for s in 0..8:
+        roomed!(out, "paper$s", pan(&paper(r, .Some(s)), -0.2 + 0.4 * f64(s) / 7.0), 0.18, 0.25, 0.6)
+    roomed!(out, "paper", pan(&paper(r, .None), 0.0), 0.18, 0.25, 0.6)
+
+# ---- a strike-out: a felt-tip line drawn left to right
+
+fn strike!(out: &string, r: &mut Rng) -> void $ FsWrite:
+    n := count(0.26)
+    k := [for i in 0..n => f64(i) / f64(n)]
+    felt := svf(&grains(r, n, 140.0, 0.7), &[for v in &k => 1200.0 + 2300.0 * v], 1.4)
+    squeak := phase(&[for v in &k => 1900.0 - 350.0 * v + 25.0 * (2.0 * f64::pi() * 9.0 * v).sin()])
+    shape := [for v in &k => (v / 0.12).min(1.0) * ((1.0 - v) / 0.18).min(1.0)]
+    line := [for i in 0..n => (felt[i] + 0.06 * squeak[i].sin()) * shape[i]]
+    lift := put(0.05, [(0.0, scale(&mallet(r, 0.004, 7000.0), 0.25))])
+    let mut x = line.clone()
+    x.extend(lift.clone())
+    let mut p = [for v in &k => -0.65 + 1.3 * v]
+    p.extend(full(lift.len(), 0.65))
+    roomed!(out, "strike", pan_sweep(&x, &p), 0.18, 0.22, 0.6)
+
+# ---- a rubber stamp pressed onto paper on a desk
+
+fn stamp!(out: &string, r: &mut Rng) -> void $ FsWrite:
+    k := t(0.35)
+    ph := phase(&[for v in &k => 150.0 * (-v / 0.04).exp() + 46.0])
+    thud := mul(&[for p in ph => (2.2 * p.sin()).tanh()], &env(k.len(), 0.001, 0.09))
+    m := count(0.07)
+    squish := mul(&band(&grains(r, m, 90.0, 0.6), 280.0, 950.0), &env(m, 0.004, 0.025))
+    desk := modal(r, 215.0, 0.3, [(1.0, 1.0, 0.07), (2.32, 0.5, 0.04), (3.9, 0.25, 0.025)])
+    c := count(0.02)
+    crisp := mul(&high(&noise(r, c), 4000.0), &env(c, 0.0005, 0.004))
+    x := put(0.6, [(0.0, scale(&thud, 1.0)), (0.002, scale(&squish, 0.45)), (0.0, scale(&desk, 0.35)), (0.0, scale(&crisp, 0.18))])
+    roomed!(out, "stamp", pan(&x, 0.0), 0.45, 0.3, 0.85)
+
+# ---- a pop: a round bubble, not a click
+
+fn pop!(out: &string, r: &mut Rng) -> void $ FsWrite:
+    k := t(0.12)
+    f := [for v in &k => 330.0 * (1100.0 / 330.0).powf((v / 0.03).min(1.0))]
+    bubble := mul(&[for p in phase(&f) => p.sin()], &env(k.len(), 0.001, 0.035))
+    octave := mul(&[for p in phase(&scale(&f, 2.0)) => p.sin()], &env(k.len(), 0.001, 0.015))
+    c := count(0.02)
+    puff := mul(&low(&noise(r, c), 1500.0), &env(c, 0.0005, 0.006))
+    x := put(0.2, [(0.0, plus(&bubble, &scale(&octave, 0.2))), (0.0, scale(&puff, 0.3))])
+    roomed!(out, "pop", pan(&x, 0.0), 0.2, 0.25, 0.65)
+
+# ---- a gate, a latch, a pan of the scale: a wood block that settles
+
+fn clack!(out: &string, r: &mut Rng) -> void $ FsWrite:
+    block := modal(r, 820.0, 0.25, [(1.0, 1.0, 0.06), (2.57, 0.45, 0.025), (4.1, 0.2, 0.015), (0.5, 0.25, 0.05)])
+    settle := modal(r, 640.0, 0.2, [(1.0, 1.0, 0.04), (2.57, 0.3, 0.02)])
+    x := put(0.35, [(0.0, add([block, scale(&mallet(r, 0.005, 5000.0), 0.3)])), (0.045, scale(&settle, 0.3))])
+    roomed!(out, "clack", pan(&x, 0.0), 0.3, 0.3, 0.7)
+
+# ---- yes and no: a pair
+
+fn marimba(r: &mut Rng, f: f64) -> Sig:
+    bar := modal(r, f, 0.6, [(1.0, 1.0, 0.28), (3.99, 0.3, 0.06), (10.6, 0.08, 0.02)])
+    add([bar, scale(&mallet(r, 0.008, 2500.0), 0.12)])
+
+fn ok!(out: &string, r: &mut Rng) -> void $ FsWrite:
+    # C6, then E6 over a soft G5: a rising major third, "yes"
+    first := marimba(r, hz(84))
+    high_e := marimba(r, hz(88))
+    under := marimba(r, hz(79))
+    second := [for i in 0..high_e.len() => high_e[i] + 0.4 * under[i]]
+    let (l1, r1) = pan(&put(0.8, [(0.0, first)]), -0.15)
+    let (l2, r2) = pan(&put(0.8, [(0.085, second)]), 0.15)
+    roomed!(out, "ok", (plus(&l1, &l2), plus(&r1, &r2)), 0.3, 0.3, 0.6)
+
+fn buzz_note(f: f64, seconds: f64) -> Sig:
+    k := t(seconds)
+    let mut x = full(k.len(), 0.0)
+    for cents in [-7.0, 7.0]:
+        w := 2.0 * f64::pi() * f * 2.0.powf(cents / 1200.0)
+        for i in 0..k.len():
+            ph := w * k[i]
+            let mut s = 0.0
+            for h in [1.0, 3.0, 5.0, 7.0, 9.0, 11.0, 13.0, 15.0]:
+                s += (h * ph).sin() / h
+            x[i] += s
+    lo := low(&x, 1600.0)
+    d := env(k.len(), 0.006, seconds * 0.6)
+    [for i in 0..k.len() => lo[i] * (1.0 - 0.3 * (0.5 + 0.5 * (2.0 * f64::pi() * 32.0 * k[i]).sin())) * d[i] * ((seconds - k[i]) / 0.02).min(1.0)]
+
+fn buzz!(out: &string) -> void $ FsWrite:
+    # C4, then A3: falling a minor third, soft and buzzy, "no"
+    x := put(0.45, [(0.0, buzz_note(hz(60), 0.13)), (0.15, scale(&buzz_note(hz(57), 0.2), 0.85))])
+    roomed!(out, "buzz", pan(&x, 0.0), 0.2, 0.2, 0.55)
+
+# ---- air: something flies across the frame
+
+fn whoosh!(out: &string, r: &mut Rng, name: string, seconds: f64, lo: f64, hi: f64) -> void $ FsWrite:
+    n := count(seconds)
+    k := [for i in 0..n => f64(i) / f64(n)]
+    shape := [for v in &k => (f64::pi() * (v / 0.65).min(1.0) * 0.5).sin() * ((1.0 - v) / 0.35).min(1.0)]
+    centre := [for v in &k => lo + (hi - lo) * (f64::pi() * v).sin().powf(1.5)]
+    air := mul(&svf(&noise(r, n), &centre, 0.9), &shape)
+    rumble := scale(&mul(&low(&noise(r, n), 220.0), &shape), 0.6)
+    roomed!(out, name, pan_sweep(&plus(&air, &rumble), &[for v in &k => -0.7 + 1.4 * v]), 0.3, 0.2, 0.6)
+
+# ---- bells: a bud blooms, an asterisk twinkles, a fact lands
+
+fn sparkle!(out: &string, r: &mut Rng) -> void $ FsWrite:
+    let mut l = full(count(1.6), 0.0)
+    let mut rt = full(count(1.6), 0.0)
+    # C7 E7 G7 A7 C8 ...
+    notes := [96, 100, 103, 105, 108, 103, 100]
+    for i in 0..notes.len():
+        at := 0.035 * f64(i) + r.uniform(0.0, 0.02)
+        b := put(1.6, [(at, scale(&fm_bell(hz(notes[i]), 0.8, 0.25, ratio=3.01, index=0.8), 0.8 - 0.07 * f64(i)))])
+        let (bl, br) = pan(&b, r.uniform(-0.8, 0.8))
+        add_into(&mut l, &bl)
+        add_into(&mut rt, &br)
+    c := count(0.4)
+    air := put(1.6, [(0.0, scale(&mul(&high(&noise(r, c), 8000.0), &env(c, 0.05, 0.1)), 0.15))])
+    roomed!(out, "sparkle", (plus(&l, &air), plus(&rt, &air)), 0.7, 0.35, 0.6)
+
+fn chime!(out: &string, star: bool) -> void $ FsWrite:
+    # a soft C major chord, arpeggiated up: C5 E5 G5 C6
+    let mut l = full(count(2.0), 0.0)
+    let mut rt = full(count(2.0), 0.0)
+    chord := [72, 76, 79, 84]
+    for i in 0..chord.len():
+        b := put(2.0, [(0.06 * f64(i), scale(&fm_bell(hz(chord[i]), 1.6, 0.6, ratio=3.5, index=1.2), 0.7))])
+        let (bl, br) = pan(&b, -0.4 + 0.27 * f64(i))
+        add_into(&mut l, &bl)
+        add_into(&mut rt, &br)
+    if star:
+        # the asterisk: a small twinkle up high, off to the right
+        for (at, m) in [(0.32, 98), (0.4, 105)]:
+            b := put(2.0, [(at, scale(&fm_bell(hz(m), 0.6, 0.18, ratio=3.01, index=0.6), 0.45))])
+            let (bl, br) = pan(&b, 0.6)
+            add_into(&mut l, &bl)
+            add_into(&mut rt, &br)
+    roomed!(out, if star: "chime_star" else: "chime", (l, rt), 0.8, 0.35, 0.6)
+
+fn ding!(out: &string, r: &mut Rng) -> void $ FsWrite:
+    # a desk bell: G6, bright, ringing
+    x := put(1.4, [(0.0, fm_bell(hz(91), 1.3, 0.45, ratio=2.76, index=2.0)), (0.0, scale(&mallet(r, 0.004, 8000.0), 0.25))])
+    roomed!(out, "ding", pan(&x, 0.1), 0.6, 0.3, 0.55)
+
+# ---- a switch flips on: two clicks and a little power-on blip
+
+fn switch!(out: &string, r: &mut Rng) -> void $ FsWrite:
+    c := count(0.008)
+    click1 := mul(&band(&noise(r, c), 2000.0, 6000.0), &env(c, 0.0003, 0.0015))
+    body := modal(r, 620.0, 0.06, [(1.0, 1.0, 0.012), (2.3, 0.4, 0.006)])
+    click2 := mul(&band(&noise(r, c), 1500.0, 5000.0), &env(c, 0.0003, 0.002))
+    k := t(0.12)
+    blip := mul(&[for p in phase(&[for v in &k => hz(79) * (1.0 + 0.5 * (v / 0.06).min(1.0))]) => p.sin()], &env(k.len(), 0.01, 0.04))
+    x := put(0.3, [(0.0, scale(&click1, 0.8)), (0.0, scale(&body, 0.5)), (0.022, scale(&click2, 0.9)), (0.03, scale(&blip, 0.12))])
+    roomed!(out, "switch", pan(&x, 0.0), 0.2, 0.22, 0.6)
+
+# ---- something vanishes: a soft breath of air, a speck of glitter
+
+fn poof!(out: &string, r: &mut Rng) -> void $ FsWrite:
+    n := count(0.5)
+    sweep := [for i in 0..n => 2500.0 * (-(f64(i) / 48000.0) / 0.12).exp() + 250.0]
+    # a different breath in each ear, so it spreads wide
+    l := mul(&svf(&noise(r, n), &sweep, 0.6), &env(n, 0.015, 0.12))
+    rt := mul(&svf(&noise(r, n), &sweep, 0.6), &env(n, 0.015, 0.12))
+    glint := put(0.5, [(0.09, scale(&fm_bell(hz(100), 0.3, 0.1, ratio=3.01, index=0.5), 0.08))])
+    roomed!(out, "poof", (plus(&l, &glint), plus(&rt, &glint)), 0.35, 0.3, 0.65)
+
+# ---- bars grow: a soft chord that rises and opens, and lands on a note
+
+fn rise!(out: &string) -> void $ FsWrite:
+    seconds := 1.0
+    k := t(seconds)
+    glide := [for v in &k => 2.0.powf(5.0 * (v / 0.8).min(1.0) / 12.0)]
+    let mut l = full(k.len(), 0.0)
+    let mut rt = full(k.len(), 0.0)
+    for (m, p) in [(60, -0.5), (64, 0.0), (67, 0.5)]:
+        for cents in [-6.0, 6.0]:
+            base := hz(m) * 2.0.powf(cents / 1200.0)
+            ph := phase(&[for g in &glide => base * g])
+            saw := [for v in &ph => saw_of(*v)]
+            let (sl, sr) = pan(&saw, p + cents / 30.0)
+            add_into(&mut l, &sl)
+            add_into(&mut rt, &sr)
+    shape := [for v in &k => (v / 0.6).min(1.0) * (v / 0.6).min(1.0) * ((seconds - v) / 0.15).min(1.0)]
+    cut := [for v in &k => 400.0 + 3000.0 * ((v / 0.85).min(1.0) * (v / 0.85).min(1.0))]
+    lf := svf(&mul(&l, &shape), &cut, 0.8)
+    rf := svf(&mul(&rt, &shape), &cut, 0.8)
+    land := scale(&fm_bell(hz(91), 0.8, 0.3, ratio=3.01, index=0.7), 0.25)
+    roomed!(out, "rise", (put(1.6, [(0.0, lf), (0.82, land.clone())]), put(1.6, [(0.0, rf), (0.82, land)])), 0.6, 0.3, 0.6)
+
+fn saw_of(ph: f64) -> f64:
+    let mut s = 0.0
+    for h in 1..12:
+        s += (f64(h) * ph).sin() / f64(h)
+    s
+
+# ---- one thing becomes another: a plucked pentatonic glissando
+
+## Karplus-Strong: a plucked string.
+fn pluck(r: &mut Rng, f: f64, seconds: f64) -> Sig:
+    n := count(seconds)
+    period := usize((48000.0 / f).trunc())
+    let mut buf = [for _ in 0..period => r.uniform(-1.0, 1.0)]
+    let mut out = full(n, 0.0)
+    for i in 0..n:
+        j := i % period
+        out[i] = buf[j]
+        buf[j] = 0.996 * 0.5 * (buf[j] + buf[(i + 1) % period])
+    mul(&out, &env(n, 0.001, seconds * 0.5))
+
+fn shimmer!(out: &string, r: &mut Rng) -> void $ FsWrite:
+    let mut l = full(count(1.8), 0.0)
+    let mut rt = full(count(1.8), 0.0)
+    for i in 0..10:
+        p := put(1.8, [(0.045 * f64(i), scale(&pluck(r, hz(step_note(72, i)), 0.9), 0.6))])
+        let (pl, pr) = pan(&p, -0.7 + 1.4 * f64(i) / 9.0)
+        add_into(&mut l, &pl)
+        add_into(&mut rt, &pr)
+    roomed!(out, "shimmer", (l, rt), 0.7, 0.35, 0.6)
+
+tests:
+    it("steps through C major pentatonic"):
+        assert_equal([for s in 0..7 => step_note(72, s)], [72, 74, 76, 79, 81, 84, 86])
+    it("tunes A4 to 440 Hz"):
+        assert_equal(hz(69), 440.0)

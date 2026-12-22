@@ -1,0 +1,129 @@
+## Images for the scripts in a video's tasks: ffmpeg decodes a file to raw
+## bytes, num-hd works on them, and ffmpeg encodes the result. There is no
+## PNG codec here: ffmpeg is the codec, as it was for the Python scripts
+## these replace, so the files they write are byte for byte the same.
+
+use std.process.{Command, Process}
+use dep.ndarray.{Array, frombuffer}
+
+## The width and height of the image at `path`, from ffprobe.
+pub fn size!(path: string) -> Result[(usize, usize), string] $ Process:
+    text := output!(
+        "ffprobe",
+        ["-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0", path],
+    )?
+    parse_size(string::from_utf8(text).unwrap_or(""))
+        .ok_or("$path: no image size in ffprobe's answer")
+
+## "W,H" as ffprobe prints it.
+pub fn parse_size(text: string) -> (usize, usize)?:
+    let (w, h) = text.trim().split_once(",")?
+    .Some((w.parse::[usize]().ok()?, h.parse::[usize]().ok()?))
+
+## The image at `path` as height × width × channels bytes, in ffmpeg's
+## pixel format `pix_fmt`: "rgba" (4 channels) or "rgb24" (3).
+pub fn read!(path: string, pix_fmt: string = "rgba") -> Result[Array[u8], string] $ Process:
+    let (w, h) = size!(path)?
+    channels := if pix_fmt == "rgb24": 3usize else: 4usize
+    raw := output!(
+        "ffmpeg",
+        ["-v", "error", "-i", path, "-f", "rawvideo", "-pix_fmt", pix_fmt, "-"],
+    )?
+    if raw.len() != w * h * channels:
+        return .Err("$path: ffmpeg gave ${raw.len()} bytes for $w×$h×$channels")
+    .Ok(frombuffer::[u8](&raw).reshape([h, w, channels]))
+
+## Writes height × width × 4 RGBA bytes to `path`, through ffmpeg's
+## filter graph `filter` (its `-vf`) when it isn't empty. ffmpeg picks the
+## format from the file name.
+pub fn write!(
+    path: string,
+    rgba: &Array[u8],
+    filter: string = "",
+) -> Result[void, string] $ Process:
+    dims := rgba.shape()
+    let mut arguments = [
+        "-v",
+        "error",
+        "-y",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "rgba",
+        "-s",
+        "${dims[1]}x${dims[0]}",
+        "-i",
+        "-",
+    ]
+    if filter != "":
+        arguments.extend(["-vf", filter])
+    arguments.push(path)
+    raw := rgba.tobytes()
+    out := Command::new("ffmpeg")
+        .args(arguments)
+        .stdin_bytes(raw)
+        .output_bytes!()
+        .map_err(fn(e): "can't run ffmpeg: $e")?
+    if out.status != 0:
+        return .Err("ffmpeg failed writing $path: ${string::from_utf8(out.stderr).unwrap_or("")}")
+    .Ok(())
+
+## A float as a byte the way NumPy's `.astype(np.uint8)` makes one from a
+## value already in 0..255: truncated toward zero.
+pub fn byte(x: f64) -> u8:
+    u8(x.trunc())
+
+## A float as a byte the way NumPy's `.round().clip(0, 255).astype(np.uint8)`
+## makes one: rounded half to even, then clipped.
+pub fn rounded_byte(x: f64) -> u8:
+    u8(x.round_ties_even().max(0.0).min(255.0))
+
+## The smallest box `(y0, y1, x0, x1)`, ends exclusive, holding every true
+## element of the height × width `mask`, or `.None` if none is.
+pub fn bounds(mask: &List[bool], width: usize) -> (usize, usize, usize, usize)?:
+    let mut found: (usize, usize, usize, usize)? = .None
+    for i in 0..mask.len():
+        if !mask[i]:
+            continue
+        y := i / width
+        x := i % width
+        found = match found:
+            .None => .Some((y, y + 1, x, x + 1))
+            .Some((y0, y1, x0, x1)) =>
+                .Some(
+                    (
+                        y0,
+                        (if y + 1 > y1: y + 1 else: y1),
+                        (if x < x0: x else: x0),
+                        (if x + 1 > x1: x + 1 else: x1)
+                    )
+                )
+    found
+
+# Runs `program` and gives its standard output; a failure carries its
+# standard error.
+fn output!(program: string, arguments: List[string]) -> Result[List[u8], string] $ Process:
+    out := Command::new(program)
+        .args(arguments)
+        .output_bytes!()
+        .map_err(fn(e): "can't run $program: $e")?
+    if out.status != 0:
+        return .Err("$program failed: ${string::from_utf8(out.stderr).unwrap_or("")}")
+    .Ok(out.stdout)
+
+tests:
+    it("reads ffprobe's size"):
+        assert_equal(parse_size("1024,1536\n"), .Some((1024usize, 1536usize)))
+        assert_equal(parse_size("oops"), .None)
+
+    it("makes bytes as NumPy does"):
+        assert_equal([byte(254.9), byte(0.4)], [254u8, 0u8])
+        assert_equal(
+            [rounded_byte(0.5), rounded_byte(1.5), rounded_byte(300.0), rounded_byte(-2.0)],
+            [0u8, 2u8, 255u8, 0u8],
+        )
+
+    it("bounds a mask"):
+        mask := [false, false, false, false, true, false, false, false, true]
+        assert_equal(bounds(&mask, 3), .Some((1usize, 3usize, 1usize, 3usize)))
+        assert_equal(bounds(&[false, false], 2), .None)

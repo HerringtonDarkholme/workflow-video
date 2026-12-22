@@ -1,0 +1,155 @@
+## Cut the Elysia wordmark into its letters and ornaments, so the film can
+## build it out of the E (c4, el-004: "Put that E back to work, and you get
+## Elysia").
+##
+##     hd run wordmark_parts
+##
+## Every coloured fill of assets/logos/elysia-wordmark.png (1600 x 891) is a
+## seed: the letters E l y s i a, and the ornaments (the katakana, the heart,
+## the sparkle, the plus and cross, the JS badge, the ^ ^ eyes). Each other
+## visible pixel (the white outline, the lilac shadow) goes to the nearest
+## seed, so the pieces tile the wordmark: drawn in place, they are the
+## wordmark. Each piece is grown 2 px into its neighbours so no hairline shows
+## where two meet.
+##
+## Cut out, the E has a straight edge where the l begins. While it waits
+## alone it is drawn as e_solo: its fill with the logo's outline (47 px of
+## white) and shadow (lilac, 30 px down, 5 px left) drawn all the way round.
+##
+## Output: assets/logos/wordmark/<name>.png, trimmed, and the table of each
+## piece's box in the wordmark's pixels, printed for src/sketch/logos.hd.
+
+use std.cmp.{max, min}
+use std.fs.create_dir_all
+use std.path.Path
+use std.process.Process
+use dep.ndarray.Array
+use dep.ndimage.{binary_dilation, distance_transform_edt, find_objects, label, nearest_false}
+use dep.channel.tools.image
+
+SRC := "assets/logos/elysia-wordmark.png"
+OUT := "assets/logos/wordmark"
+W := 1600
+H := 891
+
+# Each piece's fill regions, by the box of its region (x0, y0): the regions
+# come from ndimage's labelling of saturated opaque pixels, in reading order.
+PIECES := [
+    ("e", [(47, 253)]),
+    ("l", [(355, 285)]),
+    ("y", [(514, 359)]),
+    ("s", [(787, 452)]),
+    ("i", [(1039, 479)]),
+    ("a", [(1225, 496)]),
+    ("kana_e", [(100, 46)]),
+    ("kana_ri", [(371, 41), (330, 47)]),
+    ("kana_shi", [(545, 116), (531, 163), (542, 183)]),
+    ("kana_a", [(753, 191)]),
+    ("heart", [(901, 312)]),
+    ("sparkle", [(997, 136)]),
+    ("plus", [(1233, 65)]),
+    ("cross", [(1324, 195)]),
+    ("js", [(1446, 220)]),
+    ("eyes", [(1217, 384), (1430, 396)]),
+]
+
+# The logo's outline and shadow, measured on the E's left and bottom edges.
+OUTLINE := 47.0
+SHADOW_DX := -5i64
+SHADOW_DY := 30i64
+SHADOW := [235.0, 192.0, 255.0]
+
+im := image.read!(SRC).expect(SRC)
+if im.shape() != &[H, W, 4]:
+    panic("$SRC is not $W x $H")
+px := im.to_standard().into_list()
+n := H * W
+alpha := [for i in 0..n => px[i * 4 + 3]]
+saturated := [for i in 0..n => alpha[i] > 200 && saturation(&px, i) > 30]
+let (regions, _) = label(&Array::from_list(saturated.clone(), [H, W]))
+let mut at: Map[(usize, usize), i32] = {}
+for (i, found) in find_objects(&regions).enumerate():
+    match found:
+        .Some(sl) => at[(sl[1].start, sl[0].start)] = i32(i + 1)
+        .None => pass
+# the seed map: piece number + 1 on each piece's fills, 0 elsewhere
+let mut piece_of: Map[i32, i32] = {}
+for (k, (name, boxes)) in PIECES.enumerate():
+    for (x, y) in boxes:
+        let .Some(region) = at.get(&(x, y)) else:
+            panic("$name: no fill region starts at ($x, $y)")
+        piece_of[*region] = i32(k + 1)
+labels := regions.to_list()
+seeds := [for r in &labels => piece_of.get(r).copied().unwrap_or(0)]
+# every pixel to its nearest seed
+nearest := nearest_false(&Array::from_list([for s in &seeds => *s == 0], [H, W])).into_list()
+owner := [for i in 0..n => seeds[nearest[i] * W + nearest[n + i]]]
+visible := [for a in &alpha => *a > 0]
+create_dir_all!(Path(OUT)).expect(OUT)
+println("name x y w h")
+let mut covered = [for _ in 0..n => false]
+for (k, (name, _)) in PIECES.enumerate():
+    own := Array::from_list([for i in 0..n => owner[i] == i32(k + 1) && visible[i]], [H, W])
+    grown := binary_dilation(&own, iterations=2).into_list()
+    mine := [for i in 0..n => grown[i] && visible[i]]
+    for i in 0..n:
+        covered[i] = covered[i] || mine[i]
+    let (y0, y1, x0, x1) = image.bounds(&mine, W).expect("a piece has pixels")
+    let mut piece: List[u8] = []
+    for y in y0..y1:
+        for x in x0..x1:
+            i := y * W + x
+            for c in 0..4:
+                piece.push(if mine[i]: px[i * 4 + c] else: 0u8)
+    image.write!("$OUT/$name.png", &Array::from_list(piece, [y1 - y0, x1 - x0, 4])).expect(name)
+    println("$name $x0 $y0 ${x1 - x0} ${y1 - y0}")
+for i in 0..n:
+    if visible[i] && !covered[i]:
+        panic("some visible pixels are in no piece")
+solo!(&im, &[for s in &seeds => *s == 1])
+
+fn saturation(px: &List[u8], i: usize) -> i32:
+    r := i32(px[i * 4])
+    g := i32(px[i * 4 + 1])
+    b := i32(px[i * 4 + 2])
+    max(max(r, g), b) - min(min(r, g), b)
+
+## The E alone, outlined and shadowed all round.
+fn solo!(im: &Array[u8], fill_mask: &List[bool]) -> void $ Process + Console:
+    pad := 80
+    # room round the wordmark for the outline the E sits too near its edge for
+    fill := Array::from_list(fill_mask.clone(), [H, W]).pad_all(pad, false)
+    padded := im.pad(&[(pad, pad), (pad, pad), (0, 0)], 0u8)
+    let (fy0, fy1, fx0, fx1) = image.bounds(fill.as_list(), W + 2 * pad).expect("the E's fill")
+    y0 := fy0 - pad
+    y1 := fy1 + pad
+    x0 := fx0 - pad
+    x1 := fx1 + pad
+    h := y1 - y0
+    w := x1 - x0
+    f := fill.crop(&[y0..y1, x0..x1]).to_standard()
+    d := distance_transform_edt(&f.map(fn(v: bool) -> bool: !v)).into_list()
+    white := [for v in &d => (OUTLINE + 0.5 - *v).max(0.0).min(1.0)]
+    shadow := Array::from_list(white.clone(), [h, w])
+        .roll(SHADOW_DY, 0)
+        .roll(SHADOW_DX, 1)
+        .into_list()
+    src := padded.crop(&[y0..y1, x0..x1, 0..4]).to_standard().into_list()
+    # the logo's own pixels on the fill and 3 px round it (white there), so
+    # the fill keeps its anti-aliased edge
+    near := binary_dilation(&f, iterations=3).into_list()
+    let mut out: List[u8] = List::with_capacity(h * w * 4)
+    for i in 0..h * w:
+        wh := white[i]
+        # shadow, then white over it, then the E's own fill pixels over both
+        a := shadow[i] * (1.0 - wh) + wh
+        k := (if near[i]: 1.0 else: 0.0) * f64(src[i * 4 + 3]) / 255.0
+        for c in 0..3:
+            under := SHADOW[c] * shadow[i] * (1.0 - wh) + 255.0 * wh
+            rgb := under * (1.0 - k) + f64(src[i * 4 + c]) * k * a
+            # premultiplied above; PNG keeps straight colour
+            out.push(image.rounded_byte(rgb / a.max(0.000001)))
+        out.push(image.rounded_byte(a * 255.0))
+    image.write!("$OUT/e_solo.png", &Array::from_list(out, [h, w, 4])).expect("e_solo")
+    # its box in the wordmark's pixels, so it may start left of or above it
+    println("e_solo ${i64(x0) - i64(pad)} ${i64(y0) - i64(pad)} $w $h")

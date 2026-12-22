@@ -1,0 +1,124 @@
+## WAV files of 16-bit PCM for the scripts in a video's tasks/: read a file's
+## samples as numbers, work on them with num-hd, write them back. The header
+## written is the plain 44-byte one, as Python's `wave` writes it. Other
+## chunks are skipped when reading.
+
+use std.fs.{FsRead, FsWrite, read_bytes, write_bytes}
+use std.path.Path
+use dep.ndarray.{Array, frombuffer}
+
+## A WAV file's format and samples.
+@derive(Eq, Debug)
+pub struct Wav:
+    pub rate: u32
+    pub channels: u32
+    ## Interleaved 16-bit little-endian samples, as in the file.
+    pub data: List[u8]
+
+impl Wav:
+    ## The samples, interleaved, scaled to -1..1 by 32768, as Python's
+    ## `np.frombuffer(..., np.int16) / 32768`.
+    pub fn samples(&self) -> Array[f64]:
+        frombuffer::[i16](&self.data).map(fn(v: i16) -> f64: f64(v) / 32768.0)
+
+    ## The samples of a stereo file as frames × 2.
+    pub fn frames(&self) -> Array[f64]:
+        n := self.data.len() / 2 / usize(self.channels)
+        self.samples().reshape([n, usize(self.channels)])
+
+    ## A file of `samples` (-1..1, interleaved) in this format: clipped to
+    ## -1..1, times 32767, truncated toward zero, as Python's
+    ## `(np.clip(x, -1, 1) * 32767).astype(np.int16)`.
+    pub fn with_samples(&self, samples: &Array[f64]) -> Wav:
+        Wav { rate: self.rate, channels: self.channels, data: pcm16(samples) }
+
+    ## The WAV file's bytes.
+    pub fn encode(&self) -> List[u8]:
+        let mut out: List[u8] = []
+        out.extend("RIFF".to_utf8())
+        put32(&mut out, u32(36 + self.data.len()))
+        out.extend("WAVEfmt ".to_utf8())
+        put32(&mut out, 16)
+        put16(&mut out, 1)
+        put16(&mut out, self.channels)
+        put32(&mut out, self.rate)
+        put32(&mut out, self.rate * self.channels * 2)
+        put16(&mut out, self.channels * 2)
+        put16(&mut out, 16)
+        out.extend("data".to_utf8())
+        put32(&mut out, u32(self.data.len()))
+        out.extend(self.data.clone())
+        out
+
+## `samples` (-1..1) as 16-bit little-endian PCM: clipped, times 32767,
+## truncated toward zero.
+pub fn pcm16(samples: &Array[f64]) -> List[u8]:
+    samples.map(fn(x: f64) -> i16: i16((x.max(-1.0).min(1.0) * 32767.0).trunc())).tobytes()
+
+## A file's 16-bit samples and format.
+pub fn decode(bytes: &List[u8]) -> Result[Wav, string]:
+    if bytes.len() < 12 || tag(bytes, 0) != "RIFF" || tag(bytes, 8) != "WAVE":
+        return .Err("not a WAV file")
+    let rate = 0u32
+    let channels = 0u32
+    let bits = 0u32
+    let at = 12
+    while at + 8 <= bytes.len():
+        name := tag(bytes, at)
+        size := usize(get32(bytes, at + 4))
+        body := at + 8
+        if body + size > bytes.len():
+            return .Err("the \"$name\" chunk runs past the end")
+        if name == "fmt ":
+            if get16(bytes, body) != 1:
+                return .Err("only PCM WAV is read, not format ${get16(bytes, body)}")
+            channels = get16(bytes, body + 2)
+            rate = get32(bytes, body + 4)
+            bits = get16(bytes, body + 14)
+        else if name == "data":
+            if bits != 16:
+                return .Err("only 16-bit samples are read, not $bits")
+            return .Ok(Wav { rate, channels, data: bytes.slice(body, body + size) })
+        at = body + size + size % 2
+    .Err("no data chunk")
+
+## The WAV file at `path`.
+pub fn read!(path: string) -> Result[Wav, string] $ FsRead:
+    bytes := read_bytes!(Path(path)).map_err(fn(e): "$path: $e")?
+    decode(&bytes).map_err(fn(e): "$path: $e")
+
+## Writes `wav` to `path`.
+pub fn write!(path: string, wav: &Wav) -> Result[void, string] $ FsWrite:
+    write_bytes!(Path(path), wav.encode()).map_err(fn(e): "$path: $e")
+
+fn tag(bytes: &List[u8], at: usize) -> string:
+    string::from_utf8(bytes.slice(at, at + 4)).unwrap_or("")
+
+fn get16(bytes: &List[u8], at: usize) -> u32:
+    u32(bytes[at]) | (u32(bytes[at + 1]) << 8)
+
+fn get32(bytes: &List[u8], at: usize) -> u32:
+    get16(bytes, at) | (get16(bytes, at + 2) << 16)
+
+fn put16(out: &mut List[u8], v: u32) -> void:
+    out.push(u8(v & 255))
+    out.push(u8((v >> 8) & 255))
+
+fn put32(out: &mut List[u8], v: u32) -> void:
+    put16(out, v & 65535)
+    put16(out, v >> 16)
+
+tests:
+    it("writes what it reads"):
+        w := Wav { rate: 24000, channels: 1, data: [0u8, 0u8, 255u8, 127u8, 1u8, 128u8] }
+        assert_equal(decode(&w.encode()), .Ok(w.clone()))
+        assert_equal(w.encode().len(), 44 + 6)
+
+    it("scales samples as Python does, both ways"):
+        w := Wav { rate: 48000, channels: 1, data: [] }
+        out := w.with_samples(&Array::from_list([0.5, -0.5, 1.5, -2.0, 0.99999], [5]))
+        assert_equal(frombuffer::[i16](&out.data).to_list(), [16383, -16383, 32767, -32767, 32766])
+        assert_equal(out.samples().to_list(), [16383.0 / 32768.0, -16383.0 / 32768.0, 32767.0 / 32768.0, -32767.0 / 32768.0, 32766.0 / 32768.0])
+
+    it("refuses what isn't 16-bit PCM WAV"):
+        assert_equal(decode(&[1u8, 2u8, 3u8]).is_err(), true)
